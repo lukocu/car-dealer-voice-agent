@@ -563,31 +563,31 @@ Prawdziwe rozmowy na komputerze i telefonie pokazują, czy S-01 spełnia wymagan
 
 #### Automated
 
-- [x] 3.1 Testy bez kluczy przechodzą: `uv run pytest`
-- [x] 3.2 Testy blokady obejmują kwoty cyframi, słowami, pocięte na kawałki, cenę przypisaną do złego auta i budżet klienta
-- [x] 3.3 Wszystkie 50 cen z oferty przechodzi przez blokadę, a po zmianie o 1000 zł żadna
-- [x] 3.4 Rozmowy testowe z prawdziwym modelem mają 0 cen spoza oferty i co najmniej 90% poprawnych przebiegów: `uv run python -m probe.check_dialogs`
-- [x] 3.5 Kontrola stylu przechodzi: `uv run ruff check .` i `uv run ruff format --check .`
+- [x] 3.1 Testy bez kluczy przechodzą: `uv run pytest` — f2736d9
+- [x] 3.2 Testy blokady obejmują kwoty cyframi, słowami, pocięte na kawałki, cenę przypisaną do złego auta i budżet klienta — f2736d9
+- [x] 3.3 Wszystkie 50 cen z oferty przechodzi przez blokadę, a po zmianie o 1000 zł żadna — f2736d9
+- [x] 3.4 Rozmowy testowe z prawdziwym modelem mają 0 cen spoza oferty i co najmniej 90% poprawnych przebiegów: `uv run python -m probe.check_dialogs` — f2736d9
+- [x] 3.5 Kontrola stylu przechodzi: `uv run ruff check .` i `uv run ruff format --check .` — f2736d9
 
 #### Manual
 
-- [x] 3.6 W rozmowie w terminalu agent podaje pasujące auta i naturalnie czyta ceny
-- [x] 3.7 Mediana odpowiedzi z szukaniem nie przekracza 1,5 s, a gdy przekracza, agent mówi krótkie „Już sprawdzam” i raport pokazuje oba czasy
+- [x] 3.6 W rozmowie w terminalu agent podaje pasujące auta i naturalnie czyta ceny — f2736d9
+- [x] 3.7 Mediana odpowiedzi z szukaniem nie przekracza 1,5 s, a gdy przekracza, agent mówi krótkie „Już sprawdzam” i raport pokazuje oba czasy — f2736d9
 
 ### Phase 4: Rozmowa w przeglądarce
 
 #### Automated
 
-- [ ] 4.1 Testy serwera przechodzą, w tym zawartość i czas tokenu, obcy `Origin` i brak kluczy: `uv run pytest`
-- [ ] 4.2 Typy, linter, testy i budowanie strony przechodzą: `npm run check` w `web/`
-- [ ] 4.3 Zbudowana strona nie zawiera kluczy ani hasła do bazy
-- [ ] 4.4 Kontrola stylu przechodzi: `uv run ruff check .` i `uv run ruff format --check .`
+- [x] 4.1 Testy serwera przechodzą, w tym zawartość i czas tokenu, obcy `Origin` i brak kluczy: `uv run pytest`
+- [x] 4.2 Typy, linter, testy i budowanie strony przechodzą: `npm run check` w `web/`
+- [x] 4.3 Zbudowana strona nie zawiera kluczy ani hasła do bazy
+- [x] 4.4 Kontrola stylu przechodzi: `uv run ruff check .` i `uv run ruff format --check .`
 
 #### Manual
 
-- [ ] 4.5 W przeglądarce na komputerze słychać agenta, widać napisy, a po prośbie pojawiają się dane aut
+- [x] 4.5 W przeglądarce na komputerze słychać agenta, widać napisy, a po prośbie pojawiają się dane aut
 - [ ] 4.6 Po krótkim wyłączeniu internetu ta sama rozmowa trwa dalej, a dane aut się zgadzają
-- [ ] 4.7 Zamknięcie karty przeglądarki kończy rozmowę agenta
+- [x] 4.7 Zamknięcie karty przeglądarki kończy rozmowę agenta
 
 ### Phase 5: Ekran i karty
 

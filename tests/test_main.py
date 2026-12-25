@@ -1,7 +1,9 @@
 import asyncio
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+from livekit import rtc
 from livekit.agents import ConversationItemAddedEvent
 from livekit.agents.llm import ChatMessage
 
@@ -18,6 +20,56 @@ SETTINGS = Settings(
 )
 
 
+class FakeRoom(rtc.EventEmitter):
+    def __init__(self, *clients: str) -> None:
+        super().__init__()
+        self.remote_participants = dict.fromkeys(clients)
+        self.local_participant = SimpleNamespace(register_rpc_method=lambda *_: None)
+
+    def leave(self) -> None:
+        self.remote_participants.clear()
+        self.emit("participant_disconnected", None)
+
+    def come_back(self) -> None:
+        self.remote_participants["klient"] = None
+        self.emit("participant_connected", None)
+
+
+def test_short_network_loss_keeps_the_conversation():
+    async def run():
+        room, ends = FakeRoom("klient"), []
+        session = SimpleNamespace(shutdown=lambda: ends.append(1))
+        main.end_when_client_is_gone(room, session, limit=0.05)
+        await asyncio.sleep(0.1)
+        assert ends == []
+        room.leave()
+        await asyncio.sleep(0.01)
+        room.come_back()
+        await asyncio.sleep(0.1)
+        assert ends == []
+        room.leave()
+        await asyncio.sleep(0.1)
+        return ends
+
+    assert asyncio.run(run()) == [1]
+
+
+def test_agent_does_not_wait_forever_for_a_client_who_left_early():
+    async def run():
+        ends = []
+        session = SimpleNamespace(shutdown=lambda: ends.append(1))
+        main.end_when_client_is_gone(FakeRoom(), session, limit=0.01)
+        await asyncio.sleep(0.05)
+        return ends
+
+    assert asyncio.run(run()) == [1]
+    assert main.CLIENT_ABSENCE_LIMIT_S == 60
+
+
+def test_agent_has_the_name_from_the_token():
+    assert main.server._agent_name == "car-dealer"
+
+
 def test_silence_ends_the_turn(monkeypatch):
     monkeypatch.setattr(main, "build_llm", lambda settings: None)
     monkeypatch.setattr(main, "build_tts", lambda settings: None)
@@ -30,13 +82,15 @@ def test_silence_ends_the_turn(monkeypatch):
     assert session.turn_detection == "vad"
     assert session.options.endpointing["min_delay"] == 0.8
     assert session.options.interruption["false_interruption_timeout"] == 1.0
+    assert session.options.interruption["mode"] == "vad"
     assert session.options.interruption["resume_false_interruption"]
     assert speak_numbers_naturally in session.options.tts_text_transforms
 
 
+@pytest.mark.parametrize("in_console", [True, False])
 @pytest.mark.parametrize(("value", "saved"), [(None, True), ("0", False)])
 def test_entrypoint_never_records_audio_and_saves_text_unless_disabled(
-    value, saved, monkeypatch, tmp_path
+    value, saved, in_console, monkeypatch, tmp_path
 ):
     started, recorders, shutdown, offers = {}, [], [], []
     if value is None:
@@ -52,11 +106,21 @@ def test_entrypoint_never_records_audio_and_saves_text_unless_disabled(
         def on(self, *_):
             pass
 
+        def shutdown(self):
+            pass
+
         async def start(self, agent, **options):
             started.update(options)
 
     class FakeContext:
-        room = None
+        room = FakeRoom()
+        connected = False
+
+        def is_fake_job(self):
+            return in_console
+
+        async def connect(self):
+            self.connected = True
 
         def add_shutdown_callback(self, callback):
             shutdown.append(callback)
@@ -77,9 +141,14 @@ def test_entrypoint_never_records_audio_and_saves_text_unless_disabled(
     monkeypatch.setattr(main, "load_database_url", lambda: "adres")
     monkeypatch.setattr(main, "Offer", FakeOffer)
     monkeypatch.setattr(main, "build_session", lambda *_: FakeSession())
-    asyncio.run(main.entrypoint(FakeContext()))
+    context = FakeContext()
+    asyncio.run(main.entrypoint(context))
 
     assert started["record"] is False
+    assert started["room_options"].text_input is False
+    # Terminal nie ma pokoju w LiveKit, więc nie ma czego usuwać.
+    assert started["room_options"].delete_room_on_close is not in_console
+    assert context.connected is not in_console
     assert offers[0].is_open
     asyncio.run(shutdown[0]())
     assert not offers[0].is_open

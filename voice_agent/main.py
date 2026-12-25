@@ -1,4 +1,8 @@
-"""Rozmowa próbna w terminalu: uv run python -m voice_agent.main console"""
+"""Agent głosowy.
+
+W przeglądarce: uv run python -m voice_agent.main dev --log-level info
+W terminalu:    uv run python -m voice_agent.main console --log-level warn
+"""
 
 import asyncio
 import os
@@ -7,15 +11,20 @@ import sys
 import threading
 from datetime import datetime
 
+from livekit import rtc
 from livekit.agents import AgentServer, AgentSession, JobContext, cli, inference
+from livekit.agents.voice.room_io import RoomOptions
 
 from app.cars import Car, Offer, format_price
 from voice_agent.agent import DealerAgent
+from voice_agent.cards import CardSender, load_photos
 from voice_agent.config import (
+    AGENT_NAME,
     PROJECT_ROOT,
     ConfigError,
     Settings,
     load_database_url,
+    load_livekit_settings,
     load_settings,
 )
 from voice_agent.metrics import SessionRecorder, forget_old_texts
@@ -23,6 +32,8 @@ from voice_agent.services import build_llm, build_stt, build_tts
 from voice_agent.speech import speak_numbers_naturally
 
 SESSIONS_DIR = PROJECT_ROOT / "probe-results" / "sessions"
+PHOTOS_FILE = PROJECT_ROOT / "design" / "photos.json"
+CLIENT_ABSENCE_LIMIT_S = 60.0
 
 # Tylko ten komputer: próba nie wystawia portu w sieci domowej.
 server = AgentServer(host="127.0.0.1")
@@ -41,7 +52,11 @@ def build_session(settings: Settings) -> AgentSession:
             "turn_detection": "vad",
             "endpointing": {"min_delay": 0.8},
             # Po „yyy” agent kończy zdanie. Domyślne 2 s ciszy brzmiały jak zawieszenie.
-            "interruption": {"false_interruption_timeout": 1.0},
+            "interruption": {
+                # Domyślnie tryb zależy od sposobu uruchomienia, a „adaptive” ma limit miesięczny.
+                "mode": "vad",
+                "false_interruption_timeout": 1.0,
+            },
         },
     )
 
@@ -51,7 +66,31 @@ def print_cards(cars: list[Car]) -> None:
     print("\nKARTY:", " | ".join(f"{car.name}, {format_price(car.price_pln)}" for car in cars))
 
 
-@server.rtc_session()
+def end_when_client_is_gone(
+    room: rtc.Room, session: AgentSession, limit: float = CLIENT_ABSENCE_LIMIT_S
+) -> None:
+    """Czeka na powrót klienta po zerwaniu sieci. Zamknięcie strony kończy rozmowę od razu."""
+    loop = asyncio.get_running_loop()
+    timer: asyncio.TimerHandle | None = None
+
+    def start(*_: object) -> None:
+        nonlocal timer
+        if timer is None and not room.remote_participants:
+            timer = loop.call_later(limit, session.shutdown)
+
+    def stop(*_: object) -> None:
+        nonlocal timer
+        if timer:
+            timer.cancel()
+            timer = None
+
+    room.on("participant_disconnected", start)
+    room.on("participant_connected", stop)
+    # Klient mógł wyjść, zanim agent zdążył dołączyć.
+    start()
+
+
+@server.rtc_session(agent_name=AGENT_NAME)
 async def entrypoint(ctx: JobContext) -> None:
     session = build_session(load_settings())
     path = SESSIONS_DIR / f"{datetime.now():%Y%m%d-%H%M%S}.jsonl"
@@ -65,9 +104,20 @@ async def entrypoint(ctx: JobContext) -> None:
         await asyncio.to_thread(offer.close)
 
     ctx.add_shutdown_callback(close_offer)
-    agent = DealerAgent(offer, print_cards, recorder.on_price_blocked)
+    in_browser = not ctx.is_fake_job()
+    if in_browser:
+        await ctx.connect()
+        on_cards = CardSender(ctx.room, load_photos(PHOTOS_FILE)).show
+        end_when_client_is_gone(ctx.room, session)
+    else:
+        on_cards = print_cards
     # Biblioteka domyślnie może nagrywać rozmowę, dlatego wyłączamy to wprost.
-    await session.start(agent, room=ctx.room, record=False)
+    await session.start(
+        DealerAgent(offer, on_cards, recorder.on_price_blocked),
+        room=ctx.room,
+        room_options=RoomOptions(text_input=False, delete_room_on_close=in_browser),
+        record=False,
+    )
 
 
 def forward_ctrl_c(args: threading.ExceptHookArgs) -> None:
@@ -84,6 +134,12 @@ if __name__ == "__main__":
     try:
         load_settings()
         load_database_url()
+        # Próba w terminalu nie potrzebuje kluczy LiveKit.
+        if "console" not in sys.argv:
+            livekit = load_livekit_settings()
+            server.update_options(
+                ws_url=livekit.url, api_key=livekit.api_key, api_secret=livekit.api_secret
+            )
     except ConfigError as error:
         sys.exit(f"BŁĄD  Ustawienia: {error}")
     cli.run_app(server)

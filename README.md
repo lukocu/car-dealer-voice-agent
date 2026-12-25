@@ -2,20 +2,22 @@
 
 Głosowy agent AI dla salonu samochodowego: po polsku podaje auta z oferty i umawia jazdy próbne.
 
-**Stan:** w terminalu działa rozmowa po polsku o autach z oferty. Strony i rezerwacji jazd jeszcze nie ma.
+**Stan:** działa rozmowa po polsku o autach z oferty, w przeglądarce i w terminalu. Strona ma jeszcze prosty wygląd, a rezerwacji jazd nie ma.
 
 Wymagania i zakres: [context/foundation/prd.md](context/foundation/prd.md)
 
 ## Uruchomienie
 
-Potrzebny jest [uv](https://docs.astral.sh/uv/).
+Potrzebne są [uv](https://docs.astral.sh/uv/) i [Node.js](https://nodejs.org) 24.
 
 ```
 uv sync
-uv run uvicorn app.main:app --reload
+cd web
+npm ci
+npm run build
 ```
 
-Sprawdzenie: http://127.0.0.1:8000/health
+Potem przygotuj [bazę aut](#baza-aut), [usługi głosu](#usługi-głosu) i [rozmowę w przeglądarce](#rozmowa-w-przeglądarce).
 
 ## Baza aut
 
@@ -59,16 +61,36 @@ Sprawdzenie prawdziwych usług (zużywa ułamek centa):
 uv run python -m probe.check_services
 ```
 
+## Rozmowa w przeglądarce
+
+Dźwięk między stroną a agentem przenosi [LiveKit Cloud](https://cloud.livekit.io). Darmowy plan wystarcza do prób.
+
+1. Załóż konto i projekt, najlepiej w regionie europejskim.
+2. W ustawieniach projektu utwórz klucz. Adres projektu, klucz i sekret wpisz do `.env` w `LIVEKIT_URL`, `LIVEKIT_API_KEY` i `LIVEKIT_API_SECRET`.
+3. Uruchom bazę, a potem w dwóch osobnych terminalach stronę i agenta:
+
+```
+uv run uvicorn app.main:app
+uv run python -m voice_agent.main dev --log-level info
+```
+
+4. Otwórz http://127.0.0.1:8000 i wybierz „Zacznij rozmowę”.
+
+- Zamknięcie strony kończy rozmowę od razu. Po zerwaniu internetu agent czeka na powrót 60 s.
+- Dźwięk nie jest nagrywany. Tekst zostaje tylko na tym komputerze, jak w rozmowie w terminalu.
+- Strona działa tylko na tym komputerze. Inne adresy strony dopisuje się w `ALLOWED_ORIGINS`.
+- Przy zmianach strony wygodniej uruchomić `npm run dev` w `web/` i otworzyć http://127.0.0.1:5173.
+
 ## Rozmowa próbna w terminalu
 
-Potrzebna jest działająca baza z ofertą i usługi głosu. Najlepiej w słuchawkach, żeby mikrofon nie słyszał agenta.
+Potrzebna jest działająca baza z ofertą i usługi głosu, bez LiveKit. Najlepiej w słuchawkach, żeby mikrofon nie słyszał agenta.
 
 ```
 uv run python -m voice_agent.main console --log-level warn
 ```
 
 - Ctrl+C kończy rozmowę. Dźwięk nie jest nagrywany, więc nie dodawaj opcji `--record`.
-- Wiersz `KARTY` pokazuje auta, które klient zobaczy później na stronie.
+- Wiersz `KARTY` pokazuje auta, które klient zobaczyłby na stronie.
 - Agent podaje tylko ceny z oferty. Program zatrzymuje inną kwotę, zanim klient ją usłyszy.
 - Tekst rozmowy, czasy odpowiedzi i zużycie usług trafiają do `probe-results/sessions/`, tylko na tym komputerze. Podawaj wymyślone dane.
 - Tekst starszy niż 7 dni znika przy następnej rozmowie. `PROBE_SAVE_TRANSCRIPT=0` wyłącza jego zapis.
@@ -94,4 +116,10 @@ Testy nie potrzebują kluczy i nie łączą się z internetem. Testy bazy tworz�
 uv run pytest
 uv run ruff check .
 uv run ruff format --check .
+```
+
+Strona, w folderze `web/`: typy, styl, testy i budowanie.
+
+```
+npm run check
 ```

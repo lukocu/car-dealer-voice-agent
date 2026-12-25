@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from voice_agent.config import ConfigError, load_settings
+from voice_agent.config import ConfigError, load_allowed_origins, load_settings
 
 
 @pytest.fixture
@@ -56,3 +56,12 @@ def test_missing_credentials_file_does_not_reveal_value(env):
 
 def test_settings_repr_hides_key(env):
     assert "tajny-klucz" not in repr(load_settings(env))
+
+
+def test_own_page_addresses_are_added_to_local_ones():
+    local = load_allowed_origins({})
+
+    assert "http://127.0.0.1:8000" in local
+    assert "*" not in local
+    added = load_allowed_origins({"ALLOWED_ORIGINS": "https://a.test, https://b.test,"}) - local
+    assert added == {"https://a.test", "https://b.test"}
