@@ -2,7 +2,7 @@
 
 Głosowy agent AI dla salonu samochodowego: po polsku podaje auta z oferty i umawia jazdy próbne.
 
-**Stan:** działa próbna rozmowa po polsku w terminalu i baza z ofertą. Agent jeszcze z niej nie korzysta. Strony i prawdziwych rezerwacji jeszcze nie ma.
+**Stan:** działa próbna rozmowa po polsku w terminalu, baza z ofertą i wybór aut. Agent jeszcze z nich nie korzysta. Strony i prawdziwych rezerwacji jeszcze nie ma.
 
 Wymagania i zakres: [context/foundation/prd.md](context/foundation/prd.md)
 
@@ -33,6 +33,12 @@ uv run python -m app.db migrate
 
 ```
 uv run python -m app.db seed db/local/cars_50.csv --expect 50
+```
+
+4. Zobacz, jakie auta program wybiera dla przykładowych próśb:
+
+```
+uv run python -m app.cars
 ```
 
 Pliku z ofertą nie ma w repozytorium, bo licencja danych nie jest potwierdzona. Możesz użyć własnego pliku CSV z kolumnami: `id`, `source_index`, `brand`, `model`, `version`, `year`, `price_pln`, `mileage_km`, `power_hp`, `engine_cm3`, `fuel`, `transmission`, `drive`, `body_type`, `doors`, `colour`, `features` (wyposażenie rozdzielone średnikami).

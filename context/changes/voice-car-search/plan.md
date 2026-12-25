@@ -534,30 +534,30 @@ Prawdziwe rozmowy na komputerze i telefonie pokazują, czy S-01 spełnia wymagan
 
 #### Automated
 
-- [x] 1.1 Baza wstaje i przyjmuje układ tabel: `docker compose up -d --wait` oraz `uv run python -m app.db migrate`
-- [x] 1.2 Powtórne wczytanie oferty zostawia dokładnie 50 aut: `uv run python -m app.db seed db/local/cars_50.csv --expect 50`
-- [x] 1.3 Testy przechodzą: `uv run pytest`
-- [x] 1.4 Kontrola stylu przechodzi: `uv run ruff check .` i `uv run ruff format --check .`
-- [x] 1.5 W kodzie i README nie ma wariantu Flux
-- [x] 1.6 Plik z ofertą jest pomijany przez git: `git check-ignore db/local/cars_50.csv`
+- [x] 1.1 Baza wstaje i przyjmuje układ tabel: `docker compose up -d --wait` oraz `uv run python -m app.db migrate` — fd006e4
+- [x] 1.2 Powtórne wczytanie oferty zostawia dokładnie 50 aut: `uv run python -m app.db seed db/local/cars_50.csv --expect 50` — fd006e4
+- [x] 1.3 Testy przechodzą: `uv run pytest` — fd006e4
+- [x] 1.4 Kontrola stylu przechodzi: `uv run ruff check .` i `uv run ruff format --check .` — fd006e4
+- [x] 1.5 W kodzie i README nie ma wariantu Flux — fd006e4
+- [x] 1.6 Plik z ofertą jest pomijany przez git: `git check-ignore db/local/cars_50.csv` — fd006e4
 
 #### Manual
 
-- [ ] 1.7 Testy na GitHubie są zielone po wysłaniu zmian za zgodą użytkownika
+- [x] 1.7 Testy na GitHubie są zielone po wysłaniu zmian za zgodą użytkownika — fd006e4
 
 ### Phase 2: Szukanie aut
 
 #### Automated
 
-- [ ] 2.1 Testy reguł przechodzą, w tym 60 000 zł, 63 000 zł, 63 001 zł, remis cen i 0, 1, 2, 3 oraz 14 pasujących aut: `uv run pytest tests/test_cars.py`
-- [ ] 2.2 Auto zarezerwowane i sprzedane nigdy nie trafia do wyniku
-- [ ] 2.3 „Pokaż inne” nie powtarza aut, aż wyczerpie listę
-- [ ] 2.4 Na pełnej ofercie każdy wynik spełnia wszystkie kryteria, sprawdzone na co najmniej 500 losowych zestawach ze stałym ziarnem
-- [ ] 2.5 Kontrola stylu przechodzi: `uv run ruff check .` i `uv run ruff format --check .`
+- [x] 2.1 Testy reguł przechodzą, w tym 60 000 zł, 63 000 zł, 63 001 zł, remis cen i 0, 1, 2, 3 oraz 14 pasujących aut: `uv run pytest tests/test_cars.py`
+- [x] 2.2 Auto zarezerwowane i sprzedane nigdy nie trafia do wyniku
+- [x] 2.3 „Pokaż inne” nie powtarza aut, aż wyczerpie listę
+- [x] 2.4 Na pełnej ofercie każdy wynik spełnia wszystkie kryteria, sprawdzone na co najmniej 500 losowych zestawach ze stałym ziarnem
+- [x] 2.5 Kontrola stylu przechodzi: `uv run ruff check .` i `uv run ruff format --check .`
 
 #### Manual
 
-- [ ] 2.6 Użytkownik przejrzał wyniki przykładowych próśb i mają sens
+- [x] 2.6 Użytkownik przejrzał wyniki przykładowych próśb i mają sens
 
 ### Phase 3: Agent zna ofertę
 
