@@ -56,3 +56,15 @@ def test_report_requires_forty_measured_replies(count, enough, capsys):
 
     assert report([greeting, *[reply(1.0)] * count]) is enough
     assert f"{count} odpowiedzi" in capsys.readouterr().out
+
+
+def test_reply_after_search_is_reported_separately(capsys):
+    rows = [reply(1.0), reply(1.2) | {"filler": True}, reply(2.0) | {"search": True}]
+
+    report([*rows, {"type": "price_blocked"}])
+
+    printed = capsys.readouterr().out
+    assert "2 odpowiedzi" in printed
+    assert "po sprawdzeniu oferty: 1 odpowiedzi, mediana 2.00 s" in printed
+    assert "„Już sprawdzam” po 1.20 s" in printed
+    assert "blokadę cen: 1" in printed

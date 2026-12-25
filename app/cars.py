@@ -101,6 +101,14 @@ class SearchResult:
     total: int
 
 
+def format_number(value: int) -> str:
+    return f"{value:,}".replace(",", " ")
+
+
+def format_price(price_pln: int) -> str:
+    return f"{format_number(price_pln)} zł"
+
+
 def pick_spread(cars: Sequence[Car]) -> list[Car]:
     """Z listy od najtańszego wybiera auto tanie, średnie i drogie."""
     if len(cars) <= 3:
@@ -139,7 +147,7 @@ def check_values(connection: psycopg.Connection, criteria: SearchCriteria) -> No
 
 
 class Offer:
-    """Auta w bazie. Otwórz przez `with Offer(url) as offer`."""
+    """Auta w bazie. Użyj `with Offer(url) as offer` albo `open` i `close`."""
 
     def __init__(self, url: str) -> None:
         self._pool = ConnectionPool(
@@ -156,12 +164,19 @@ class Offer:
             },
         )
 
-    def __enter__(self) -> Self:
+    def open(self) -> None:
+        """Nie czeka na bazę: brak połączenia zgłosi dopiero szukanie."""
         self._pool.open()
+
+    def close(self) -> None:
+        self._pool.close()
+
+    def __enter__(self) -> Self:
+        self.open()
         return self
 
     def __exit__(self, *_: object) -> None:
-        self._pool.close()
+        self.close()
 
     def search(
         self, criteria: SearchCriteria, exclude_ids: Collection[int] = frozenset()
@@ -236,10 +251,9 @@ EXAMPLES = (
 
 def print_result(title: str, result: SearchResult) -> None:
     def line(car: Car) -> str:
-        price = f"{car.price_pln:,}".replace(",", " ")
-        mileage = f"{car.mileage_km:,}".replace(",", " ")
         return (
-            f"{car.name:<22} {price:>7} zł  {car.year}  {mileage:>7} km  "
+            f"{car.name:<22} {format_price(car.price_pln):>10}  {car.year}  "
+            f"{format_number(car.mileage_km):>7} km  "
             f"{car.body_type}, {car.fuel}, {car.transmission}, {car.drive}"
         )
 

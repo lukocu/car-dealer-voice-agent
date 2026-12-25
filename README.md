@@ -2,7 +2,7 @@
 
 Głosowy agent AI dla salonu samochodowego: po polsku podaje auta z oferty i umawia jazdy próbne.
 
-**Stan:** działa próbna rozmowa po polsku w terminalu, baza z ofertą i wybór aut. Agent jeszcze z nich nie korzysta. Strony i prawdziwych rezerwacji jeszcze nie ma.
+**Stan:** w terminalu działa rozmowa po polsku o autach z oferty. Strony i rezerwacji jazd jeszcze nie ma.
 
 Wymagania i zakres: [context/foundation/prd.md](context/foundation/prd.md)
 
@@ -61,22 +61,29 @@ uv run python -m probe.check_services
 
 ## Rozmowa próbna w terminalu
 
-Najlepiej w słuchawkach, żeby mikrofon nie słyszał agenta.
+Potrzebna jest działająca baza z ofertą i usługi głosu. Najlepiej w słuchawkach, żeby mikrofon nie słyszał agenta.
 
 ```
 uv run python -m voice_agent.main console --log-level warn
 ```
 
 - Ctrl+C kończy rozmowę. Dźwięk nie jest nagrywany, więc nie dodawaj opcji `--record`.
-- Po potwierdzeniu danych w terminalu pojawia się wiersz `DANE` w formacie JSON. Nie trafia on na dysk.
-- Czasy odpowiedzi i zużycie usług trafiają do `probe-results/sessions/`.
+- Wiersz `KARTY` pokazuje auta, które klient zobaczy później na stronie.
+- Agent podaje tylko ceny z oferty. Program zatrzymuje inną kwotę, zanim klient ją usłyszy.
+- Tekst rozmowy, czasy odpowiedzi i zużycie usług trafiają do `probe-results/sessions/`, tylko na tym komputerze. Podawaj wymyślone dane.
+- Tekst starszy niż 7 dni znika przy następnej rozmowie. `PROBE_SAVE_TRANSCRIPT=0` wyłącza jego zapis.
 - Listę mikrofonów i głośników pokazuje `--list-devices`. Wybór: `--input-device` i `--output-device` z nazwą.
-- `PROBE_SAVE_TRANSCRIPT=1` zapisuje też tekst rozmowy. Używaj tylko z wymyślonymi danymi.
 
 Scenariusz rozmów do pomiaru jest w `probe/conversation-script.md`. Szybkość i koszt podsumowuje:
 
 ```
 uv run python -m probe.summarize
+```
+
+Rozmowy tekstowe z prawdziwym modelem AI, bez głosu. Sprawdzają szukanie, karty i ceny:
+
+```
+uv run python -m probe.check_dialogs
 ```
 
 ## Testy

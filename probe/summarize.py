@@ -86,19 +86,29 @@ def load_sessions(directory: Path) -> list[dict[str, Any]]:
 
 def report(rows: list[dict[str, Any]]) -> bool:
     """Wypisuje wynik rozmów. Zwraca, czy odpowiedzi jest dość do decyzji."""
-    replies = summarize([row["e2e_latency"] for row in rows if "e2e_latency" in row])
+    timed = [row for row in rows if "e2e_latency" in row]
+    # Wynik szukania jest drugim zdaniem agenta, więc liczy się osobno.
+    replies = summarize([row["e2e_latency"] for row in timed if not row.get("search")])
+    fillers = summarize([row["e2e_latency"] for row in timed if row.get("filler")])
+    found = summarize([row["e2e_latency"] for row in timed if row.get("search")])
     enough = replies.count >= MIN_REPLIES
     print(f"{replies.count} odpowiedzi (potrzeba {MIN_REPLIES})")
     if replies.median is not None and replies.p95 is not None:
         print(f"  mediana       {replies.median:.2f} s (cel do {MAX_MEDIAN_S} s)")
         print(f"  95% odpowiedzi do {replies.p95:.2f} s (cel do {MAX_P95_S} s)")
+    if found.median is not None:
+        print(f"  po sprawdzeniu oferty: {found.count} odpowiedzi, mediana {found.median:.2f} s")
+    if fillers.median is not None:
+        print(f"    wcześniej „Już sprawdzam” po {fillers.median:.2f} s")
     for name in METRIC_NAMES[1:]:
         stage = summarize([row[name] for row in rows if name in row])
         if stage.median is not None:
             print(f"    {name:<20} {stage.median:.2f} s, 95% do {stage.p95:.2f} s")
     interrupted = sum(row.get("interrupted", False) for row in rows)
     errors = sum(row["type"] == "error" for row in rows)
+    blocked = sum(row["type"] == "price_blocked" for row in rows)
     print(f"  przerwane wypowiedzi agenta: {interrupted}, błędy usług: {errors}")
+    print(f"  zdania zatrzymane przez blokadę cen: {blocked}")
     price = cost(read_usage(rows))
     if price:
         print(f"  minuta rozmowy {price.per_minute:.4f} USD")

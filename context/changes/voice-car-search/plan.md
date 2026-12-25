@@ -549,30 +549,30 @@ Prawdziwe rozmowy na komputerze i telefonie pokazują, czy S-01 spełnia wymagan
 
 #### Automated
 
-- [x] 2.1 Testy reguł przechodzą, w tym 60 000 zł, 63 000 zł, 63 001 zł, remis cen i 0, 1, 2, 3 oraz 14 pasujących aut: `uv run pytest tests/test_cars.py`
-- [x] 2.2 Auto zarezerwowane i sprzedane nigdy nie trafia do wyniku
-- [x] 2.3 „Pokaż inne” nie powtarza aut, aż wyczerpie listę
-- [x] 2.4 Na pełnej ofercie każdy wynik spełnia wszystkie kryteria, sprawdzone na co najmniej 500 losowych zestawach ze stałym ziarnem
-- [x] 2.5 Kontrola stylu przechodzi: `uv run ruff check .` i `uv run ruff format --check .`
+- [x] 2.1 Testy reguł przechodzą, w tym 60 000 zł, 63 000 zł, 63 001 zł, remis cen i 0, 1, 2, 3 oraz 14 pasujących aut: `uv run pytest tests/test_cars.py` — 526de42
+- [x] 2.2 Auto zarezerwowane i sprzedane nigdy nie trafia do wyniku — 526de42
+- [x] 2.3 „Pokaż inne” nie powtarza aut, aż wyczerpie listę — 526de42
+- [x] 2.4 Na pełnej ofercie każdy wynik spełnia wszystkie kryteria, sprawdzone na co najmniej 500 losowych zestawach ze stałym ziarnem — 526de42
+- [x] 2.5 Kontrola stylu przechodzi: `uv run ruff check .` i `uv run ruff format --check .` — 526de42
 
 #### Manual
 
-- [x] 2.6 Użytkownik przejrzał wyniki przykładowych próśb i mają sens
+- [x] 2.6 Użytkownik przejrzał wyniki przykładowych próśb i mają sens — 526de42
 
 ### Phase 3: Agent zna ofertę
 
 #### Automated
 
-- [ ] 3.1 Testy bez kluczy przechodzą: `uv run pytest`
-- [ ] 3.2 Testy blokady obejmują kwoty cyframi, słowami, pocięte na kawałki, cenę przypisaną do złego auta i budżet klienta
-- [ ] 3.3 Wszystkie 50 cen z oferty przechodzi przez blokadę, a po zmianie o 1000 zł żadna
-- [ ] 3.4 Rozmowy testowe z prawdziwym modelem mają 0 cen spoza oferty i co najmniej 90% poprawnych przebiegów: `uv run python -m probe.check_dialogs`
-- [ ] 3.5 Kontrola stylu przechodzi: `uv run ruff check .` i `uv run ruff format --check .`
+- [x] 3.1 Testy bez kluczy przechodzą: `uv run pytest`
+- [x] 3.2 Testy blokady obejmują kwoty cyframi, słowami, pocięte na kawałki, cenę przypisaną do złego auta i budżet klienta
+- [x] 3.3 Wszystkie 50 cen z oferty przechodzi przez blokadę, a po zmianie o 1000 zł żadna
+- [x] 3.4 Rozmowy testowe z prawdziwym modelem mają 0 cen spoza oferty i co najmniej 90% poprawnych przebiegów: `uv run python -m probe.check_dialogs`
+- [x] 3.5 Kontrola stylu przechodzi: `uv run ruff check .` i `uv run ruff format --check .`
 
 #### Manual
 
-- [ ] 3.6 W rozmowie w terminalu agent podaje pasujące auta i naturalnie czyta ceny
-- [ ] 3.7 Mediana odpowiedzi z szukaniem nie przekracza 1,5 s, a gdy przekracza, agent mówi krótkie „Już sprawdzam” i raport pokazuje oba czasy
+- [x] 3.6 W rozmowie w terminalu agent podaje pasujące auta i naturalnie czyta ceny
+- [x] 3.7 Mediana odpowiedzi z szukaniem nie przekracza 1,5 s, a gdy przekracza, agent mówi krótkie „Już sprawdzam” i raport pokazuje oba czasy
 
 ### Phase 4: Rozmowa w przeglądarce
 
