@@ -1,0 +1,124 @@
+"""Podsumowanie rozmów próbnych: czas odpowiedzi i koszt. Nie łączy się z siecią."""
+
+import json
+import sys
+from collections import defaultdict
+from collections.abc import Iterable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from voice_agent.config import PROJECT_ROOT
+from voice_agent.metrics import METRIC_NAMES, summarize
+
+SESSIONS_DIR = PROJECT_ROOT / "probe-results" / "sessions"
+MIN_REPLIES = 40
+MAX_MEDIAN_S = 1.5
+MAX_P95_S = 2.5
+# Założenie planu: 100 rozmów po 5 minut.
+MONTHLY_MINUTES = 500
+
+# Ceny w USD, sprawdzone 2026-12-25:
+# https://deepgram.com/pricing
+# https://cloud.google.com/vertex-ai/generative-ai/pricing (region eu)
+# https://cloud.google.com/text-to-speech/pricing
+STT_PER_MINUTE = {"nova": 0.0048, "flux": 0.0078}
+LLM_INPUT_PER_MILLION = 0.33
+LLM_OUTPUT_PER_MILLION = 2.75
+TTS_PER_MILLION_CHARACTERS = 30.0
+TTS_FREE_CHARACTERS = 1_000_000
+
+
+@dataclass(frozen=True)
+class Usage:
+    minutes: float = 0.0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    characters: int = 0
+
+
+@dataclass(frozen=True)
+class Cost:
+    per_minute: float
+    monthly_list: float
+    monthly_after_free: float
+
+
+def read_usage(rows: Iterable[dict[str, Any]]) -> Usage:
+    models = [model for row in rows if row["type"] == "usage" for model in row["models"]]
+
+    def total(kind: str, field: str) -> float:
+        return sum(model[field] for model in models if model["type"] == kind)
+
+    return Usage(
+        # Rozpoznawanie mowy słucha przez całą rozmowę, więc mierzy jej długość.
+        minutes=total("stt_usage", "audio_duration") / 60,
+        input_tokens=int(total("llm_usage", "input_tokens")),
+        output_tokens=int(total("llm_usage", "output_tokens")),
+        characters=int(total("tts_usage", "characters_count")),
+    )
+
+
+def cost(usage: Usage, variant: str) -> Cost | None:
+    if not usage.minutes:
+        return None
+    speech_to_text = STT_PER_MINUTE[variant]
+    model = (
+        usage.input_tokens * LLM_INPUT_PER_MILLION + usage.output_tokens * LLM_OUTPUT_PER_MILLION
+    ) / (1_000_000 * usage.minutes)
+    characters = usage.characters / usage.minutes
+    voice_price = TTS_PER_MILLION_CHARACTERS / 1_000_000
+    per_minute = speech_to_text + model + characters * voice_price
+    paid_characters = max(0.0, characters * MONTHLY_MINUTES - TTS_FREE_CHARACTERS)
+    return Cost(
+        per_minute=per_minute,
+        monthly_list=per_minute * MONTHLY_MINUTES,
+        monthly_after_free=(speech_to_text + model) * MONTHLY_MINUTES
+        + paid_characters * voice_price,
+    )
+
+
+def load_sessions(directory: Path) -> dict[str, list[dict[str, Any]]]:
+    sessions: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for path in sorted(directory.glob("*.jsonl")):
+        variant = path.stem.rsplit("-", 1)[-1]
+        lines = path.read_text(encoding="utf-8").splitlines()
+        sessions[variant].extend(json.loads(line) for line in lines)
+    return dict(sessions)
+
+
+def report(variant: str, rows: list[dict[str, Any]]) -> bool:
+    """Wypisuje wynik wariantu. Zwraca, czy prób jest dość do decyzji."""
+    replies = summarize([row["e2e_latency"] for row in rows if "e2e_latency" in row])
+    enough = replies.count >= MIN_REPLIES
+    print(f"\n{variant}: {replies.count} odpowiedzi (potrzeba {MIN_REPLIES})")
+    if replies.median is not None and replies.p95 is not None:
+        print(f"  mediana       {replies.median:.2f} s (cel do {MAX_MEDIAN_S} s)")
+        print(f"  95% odpowiedzi do {replies.p95:.2f} s (cel do {MAX_P95_S} s)")
+    for name in METRIC_NAMES[1:]:
+        stage = summarize([row[name] for row in rows if name in row])
+        if stage.median is not None:
+            print(f"    {name:<20} {stage.median:.2f} s, 95% do {stage.p95:.2f} s")
+    interrupted = sum(row.get("interrupted", False) for row in rows)
+    errors = sum(row["type"] == "error" for row in rows)
+    print(f"  przerwane wypowiedzi agenta: {interrupted}, błędy usług: {errors}")
+    price = cost(read_usage(rows), variant)
+    if price:
+        print(f"  minuta rozmowy {price.per_minute:.4f} USD")
+        print(f"  {MONTHLY_MINUTES} minut miesięcznie {price.monthly_list:.2f} USD według cennika")
+        print(f"  po darmowym limicie głosu {price.monthly_after_free:.2f} USD")
+    return enough
+
+
+def main() -> int:
+    sessions = load_sessions(SESSIONS_DIR)
+    if not sessions:
+        print("Brak rozmów. Uruchom: uv run python -m voice_agent.main console")
+        return 1
+    enough = [report(variant, rows) for variant, rows in sessions.items()]
+    return 0 if all(enough) else 1
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.exit(main())

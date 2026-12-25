@@ -1,0 +1,32 @@
+[
+  {
+    "file": "photos/nissan-qashqai.jpg",
+    "car_id": 95,
+    "title": "Nissan Qashqai 1.6 dCi ALL-MODE 4x4i Tekna Qab-Pearl-White-Metallic Vorderansicht Bahndamm",
+    "author": "Kickaffe (Mario von Berg)",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Nissan_Qashqai_1.6_dCi_ALL-MODE_4x4i_Tekna_Qab-Pearl-White-Metallic_Vorderansicht_Bahndamm.jpg",
+    "changes": "Przycięte do 16:10, rozjaśnione, zakryta tablica rejestracyjna, zamazana naklejka na szybie."
+  },
+  {
+    "file": "photos/mitsubishi-outlander.jpg",
+    "car_id": 90,
+    "title": "Mitsubishi Outlander - PHEV - Free Car Picture - Give Credit Via Link",
+    "author": "Motor Verso (www.motorverso.com)",
+    "license": "CC BY 2.0",
+    "license_url": "https://creativecommons.org/licenses/by/2.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Mitsubishi_Outlander_-_PHEV_-_Free_Car_Picture_-_Give_Credit_Via_Link.jpg",
+    "changes": "Przycięte do 16:10, zakryta tablica rejestracyjna."
+  },
+  {
+    "file": "photos/kia-sportage.jpg",
+    "car_id": 70,
+    "title": "Kia Sportage diesel registered December 2013 1995cc",
+    "author": "Charles01",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Kia_Sportage_diesel_registered_December_2013_1995cc.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, usunięta osoba w tle."
+  }
+]

@@ -1,0 +1,152 @@
+/* Karta auta, wspólna dla obu układów. */
+.car-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  animation: card-in 0.45s ease-out;
+}
+
+/* Ramka leży nad zdjęciem i nie zmienia rozmiaru karty. */
+.car-card[aria-current="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 3px solid var(--color-accent);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.car-card__photo {
+  position: relative;
+}
+
+.car-card__photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--photo-ratio);
+  object-fit: cover;
+}
+
+/* Brak zdjęcia i wczytywanie zajmują tyle samo miejsca co zdjęcie. */
+.car-card__missing {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-2);
+  aspect-ratio: var(--photo-ratio);
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-medium);
+}
+
+.car-card__missing svg {
+  width: 6rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.car-card__bone {
+  display: block;
+  width: 70%;
+  height: 1rem;
+  margin-top: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-muted);
+  animation: card-wait 1.2s ease-in-out infinite alternate;
+}
+
+.car-card__bone--name {
+  width: 85%;
+  height: 1.5rem;
+  margin-top: 0;
+}
+
+.car-card__bone--button {
+  width: 100%;
+  height: var(--touch-target);
+  margin-top: var(--space-5);
+}
+
+.car-card__label,
+.car-card__now {
+  position: absolute;
+  left: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium);
+}
+
+.car-card__label {
+  bottom: var(--space-3);
+  background: var(--color-photo-label);
+  color: var(--color-on-photo-label);
+}
+
+.car-card__now {
+  top: var(--space-3);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  visibility: hidden;
+}
+
+.car-card[aria-current="true"] .car-card__now {
+  visibility: visible;
+}
+
+.car-card__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: var(--space-4) var(--space-5) var(--space-5);
+}
+
+.car-card__name,
+.car-card__price {
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-strong);
+  line-height: var(--line-height-tight);
+  letter-spacing: var(--letter-spacing-title);
+}
+
+.car-card__name {
+  margin-bottom: var(--space-2);
+}
+
+.car-card__fact {
+  color: var(--color-text-muted);
+}
+
+.car-card__price {
+  margin: var(--space-3) 0 var(--space-4);
+}
+
+.car-card__credit {
+  margin-top: var(--space-3);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+.car-card__credit a {
+  color: inherit;
+}
+
+@keyframes card-wait {
+  to {
+    opacity: 0.45;
+  }
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(1rem);
+  }
+}

@@ -1,0 +1,58 @@
+from pathlib import Path
+
+import pytest
+
+from voice_agent.config import ConfigError, load_settings
+
+
+@pytest.fixture
+def env(tmp_path: Path) -> dict[str, str]:
+    credentials = tmp_path / "account.json"
+    credentials.write_text("{}")
+    return {
+        "DEEPGRAM_API_KEY": "tajny-klucz",
+        "GOOGLE_APPLICATION_CREDENTIALS": str(credentials),
+        "GOOGLE_CLOUD_PROJECT": "projekt",
+        "GOOGLE_CLOUD_LOCATION": "eu",
+    }
+
+
+def test_loads_complete_settings(env):
+    settings = load_settings(env)
+
+    assert settings.deepgram_api_key == "tajny-klucz"
+    assert settings.google_credentials_file.is_file()
+    assert settings.google_cloud_project == "projekt"
+    assert settings.google_cloud_location == "eu"
+
+
+@pytest.mark.parametrize("value", [None, "", "  "])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "DEEPGRAM_API_KEY",
+        "GOOGLE_APPLICATION_CREDENTIALS",
+        "GOOGLE_CLOUD_PROJECT",
+        "GOOGLE_CLOUD_LOCATION",
+    ],
+)
+def test_missing_field_is_named(env, name, value):
+    env[name] = value
+
+    with pytest.raises(ConfigError) as error:
+        load_settings(env)
+
+    assert str(error.value) == f"Uzupełnij w pliku .env: {name}"
+
+
+def test_missing_credentials_file_does_not_reveal_value(env):
+    env["GOOGLE_APPLICATION_CREDENTIALS"] = "wklejona-tajna-wartosc"
+
+    with pytest.raises(ConfigError, match="GOOGLE_APPLICATION_CREDENTIALS") as error:
+        load_settings(env)
+
+    assert "wklejona-tajna-wartosc" not in str(error.value)
+
+
+def test_settings_repr_hides_key(env):
+    assert "tajny-klucz" not in repr(load_settings(env))

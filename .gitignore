@@ -1,0 +1,24 @@
+# Materiały z kursu i narzędzia agenta: nie publikować
+/.agents/
+/.claude/
+/references/
+
+# Sekrety
+.env
+.env.*
+!.env.example
+/secrets/
+
+# Wyniki i dźwięk z prób głosu
+/probe-results/
+/console-recordings/
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# Frontend
+node_modules/
+dist/

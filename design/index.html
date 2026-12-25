@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ekran rozmowy: przegląd</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="screen.css">
+<style>
+  body { display: block; height: auto; }
+  main { display: grid; gap: var(--space-7); max-width: 68rem; margin: 0 auto; padding: var(--space-7) var(--space-4) var(--space-8); }
+  h1 { font-size: var(--font-size-display); font-weight: var(--font-weight-strong); line-height: var(--line-height-tight); letter-spacing: var(--letter-spacing-display); }
+  h2 { margin-top: var(--space-6); font-size: var(--font-size-title); font-weight: var(--font-weight-strong); letter-spacing: var(--letter-spacing-title); }
+  .lead { margin: var(--space-4) 0 var(--space-5); max-width: 44ch; font-size: var(--font-size-lead); color: var(--color-text-muted); }
+  .open { display: inline-flex; align-items: center; text-decoration: none; }
+  .states { columns: 2 11rem; margin-top: var(--space-2); padding: 0; list-style: none; }
+  .states a, .other a { display: inline-flex; align-items: center; min-height: var(--touch-target); color: var(--color-accent); text-underline-offset: 0.25em; }
+  .other { padding: 0; list-style: none; }
+  .phone { margin: 0; }
+  .phone figcaption { margin-bottom: var(--space-3); font-weight: var(--font-weight-medium); }
+  .phone iframe { display: block; width: 390px; height: 844px; border: 0; border-radius: var(--radius-card); box-shadow: var(--shadow-floating); }
+  @media (min-width: 900px) { main { grid-template-columns: minmax(0, 1fr) 390px; } }
+  @media (max-width: 899px) { .phone { display: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <h1>Auta na pierwszym planie</h1>
+    <p class="lead">Wybrany układ ekranu rozmowy, z dużym znakiem głosu na start.</p>
+    <a class="button button--primary open" href="layout-a.html">Otwórz na cały ekran</a>
+
+    <h2>Stany rozmowy</h2>
+    <ul class="states">
+      <li><a href="layout-a.html#start">Start</a></li>
+      <li><a href="layout-a.html#connecting">Łączenie</a></li>
+      <li><a href="layout-a.html#listening">Słucha</a></li>
+      <li><a href="layout-a.html#muted">Mikrofon wyłączony</a></li>
+      <li><a href="layout-a.html#thinking">Myśli</a></li>
+      <li><a href="layout-a.html#speaking">Mówi</a></li>
+      <li><a href="layout-a.html#denied">Brak zgody na mikrofon</a></li>
+      <li><a href="layout-a.html#error">Błąd połączenia</a></li>
+      <li><a href="layout-a.html#ended">Koniec</a></li>
+    </ul>
+
+    <h2>Stany karty auta</h2>
+    <ul class="states">
+      <li><a href="layout-a.html#card-focus">Zaznaczona klawiaturą</a></li>
+      <li><a href="layout-a.html#card-loading">Wczytywana</a></li>
+      <li><a href="layout-a.html#card-no-photo">Bez zdjęcia</a></li>
+    </ul>
+
+    <h2>Pozostałe</h2>
+    <ul class="other">
+      <li><a href="preview.html">Kolory, czcionka i zdjęcia</a></li>
+      <li><a href="layout-b.html">Układ B, odrzucony</a></li>
+    </ul>
+  </div>
+  <figure class="phone"><figcaption>Widok z telefonu: kliknij stan, żeby go tu zobaczyć</figcaption><iframe name="telefon" src="layout-a.html" title="Ekran rozmowy na telefonie"></iframe></figure>
+</main>
+<script>
+  // Gdy ramka telefonu jest widoczna, stany otwierają się w niej, a inaczej na całym ekranie.
+  const wide = window.matchMedia("(min-width: 900px)");
+  const setTarget = () =>
+    document.querySelectorAll(".states a").forEach((link) => (link.target = wide.matches ? "telefon" : ""));
+  wide.addEventListener("change", setTarget);
+  setTarget();
+</script>
+</body>
+</html>

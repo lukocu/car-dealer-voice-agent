@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Układ B: makieta rozmowy</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="screen.css">
+<link rel="stylesheet" href="card.css">
+<style>
+  /* Układ B: głos na pierwszym planie, auta obok (komputer) lub pod nim (telefon). */
+  .app { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  [data-results="true"] .app { grid-template-columns: minmax(0, 1fr) 27rem; }
+  .stage { display: flex; flex-direction: column; align-items: center; min-height: 0; padding: var(--space-5); text-align: center; }
+  .start { margin: auto; max-width: 44rem; }
+  .start h1 { font-size: var(--font-size-display); font-weight: var(--font-weight-strong); line-height: var(--line-height-tight); letter-spacing: -0.035em; }
+  .start__hint { margin-top: var(--space-5); color: var(--color-text-muted); }
+  .examples { font-size: var(--font-size-lead); }
+  .start__go { margin-top: var(--space-6); padding: 0 var(--space-6); }
+  .talk { display: flex; flex: 1; flex-direction: column; align-items: center; width: 100%; min-height: 0; }
+  .voice { display: grid; justify-items: center; gap: var(--space-4); margin-top: auto; }
+  .voice .mark { --mark-size: 11rem; }
+  .state { font-size: var(--font-size-title); }
+  .transcript { display: flex; flex-direction: column; justify-content: flex-start; width: min(100%, 38rem); min-height: 14rem; margin: var(--space-6) 0 auto; }
+  .line { display: none; }
+  .line:last-child { display: block; }
+  .line__text { font-size: 1.625rem; font-weight: var(--font-weight-medium); line-height: 1.35; letter-spacing: -0.015em; }
+  .results { display: none; min-height: 0; padding: var(--space-5) 0 0; background: var(--color-surface-muted); }
+  .results h2 { font-size: var(--font-size-title); font-weight: var(--font-weight-strong); letter-spacing: -0.02em; }
+  [data-results="true"] .results { display: flex; flex-direction: column; }
+
+  @media (min-width: 900px) {
+    .results h2 { padding: 0 var(--space-5) var(--space-3); }
+    .cards { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-1) var(--space-5) var(--space-5); }
+    .cards .car-card + .car-card { margin-top: var(--space-5); }
+  }
+
+  @media (max-width: 899px) {
+    .app, [data-results="true"] .app { display: flex; flex-direction: column; }
+    .stage { flex: 1; padding: var(--space-3) var(--space-4); }
+    .voice .mark { --mark-size: 9rem; }
+    .examples { font-size: var(--font-size-body); }
+    .transcript { min-height: 11rem; }
+    .line__text { font-size: var(--font-size-lead); }
+    /* Gdy są auta, znak głosu maleje, a karty wchodzą między napisy i przyciski. */
+    [data-results="true"] .stage { display: contents; }
+    [data-results="true"] .ai-note { padding: var(--space-3) var(--space-4) 0; text-align: center; }
+    [data-results="true"] .talk { display: contents; }
+    [data-results="true"] .voice { display: flex; justify-content: center; align-items: center; gap: var(--space-3); margin: var(--space-3) 0 0; }
+    [data-results="true"] .voice .mark { --mark-size: 3.5rem; }
+    [data-results="true"] .transcript { flex: none; width: auto; min-height: 0; height: 7.5rem; margin: var(--space-2) 0 0; padding: 0 var(--space-4); text-align: center; }
+    [data-results="true"] .line__text { font-size: 1.125rem; }
+    [data-results="true"] .results { order: 1; flex: 1; padding: 0; background: none; overflow-y: auto; }
+    [data-results="true"] .results h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    [data-results="true"] .controls { order: 2; padding: var(--space-2) 0 var(--space-3); }
+    .controls svg { width: 2.75rem; height: 2.75rem; padding: 0.65rem; }
+  }
+</style>
+</head>
+<body data-state="start" data-results="false" data-captions="on" data-muted="false">
+<nav class="mock" aria-label="Sterowanie makietą">
+  <span class="mock__note" data-part="mock-note">Makieta B, odrzucona</span>
+  <button type="button" data-action="play">Odtwórz</button>
+  <button type="button" data-action="next">Dalej</button>
+  <a href="index.html" target="_top">Przegląd</a>
+</nav>
+<main class="app">
+  <section class="stage" aria-label="Rozmowa">
+    <p class="ai-note"><strong>Rozmawiasz z asystentem AI</strong>Może się mylić. Szczegóły potwierdzi salon.</p>
+    <div class="start" data-part="start">
+      <h1>Opowiedz, jakiego auta szukasz</h1>
+      <p class="start__hint">Możesz powiedzieć na przykład:</p>
+      <ul class="examples">
+        <li>„Rodzinny SUV na benzynę do 80 tysięcy”</li>
+        <li>„Małe auto do miasta z automatem”</li>
+        <li>„Nie wiem, co wybrać, proszę o pomoc”</li>
+      </ul>
+      <button class="button button--primary start__go" type="button" data-action="play">Zacznij rozmowę</button>
+    </div>
+    <div class="talk" data-part="talk" hidden>
+      <div class="voice"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="state" data-part="state"></span></div>
+      <ul class="transcript" data-part="transcript" aria-label="Napisy rozmowy"></ul>
+      <div class="controls">
+        <button type="button" data-action="microphone" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Mikrofon</button>
+        <button type="button" data-action="captions" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 12h4M14 12h3M7 15.5h7"/></svg>Napisy</button>
+        <button type="button" data-action="end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Zakończ</button>
+      </div>
+    </div>
+  </section>
+  <section class="results" aria-label="Pasujące auta">
+    <h2>Pasujące auta</h2>
+    <div class="cards" data-part="cards"></div>
+    <p class="empty">Za chwilę pokażę pasujące auta.</p>
+  </section>
+</main>
+<script src="demo-data.js"></script>
+<script src="card.js"></script>
+<script src="demo.js"></script>
+</body>
+</html>

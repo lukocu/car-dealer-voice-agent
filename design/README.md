@@ -1,0 +1,86 @@
+# Zasady wyglądu dla S-01
+
+Wzór: [`layout-a.html`](layout-a.html), przegląd stanów: [`index.html`](index.html). Skąd te zasady: [inspiracje](../context/archive/2026-12-25-visual-direction/research.md), [wybór układu](../context/archive/2026-12-25-visual-direction/decision.md). Kod makiety jest wzorem wyglądu, nie gotowym kodem aplikacji.
+
+## Styl
+
+- Jasny premium: jasnoszare tło, białe karty, prawie czarny tekst, dużo miejsca.
+- Jeden zielony akcent: głos, główny przycisk i auto, o którym mowa. Czerwony tylko dla problemu.
+- Wszystkie wartości są w [`tokens.css`](tokens.css). S-01 przenosi ten plik i folder `fonts/` bez zmian i nie wpisuje kolorów ani rozmiarów poza nim. Wyjątek: wymiary jednego miejsca, np. znaku głosu.
+- Czcionka Manrope, z plików projektu.
+
+## Układ
+
+| Część | Komputer i telefon w poziomie | Telefon w pionie |
+|---|---|---|
+| Informacja o AI | góra lewego panelu | góra ekranu |
+| Rozmowa | lewy panel 25 rem, wszystkie napisy | pasek na dole, ostatnia wypowiedź |
+| Auta | po prawej, trzy obok siebie, gdy jest miejsce | rząd przesuwany w bok |
+| Duży znak głosu | w miejscu aut | nad paskiem rozmowy |
+
+- „Rozmawiasz z asystentem AI” jest widoczne zawsze, także przed zgodą na mikrofon.
+- Duży znak głosu jest widoczny do pierwszej karty. Potem zostaje mały, obok stanu słowami.
+- Układ zmienia się sam. Pionowy obowiązuje do 899 px szerokości. Wyjątek: szerokość od 600 px i wysokość do 500 px, wtedy układ jak na komputerze, tylko ciaśniejszy.
+- Nowa karta nie przesuwa napisów, które klient czyta. Lista sama przewija się do auta, o którym mówi agent.
+- Napisy przewijają się za wypowiadanym słowem. Gdy klient sam je przewinie, czekają do następnej wypowiedzi.
+- Nowe wyszukiwanie zastępuje karty. Powrót do auta z ekranu przenosi na nie ramkę, bez drugiej karty.
+- Na niskim telefonie karty przewija się w pionie, a pasek rozmowy zostaje na miejscu.
+
+## Stany rozmowy
+
+| Stan | Co widać i jaki jest tekst |
+|---|---|
+| `start` | „Opowiedz, jakiego auta szukasz”, trzy przykłady, „Zacznij rozmowę” |
+| `connecting` | „Łączę”, „Zezwól na mikrofon, jeśli przeglądarka o to zapyta.” |
+| `listening` | „Słucham”, spokojny ruch znaku głosu |
+| `muted` | „Mikrofon wyłączony”, przekreślona ikona, znak głosu stoi |
+| `thinking` | „Sprawdzam auta”, pięć kropek |
+| `speaking` | „Mówię”, znak głosu na zielono, szybszy ruch |
+| `denied` | „Brak zgody na mikrofon”, jak ją włączyć, „Spróbuj ponownie” |
+| `error` | „Połączenie przerwane”, „Sprawdź internet i połącz się ponownie.”, „Połącz ponownie” |
+| `ended` | „Rozmowa zakończona”, „Dziękujemy za rozmowę.”, „Zacznij nową rozmowę” |
+
+- Przy `denied`, `error` i `ended` komunikat zastępuje znak głosu i przyciski. Auta zostają na ekranie.
+- Czy po przerwaniu agent pamięta rozmowę, rozstrzyga S-01. Makieta pokazuje tylko wygląd.
+
+## Karta auta
+
+Kolejność: zdjęcie, marka i model, rok, przebieg i kolor, paliwo, moc i skrzynia, cena, „Umów jazdę”, autor zdjęcia. Na telefonie cena stoi obok nazwy.
+
+| Stan | Co widać |
+|---|---|
+| zwykła | bez ramki |
+| wskazana przez agenta | zielona ramka i napis „Teraz omawiane” |
+| `card-focus` | gruba czarna ramka wokół zaznaczonego przycisku |
+| `card-loading` | „Wczytuję auto” i szare pola w układzie karty |
+| `card-no-photo` | rysunek auta i „Brak zdjęcia”, także gdy plik się nie wczyta |
+
+## Ruch
+
+- Porusza się tylko znak głosu, nowa karta i pojawiające się słowa.
+- Przy ustawieniu ograniczonego ruchu nic się nie animuje.
+
+## Dostępność
+
+- Klawisz Tab idzie tak, jak wygląda ekran: na komputerze rozmowa i auta, na telefonie auta i rozmowa.
+- Gdy przycisk znika, zaznaczenie przechodzi na główny przycisk nowego stanu.
+- Zmianę stanu ogłasza jeden ukryty element `aria-live="polite"`. Napisów nie ogłaszamy, bo agent mówi je na głos.
+- S-01 sprawdza to z prawdziwym czytnikiem ekranu. Jeśli zagłusza agenta, ogłasza tylko łączenie, wyłączony mikrofon, problemy i koniec.
+- Przyciski mają co najmniej 44 na 44 piksele. Linki w podpisie zdjęcia są zwykłym tekstem i są mniejsze.
+- Kolor nigdy nie jest jedyną informacją: zawsze jest też napis, ikona albo ramka.
+
+## Zdjęcia
+
+- Proporcje 16:10, bez reklam, twarzy i czytelnych tablic. Kolor auta zgodny z ofertą, jeśli się da; prawdziwy kolor jest zawsze napisany na karcie.
+- Zdjęcie innego egzemplarza ma napis „zdjęcie poglądowe”.
+- Autor, licencja i lista zmian są w [`photos.json`](photos.json), a podpis z linkami na karcie.
+
+## Testy w S-01
+
+- Stałe testy w przeglądarce, uruchamiane jednym poleceniem: każdy stan, telefon w pionie i w poziomie, długa wypowiedź, klawisz Tab, błędy w konsoli.
+
+## Czego nie robić
+
+- Awatara, postaci 3D, ciemnego tła i kolorowych gradientów.
+- Stanu pokazanego samą animacją albo samym kolorem.
+- Czarnego paska „Makieta”: służy tylko do oglądania.

@@ -1,0 +1,443 @@
+/* Części ekranu wspólne dla układów A i B. Sam układ jest w plikach layout-*.html. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  height: 100dvh;
+  margin: 0;
+  background: var(--color-page);
+  color: var(--color-text);
+  font: var(--font-weight-body) var(--font-size-body) / var(--line-height-body) var(--font-family);
+}
+
+h1,
+h2,
+h3,
+p,
+ul {
+  margin: 0;
+}
+
+h1,
+.line__text {
+  text-wrap: balance;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+:focus-visible,
+.is-focused {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.button {
+  min-height: var(--touch-target);
+  padding: 0 var(--space-5);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  font-weight: var(--font-weight-medium);
+}
+
+.button--primary {
+  border-color: transparent;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.button--primary:hover {
+  background: var(--color-accent-strong);
+}
+
+/* Pasek makiety: nie jest częścią produktu. */
+.mock {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-4);
+  background: var(--color-text);
+  color: var(--color-surface);
+  font-size: var(--font-size-caption);
+}
+
+.mock :focus-visible {
+  outline-color: var(--color-surface);
+}
+
+.mock__note {
+  flex: 1;
+  min-width: 0;
+}
+
+.mock__picker {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.mock select {
+  min-width: 0;
+  min-height: var(--touch-target);
+  padding: 0 var(--space-2);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-control);
+  background: var(--color-text);
+  color: inherit;
+  font: inherit;
+}
+
+.mock button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.mock a,
+.mock button {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target);
+  padding: 0 var(--space-2);
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: var(--font-weight-medium);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+/* Informacja o AI */
+.ai-note {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+.ai-note strong {
+  display: block;
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-strong);
+}
+
+/* Znak głosu: pięć kresek, których ruch zależy od stanu */
+.mark {
+  --mark-size: 3rem;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6%;
+  width: var(--mark-size);
+  height: var(--mark-size);
+  border-radius: 50%;
+  background: var(--color-accent-soft);
+}
+
+.mark i {
+  width: 7%;
+  height: 46%;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  transform: scaleY(0.3);
+}
+
+.mark i:nth-child(2),
+.mark i:nth-child(4) {
+  transform: scaleY(0.6);
+}
+
+.mark i:nth-child(3) {
+  transform: scaleY(1);
+}
+
+[data-state="listening"] .mark i {
+  animation: voice 1.5s ease-in-out infinite alternate;
+}
+
+[data-state="speaking"] .mark {
+  background: var(--color-accent);
+}
+
+[data-state="speaking"] .mark i {
+  background: var(--color-on-accent);
+  animation: voice 0.45s ease-in-out infinite alternate;
+}
+
+[data-state="connecting"] .mark i,
+[data-state="thinking"] .mark i {
+  transform: scaleY(0.16);
+  animation: think 1s ease-in-out infinite;
+}
+
+.mark i:nth-child(2) {
+  animation-delay: -0.3s !important;
+}
+
+.mark i:nth-child(3) {
+  animation-delay: -0.6s !important;
+}
+
+.mark i:nth-child(4) {
+  animation-delay: -0.15s !important;
+}
+
+.mark i:nth-child(5) {
+  animation-delay: -0.45s !important;
+}
+
+[data-muted="true"][data-state="listening"] .mark i,
+[data-notice="true"] .mark i {
+  animation: none !important;
+  transform: scaleY(0.16);
+}
+
+@keyframes voice {
+  from {
+    transform: scaleY(0.25);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes think {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.state {
+  font-weight: var(--font-weight-strong);
+}
+
+/* Napisy. Niewypowiedziane słowa zajmują już miejsce, więc tekst nie skacze. */
+.transcript {
+  padding: 0;
+  list-style: none;
+}
+
+.line__who {
+  display: block;
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+.line__word {
+  transition: opacity 0.15s;
+}
+
+.line__word[data-waiting] {
+  opacity: 0;
+}
+
+[data-captions="off"] .transcript {
+  visibility: hidden;
+}
+
+/* Miejsce na auta, zanim pojawi się pierwsza karta */
+.empty {
+  margin: auto;
+  padding: var(--space-4);
+  max-width: 28ch;
+  text-align: center;
+  font-size: var(--font-size-lead);
+  color: var(--color-text-muted);
+}
+
+.cards:empty {
+  display: none;
+}
+
+.cards:not(:empty) + .empty {
+  display: none;
+}
+
+/* Start */
+.examples {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+/* Komunikat, gdy rozmowa stoi */
+.notice {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.notice__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-lead);
+  font-weight: var(--font-weight-strong);
+  line-height: var(--line-height-tight);
+}
+
+.notice__title svg {
+  flex: none;
+  width: 1.5rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.notice .button {
+  margin-top: var(--space-3);
+}
+
+[data-state="error"] .notice__title,
+[data-state="denied"] .notice__title {
+  color: var(--color-error);
+}
+
+[data-state="ended"] .notice__title svg {
+  display: none;
+}
+
+/* Tekst tylko dla czytnika ekranu */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Przyciski rozmowy */
+.controls {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.controls button {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  min-width: 5.5rem;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium);
+}
+
+.controls svg {
+  width: 3rem;
+  height: 3rem;
+  padding: 0.75rem;
+  border: 1px solid var(--color-control-border);
+  border-radius: 50%;
+  background: var(--color-surface);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.controls button[aria-pressed="true"] svg {
+  border-color: transparent;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+}
+
+/* Wyłączony mikrofon i napisy są przekreślone, nie tylko w innym kolorze. */
+.controls .slash {
+  display: none;
+}
+
+.controls button[aria-pressed="false"] .slash {
+  display: inline;
+}
+
+.controls [data-action="end"] svg {
+  border-color: transparent;
+  background: var(--color-text);
+  color: var(--color-surface);
+}
+
+/*
+ * Telefon w pionie: karty przesuwa się w bok, żeby napisy i przyciski zostały na miejscu.
+ * Telefon w poziomie ma układ z komputera. Ten sam warunek jest w layout-a.html i demo.js.
+ */
+@media (max-width: 899px) and (min-height: 501px), (max-width: 599px) {
+  .cards {
+    display: flex;
+    flex: none;
+    gap: var(--space-3);
+    overflow-x: auto;
+    padding: var(--space-1) var(--space-4) var(--space-4);
+    scroll-padding: var(--space-4);
+    scroll-snap-type: x mandatory;
+  }
+
+  .cards .car-card {
+    flex: none;
+    width: min(82vw, 21rem);
+    scroll-snap-align: start;
+  }
+
+  .cards .car-card__body {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-content: start;
+    padding: var(--space-3) var(--space-4) var(--space-4);
+  }
+
+  /* Na telefonie cena stoi obok nazwy. */
+  .cards .car-card__name,
+  .cards .car-card__price {
+    margin: 0 0 var(--space-1);
+    font-size: var(--font-size-subtitle);
+  }
+
+  .cards .car-card__price {
+    grid-area: 1 / 2;
+  }
+
+  .cards .car-card__bone,
+  .cards .car-card__fact,
+  .cards .car-card__credit,
+  .cards .car-card .button {
+    grid-column: 1 / -1;
+  }
+
+  .cards .car-card .button {
+    margin-top: var(--space-3);
+  }
+
+  .cards .car-card__credit {
+    margin-top: var(--space-2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Podgląd wyglądu: kolory, czcionka, zdjęcia</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="tokens.css">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; background: var(--color-page); color: var(--color-text); font: var(--font-weight-body) var(--font-size-body)/var(--line-height-body) var(--font-family); }
+  main { max-width: 80rem; margin: 0 auto; padding: var(--space-7) var(--space-4) var(--space-8); }
+  h1, h2, h3, p, ul, figure { margin: 0; }
+  h1 { font-size: var(--font-size-display); font-weight: var(--font-weight-strong); line-height: var(--line-height-tight); letter-spacing: var(--letter-spacing-display); max-width: 16ch; }
+  h2 { font-size: var(--font-size-title); font-weight: var(--font-weight-strong); letter-spacing: var(--letter-spacing-title); margin-bottom: var(--space-4); }
+  section { margin-top: var(--space-7); }
+  a { color: var(--color-accent); }
+  :focus-visible { outline: 3px solid var(--color-focus); outline-offset: 3px; }
+  .lead { margin-top: var(--space-4); font-size: var(--font-size-lead); color: var(--color-text-muted); max-width: 46ch; }
+  .muted { color: var(--color-text-muted); }
+  .caption { font-size: var(--font-size-caption); color: var(--color-text-muted); }
+  .cars { display: grid; gap: var(--space-5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
+  .car { background: var(--color-surface); border-radius: var(--radius-card); box-shadow: var(--shadow-card); overflow: hidden; }
+  .photo { position: relative; }
+  .photo img { display: block; width: 100%; aspect-ratio: var(--photo-ratio); object-fit: cover; }
+  .photo span { position: absolute; left: var(--space-3); bottom: var(--space-3); padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); background: var(--color-photo-label); color: var(--color-on-photo-label); font-size: var(--font-size-caption); font-weight: var(--font-weight-medium); }
+  .body { padding: var(--space-5); }
+  .body h3 { font-size: var(--font-size-title); font-weight: var(--font-weight-strong); letter-spacing: var(--letter-spacing-title); line-height: var(--line-height-tight); }
+  .price { margin: var(--space-3) 0; font-size: var(--font-size-title); font-weight: var(--font-weight-strong); font-variant-numeric: tabular-nums; }
+  .swatches { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); padding: 0; list-style: none; }
+  .swatches i { display: block; height: 5rem; border-radius: var(--radius-control); border: 1px solid var(--color-divider); margin-bottom: var(--space-2); }
+  .panel { display: grid; gap: var(--space-5); background: var(--color-surface); border-radius: var(--radius-card); padding: var(--space-5); box-shadow: var(--shadow-card); }
+  .glyphs { font-size: var(--font-size-title); font-weight: var(--font-weight-medium); overflow-wrap: anywhere; }
+  .row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+  .button { display: inline-flex; align-items: center; min-height: var(--touch-target); padding: 0 var(--space-5); border-radius: var(--radius-pill); border: 1px solid transparent; font-weight: var(--font-weight-medium); }
+  .primary { background: var(--color-accent); color: var(--color-on-accent); }
+  .secondary { background: var(--color-surface); border-color: var(--color-control-border); }
+  .state { background: var(--color-accent-soft); color: var(--color-accent-strong); }
+  .error { background: var(--color-error-soft); color: var(--color-error); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Jasno, spokojnie, auto na pierwszym planie</h1>
+    <p class="lead">Podstawy wyglądu: zdjęcia, kolory i czcionka. <a href="index.html">Zobacz ekran rozmowy</a></p>
+  </header>
+  <section aria-labelledby="photos"><h2 id="photos">Zdjęcia</h2><div class="cars" id="cars"></div></section>
+  <section aria-labelledby="colors"><h2 id="colors">Kolory</h2>
+    <ul class="swatches">
+      <li><i style="background:var(--color-page)"></i>Tło strony</li>
+      <li><i style="background:var(--color-surface)"></i>Karta</li>
+      <li><i style="background:var(--color-text)"></i>Tekst</li>
+      <li><i style="background:var(--color-text-muted)"></i>Tekst pomocniczy</li>
+      <li><i style="background:var(--color-accent)"></i>Akcent</li>
+      <li><i style="background:var(--color-accent-soft)"></i>Tło stanu rozmowy</li>
+      <li><i style="background:var(--color-error)"></i>Błąd</li>
+    </ul>
+  </section>
+  <section aria-labelledby="type"><h2 id="type">Czcionka i akcent w użyciu</h2>
+    <div class="panel">
+      <p class="glyphs">Manrope: ąćęłńóśźż ĄĆĘŁŃÓŚŹŻ 0123456789 zł</p>
+      <p>Mam trzy takie auta. Pierwszy to biały Nissan Qashqai z 2015 roku za 52 000 zł.</p>
+      <div class="row">
+        <span class="button primary">Umów jazdę</span>
+        <span class="button secondary">Zobacz szczegóły</span>
+        <span class="button state">Słucham</span>
+        <span class="button error">Brak połączenia</span>
+      </div>
+      <p class="caption">To próbki wyglądu, jeszcze nie działające przyciski.</p>
+    </div>
+  </section>
+</main>
+<script src="demo-data.js"></script>
+<script>
+  const number = new Intl.NumberFormat("pl-PL", { useGrouping: "always" });
+  const make = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text) node.textContent = text;
+    return node;
+  };
+  const link = (href, text) => {
+    const node = make("a", "", text);
+    node.href = href;
+    return node;
+  };
+  for (const car of window.DEMO_DATA.cars) {
+    const card = make("article", "car");
+    const photo = make("div", "photo");
+    const image = make("img");
+    image.src = car.photo.file;
+    image.alt = `${car.brand} ${car.model}, zdjęcie poglądowe`;
+    photo.append(image, make("span", "", "zdjęcie poglądowe"));
+    const credit = make("p", "caption");
+    credit.append("Zdjęcie: ", link(car.photo.source_url, car.photo.author), ", ", link(car.photo.license_url, car.photo.license), `. ${car.photo.changes}`);
+    const body = make("div", "body");
+    body.append(
+      make("h3", "", `${car.brand} ${car.model}`),
+      make("p", "muted", `${car.year} · ${number.format(car.mileage_km)} km · ${car.colour}`),
+      make("p", "muted", `${car.fuel} · ${car.power_hp} KM · ${car.transmission}`),
+      make("p", "price", `${number.format(car.price_pln)} zł`),
+      credit,
+    );
+    card.append(photo, body);
+    document.getElementById("cars").append(card);
+  }
+</script>
+</body>
+</html>
