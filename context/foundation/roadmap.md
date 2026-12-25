@@ -43,7 +43,7 @@ Gdy klient chce zapytać o auto po godzinach pracy salonu, nikt nie odbiera. Age
 | --- | --- | --- | --- | --- | --- |
 | F-01 | polish-voice-check | (foundation) zmierzona próba rozmowy po polsku potwierdza jakość, szybkość i koszt | — | FR-002, NFR: czas odpowiedzi, NFR: koszt miesięczny | done |
 | F-02 | visual-direction | (foundation) wybrany kierunek wyglądu na podstawie inspiracji | — | FR-003, Success Criteria: Secondary (UI/UX), NFR: komputer i telefon | done |
-| S-01 | voice-car-search | klient mówi, czego szuka, słyszy 2-3 pasujące auta i widzi ich karty | F-01, F-02, dane 50 aut z folderu `car-sale-ads` | US-01, FR-002, FR-003 | proposed |
+| S-01 | voice-car-search | klient mówi, czego szuka, słyszy 2-3 pasujące auta i widzi ich karty | F-01, F-02, dane 50 aut z folderu `car-sale-ads` | US-01, FR-002, FR-003 | in-progress |
 | S-02 | access-link | klient zaczyna rozmowę z linku z kodem dostępu | S-01 | US-01, FR-001 | proposed |
 | S-03 | no-match-guidance | klient słyszy, że nic nie pasuje, i ustala, z czego może zrezygnować | S-01 | US-02, FR-002 | proposed |
 | S-04 | test-drive-booking | klient wybiera auto i wolny termin, potwierdza dane i zapisuje jazdę | S-01 | US-01, FR-004, FR-005 | proposed |
@@ -119,7 +119,7 @@ Stan kodu na `2026-12-25`, sprawdzony w plikach i potwierdzony przez użytkownik
 - **Unknowns:**
   - Które zdjęcia poglądowe z podanym autorem i licencją pasują do 50 aut? — Owner: user. Block: no.
 - **Risk:** Agent może podać cenę spoza oferty, dlatego automatyczny test zgodności z ofertą powstaje już tutaj, a nie na końcu.
-- **Status:** proposed
+- **Status:** in-progress
 
 ### S-02: Wejście z linku
 

@@ -6,7 +6,7 @@ from livekit.agents import ConversationItemAddedEvent
 from livekit.agents.llm import ChatMessage
 
 from voice_agent import main
-from voice_agent.config import ConfigError, Settings
+from voice_agent.config import Settings
 from voice_agent.metrics import SessionRecorder
 from voice_agent.speech import speak_phone_naturally
 
@@ -18,17 +18,16 @@ SETTINGS = Settings(
 )
 
 
-@pytest.mark.parametrize(("variant", "detection"), [("nova", "vad"), ("flux", "stt")])
-def test_variant_selects_end_of_turn_detection(variant, detection, monkeypatch):
+def test_silence_ends_the_turn(monkeypatch):
     monkeypatch.setattr(main, "build_llm", lambda settings: None)
     monkeypatch.setattr(main, "build_tts", lambda settings: None)
 
     async def build():
-        return main.build_session(SETTINGS, variant)
+        return main.build_session(SETTINGS)
 
     session = asyncio.run(build())
 
-    assert session.turn_detection == detection
+    assert session.turn_detection == "vad"
     assert session.options.endpointing["min_delay"] == 0.8
     assert speak_phone_naturally in session.options.tts_text_transforms
 
@@ -68,16 +67,3 @@ def test_entrypoint_never_records_and_saves_text_only_on_request(
     recorders[0].on_item(ConversationItemAddedEvent(item=message))
     (path,) = tmp_path.iterdir()
     assert ("Dzień dobry" in path.read_text(encoding="utf-8")) is saved
-
-
-def test_unknown_variant_is_a_readable_settings_error(monkeypatch):
-    monkeypatch.setenv("STT_VARIANT", "zly")
-
-    with pytest.raises(ConfigError, match="nova, flux"):
-        main.stt_variant()
-
-
-def test_nova_is_the_default_variant(monkeypatch):
-    monkeypatch.delenv("STT_VARIANT", raising=False)
-
-    assert main.stt_variant() == "nova"

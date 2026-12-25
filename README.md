@@ -2,7 +2,7 @@
 
 Głosowy agent AI dla salonu samochodowego: po polsku podaje auta z oferty i umawia jazdy próbne.
 
-**Stan:** działa próbna rozmowa po polsku w terminalu. Strony, bazy aut i prawdziwych rezerwacji jeszcze nie ma.
+**Stan:** działa próbna rozmowa po polsku w terminalu i baza z ofertą. Agent jeszcze z niej nie korzysta. Strony i prawdziwych rezerwacji jeszcze nie ma.
 
 Wymagania i zakres: [context/foundation/prd.md](context/foundation/prd.md)
 
@@ -17,9 +17,29 @@ uv run uvicorn app.main:app --reload
 
 Sprawdzenie: http://127.0.0.1:8000/health
 
+## Baza aut
+
+Potrzebny jest działający [Docker](https://docs.docker.com/get-started/get-docker/).
+
+1. Skopiuj `.env.example` do `.env`, jeśli jeszcze go nie masz, i wpisz własne hasło w `POSTGRES_PASSWORD`. Użyj tylko liter i cyfr.
+2. Uruchom bazę i utwórz tabele:
+
+```
+docker compose up -d --wait
+uv run python -m app.db migrate
+```
+
+3. Wczytaj ofertę. Polecenie zastępuje wszystkie auta w bazie:
+
+```
+uv run python -m app.db seed db/local/cars_50.csv --expect 50
+```
+
+Pliku z ofertą nie ma w repozytorium, bo licencja danych nie jest potwierdzona. Możesz użyć własnego pliku CSV z kolumnami: `id`, `source_index`, `brand`, `model`, `version`, `year`, `price_pln`, `mileage_km`, `power_hp`, `engine_cm3`, `fuel`, `transmission`, `drive`, `body_type`, `doors`, `colour`, `features` (wyposażenie rozdzielone średnikami).
+
 ## Usługi głosu
 
-1. Skopiuj `.env.example` do `.env`.
+1. Skopiuj `.env.example` do `.env`, jeśli jeszcze go nie masz.
 2. Załóż konto [Deepgram](https://console.deepgram.com), utwórz klucz i wpisz go w `DEEPGRAM_API_KEY`.
 3. W projekcie [Google Cloud](https://console.cloud.google.com) z włączonymi płatnościami włącz Vertex AI API i Cloud Text-to-Speech API. Identyfikator projektu wpisz w `GOOGLE_CLOUD_PROJECT`.
 4. Utwórz konto usługi tylko z rolą Vertex AI User (`roles/aiplatform.user`). Głos nie wymaga osobnej roli.
@@ -45,7 +65,6 @@ uv run python -m voice_agent.main console --log-level warn
 - Po potwierdzeniu danych w terminalu pojawia się wiersz `DANE` w formacie JSON. Nie trafia on na dysk.
 - Czasy odpowiedzi i zużycie usług trafiają do `probe-results/sessions/`.
 - Listę mikrofonów i głośników pokazuje `--list-devices`. Wybór: `--input-device` i `--output-device` z nazwą.
-- `STT_VARIANT=flux` włącza drugi model rozpoznawania mowy (domyślnie `nova`).
 - `PROBE_SAVE_TRANSCRIPT=1` zapisuje też tekst rozmowy. Używaj tylko z wymyślonymi danymi.
 
 Scenariusz rozmów do pomiaru jest w `probe/conversation-script.md`. Szybkość i koszt podsumowuje:
@@ -56,9 +75,10 @@ uv run python -m probe.summarize
 
 ## Testy
 
-Testy nie potrzebują kluczy i nie łączą się z siecią.
+Testy nie potrzebują kluczy i nie łączą się z internetem. Testy bazy tworzą osobną bazę `car_dealer_test`, więc nie ruszają oferty. Bez `DATABASE_URL` są pomijane.
 
 ```
 uv run pytest
 uv run ruff check .
+uv run ruff format --check .
 ```

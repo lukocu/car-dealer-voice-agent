@@ -20,11 +20,22 @@ class Settings:
     google_cloud_location: str
 
 
+def read_env() -> dict[str, str | None]:
+    """Czyta `.env`. Zmienne systemowe mają pierwszeństwo."""
+    system = {name: value for name, value in os.environ.items() if value.strip()}
+    return {**dotenv_values(PROJECT_ROOT / ".env"), **system}
+
+
+def load_database_url(env: Mapping[str, str | None] | None = None) -> str:
+    url = ((read_env() if env is None else env).get("DATABASE_URL") or "").strip()
+    if not url:
+        raise ConfigError("Uzupełnij w pliku .env: DATABASE_URL")
+    return url
+
+
 def load_settings(env: Mapping[str, str | None] | None = None) -> Settings:
-    """Czyta ustawienia z `.env`. Zmienne systemowe mają pierwszeństwo."""
     if env is None:
-        system = {name: value for name, value in os.environ.items() if value.strip()}
-        env = {**dotenv_values(PROJECT_ROOT / ".env"), **system}
+        env = read_env()
 
     names = (
         "DEEPGRAM_API_KEY",

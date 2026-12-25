@@ -24,7 +24,7 @@ def test_usage_is_summed_over_sessions():
 
 def test_cost_matches_manual_calculation():
     # Minuta: 0.0048 mowa + (10 000 * 0.33 + 200 * 2.75) / 1 mln + 500 znaków * 30 / 1 mln.
-    result = cost(Usage(2.0, 20_000, 400, 1_000), "nova")
+    result = cost(Usage(2.0, 20_000, 400, 1_000))
 
     assert result.per_minute == pytest.approx(0.0048 + 0.00385 + 0.015)
     assert result.monthly_list == pytest.approx(11.825)
@@ -34,27 +34,25 @@ def test_cost_matches_manual_calculation():
 
 def test_characters_above_free_limit_are_paid():
     # 3000 znaków na minutę to 1,5 mln miesięcznie, z czego płatne jest 0,5 mln.
-    result = cost(Usage(1.0, 0, 0, 3_000), "flux")
+    result = cost(Usage(1.0, 0, 0, 3_000))
 
-    assert result.monthly_after_free == pytest.approx(500 * 0.0078 + 15)
+    assert result.monthly_after_free == pytest.approx(500 * 0.0048 + 15)
 
 
 def test_no_talk_has_no_cost():
-    assert cost(Usage(), "nova") is None
+    assert cost(Usage()) is None
 
 
-def test_sessions_are_grouped_by_variant(tmp_path):
-    for name in ("20261225-200000-nova", "20261225-210000-nova", "20261225-220000-flux"):
+def test_sessions_with_old_and_new_names_are_read_together(tmp_path):
+    for name in ("20261225-200000-nova", "20261226-210000"):
         (tmp_path / f"{name}.jsonl").write_text(json.dumps(reply(1.0)) + "\n", encoding="utf-8")
 
-    sessions = load_sessions(tmp_path)
-
-    assert {variant: len(rows) for variant, rows in sessions.items()} == {"nova": 2, "flux": 1}
+    assert load_sessions(tmp_path) == [reply(1.0), reply(1.0)]
 
 
 @pytest.mark.parametrize(("count", "enough"), [(39, False), (40, True)])
 def test_report_requires_forty_measured_replies(count, enough, capsys):
     greeting = {"type": "message", "role": "assistant", "interrupted": True}
 
-    assert report("nova", [greeting, *[reply(1.0)] * count]) is enough
+    assert report([greeting, *[reply(1.0)] * count]) is enough
     assert f"{count} odpowiedzi" in capsys.readouterr().out

@@ -1,14 +1,10 @@
 from collections.abc import Sequence
-from typing import Literal
 
 from google.oauth2 import service_account
 from livekit.agents import llm, stt, tts
 from livekit.plugins import deepgram, google
-from livekit.plugins.deepgram import stt_v2
 
 from voice_agent.config import Settings
-
-SttVariant = Literal["nova", "flux"]
 
 LLM_MODEL = "gemini-3.5-flash-lite"
 AGENT_VOICE = "pl-PL-Chirp3-HD-Aoede"
@@ -40,36 +36,16 @@ CAR_NAMES = [f"{brand} {model}" for brand, models in OFFER_MODELS.items() for mo
 KEYTERMS = [*OFFER_MODELS, *CAR_NAMES]
 
 
-# Deepgram przyjmuje podpowiedź języka także dla wersji v1.5, ale wtyczka 1.9.7 wysyła ją tylko
-# dla nazwy bez wersji. Bez podpowiedzi Flux myli polski z czeskim lub hiszpańskim.
-# https://developers.deepgram.com/docs/flux/language-prompting
-stt_v2._language_hint_applies = lambda model: model.startswith("flux-general-multi")
-
-
-def build_stt(
-    settings: Settings, variant: SttVariant, keyterms: Sequence[str] = KEYTERMS
-) -> stt.STT:
-    if variant == "nova":
-        return deepgram.STT(
-            model="nova-3",
-            language="pl",
-            numerals=True,
-            smart_format=True,
-            keyterm=list(keyterms),
-            mip_opt_out=True,
-            api_key=settings.deepgram_api_key,
-        )
-    if variant == "flux":
-        # Pełna nazwa z wersją jest konieczna: "flux-general-multi" nie zna polskiego.
-        return deepgram.STTv2(
-            model="flux-general-multi-v1.5",
-            language_hint=["pl"],
-            numerals=True,
-            keyterm=list(keyterms),
-            mip_opt_out=True,
-            api_key=settings.deepgram_api_key,
-        )
-    raise ValueError(f"Nieznany wariant rozpoznawania mowy: {variant!r}. Użyj nova albo flux.")
+def build_stt(settings: Settings, keyterms: Sequence[str] = KEYTERMS) -> stt.STT:
+    return deepgram.STT(
+        model="nova-3",
+        language="pl",
+        numerals=True,
+        smart_format=True,
+        keyterm=list(keyterms),
+        mip_opt_out=True,
+        api_key=settings.deepgram_api_key,
+    )
 
 
 def build_llm(settings: Settings) -> llm.LLM:

@@ -9,6 +9,9 @@
 !.env.example
 /secrets/
 
+# Oferta aut: licencja danych nie jest potwierdzona, więc nie publikujemy
+/db/local/
+
 # Wyniki i dźwięk z prób głosu
 /probe-results/
 /console-recordings/

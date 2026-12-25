@@ -1,4 +1,4 @@
-"""Porównuje modele rozpoznawania: uv run python -m probe.run_stt --variant both"""
+"""Mierzy rozpoznawanie mowy na nagraniach: uv run python -m probe.run_stt"""
 
 import argparse
 import asyncio
@@ -30,7 +30,7 @@ def read_wav(path: Path) -> rtc.AudioFrame:
         return rtc.AudioFrame(file.readframes(frames), file.getframerate(), 1, frames)
 
 
-async def run_variant(settings: Settings, variant: str, keyterms: list[str]) -> list[dict]:
+async def run_files(settings: Settings, keyterms: list[str]) -> list[dict]:
     slots = asyncio.Semaphore(PARALLEL)
 
     async def run_file(sentence: dict, voice: str, quality: str) -> dict:
@@ -39,7 +39,7 @@ async def run_variant(settings: Settings, variant: str, keyterms: list[str]) -> 
         async with slots:
             while transcript is None and len(errors) < ATTEMPTS:
                 try:
-                    service = build_stt(settings, variant, keyterms)
+                    service = build_stt(settings, keyterms)
                     transcript = await asyncio.wait_for(transcribe(service, audio), TIMEOUT_S)
                 except Exception as error:
                     errors.append(type(error).__name__)
@@ -86,28 +86,20 @@ def print_summary(name: str, results: list[dict]) -> None:
     print(f"błędy połączenia: {errors}, pliki bez wyniku: {missing}\n")
 
 
-async def main(variants: list[str], use_keyterms: bool) -> int:
-    settings = load_settings()
-    suffix = "" if use_keyterms else "-no-keyterms"
-    keyterms = KEYTERMS if use_keyterms else []
+async def main(use_keyterms: bool) -> int:
+    name = "nova" if use_keyterms else "nova-no-keyterms"
     async with utils.http_context.open():
-        all_results = await asyncio.gather(
-            *(run_variant(settings, variant, keyterms) for variant in variants)
-        )
+        results = await run_files(load_settings(), KEYTERMS if use_keyterms else [])
     print(f"{'model':<20} {'rodzaj':<8} {'dźwięk':<6} {'prób':>4} {'dobrze':>7}")
-    for variant, results in zip(variants, all_results, strict=True):
-        name = variant + suffix
-        path = RESULTS_DIR / f"stt-{name}.json"
-        path.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
-        print_summary(name, results)
-    return int(any(row["transcript"] is None for results in all_results for row in results))
+    path = RESULTS_DIR / f"stt-{name}.json"
+    path.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
+    print_summary(name, results)
+    return int(any(row["transcript"] is None for row in results))
 
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
-    parser.add_argument("--variant", choices=["nova", "flux", "both"], default="both")
     parser.add_argument("--no-keyterms", action="store_true", help="bez listy marek i modeli")
     arguments = parser.parse_args()
-    chosen = ["nova", "flux"] if arguments.variant == "both" else [arguments.variant]
-    sys.exit(asyncio.run(main(chosen, not arguments.no_keyterms)))
+    sys.exit(asyncio.run(main(not arguments.no_keyterms)))

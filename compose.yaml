@@ -1,0 +1,24 @@
+# Baza aut na tym komputerze: docker compose up -d --wait
+name: car-dealer-voice-agent
+
+services:
+  db:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_USER: car_dealer
+      POSTGRES_DB: car_dealer
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Uzupełnij POSTGRES_PASSWORD w pliku .env}
+    ports:
+      # Tylko ten komputer: baza nie jest widoczna w sieci domowej.
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      # Adres TCP, bo przy pierwszym starcie baza chwilowo działa tylko wewnętrznie.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "car_dealer", "-d", "car_dealer"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  db-data:

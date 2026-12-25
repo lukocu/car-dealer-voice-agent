@@ -15,8 +15,8 @@ SENTENCE = "Dzień dobry, szukam Škody Superb do osiemdziesięciu tysięcy zło
 EXPECTED_WORDS = ("dzień dobry", "szukam", "superb")
 TIMEOUT_S = 20
 FRAME_MS = 50
-# Flux kończy wypowiedź najpóźniej po 5 s ciszy. Krótsza cisza gubiłaby jego wynik.
-TRAILING_SILENCE_S = 6
+# Cisza na końcu pozwala usłudze zamknąć wypowiedź i oddać ostatnie słowa.
+TRAILING_SILENCE_S = 2
 
 # USD za 1 mln tokenów (wejście, wyjście). Odczytane ręcznie 2026-12-25 z
 # https://cloud.google.com/vertex-ai/generative-ai/pricing
@@ -107,11 +107,8 @@ async def main(settings: Settings) -> int:
         if audio is None:
             print("BŁĄD  Deepgram: nie sprawdzono, bo brakuje dźwięku z głosu Google")
             return 1
-        nova, flux = await asyncio.gather(
-            report("Deepgram Nova-3", check_stt(build_stt(settings, "nova"), audio)),
-            report("Deepgram Flux", check_stt(build_stt(settings, "flux"), audio)),
-        )
-    return 0 if all((reply, nova, flux)) else 1
+        transcript = await report("Deepgram Nova-3", check_stt(build_stt(settings), audio))
+    return 0 if reply and transcript else 1
 
 
 if __name__ == "__main__":
