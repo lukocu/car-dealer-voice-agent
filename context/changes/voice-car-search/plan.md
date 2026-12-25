@@ -578,16 +578,16 @@ Prawdziwe rozmowy na komputerze i telefonie pokazują, czy S-01 spełnia wymagan
 
 #### Automated
 
-- [x] 4.1 Testy serwera przechodzą, w tym zawartość i czas tokenu, obcy `Origin` i brak kluczy: `uv run pytest`
-- [x] 4.2 Typy, linter, testy i budowanie strony przechodzą: `npm run check` w `web/`
-- [x] 4.3 Zbudowana strona nie zawiera kluczy ani hasła do bazy
-- [x] 4.4 Kontrola stylu przechodzi: `uv run ruff check .` i `uv run ruff format --check .`
+- [x] 4.1 Testy serwera przechodzą, w tym zawartość i czas tokenu, obcy `Origin` i brak kluczy: `uv run pytest` — 0b21871
+- [x] 4.2 Typy, linter, testy i budowanie strony przechodzą: `npm run check` w `web/` — 0b21871
+- [x] 4.3 Zbudowana strona nie zawiera kluczy ani hasła do bazy — 0b21871
+- [x] 4.4 Kontrola stylu przechodzi: `uv run ruff check .` i `uv run ruff format --check .` — 0b21871
 
 #### Manual
 
-- [x] 4.5 W przeglądarce na komputerze słychać agenta, widać napisy, a po prośbie pojawiają się dane aut
+- [x] 4.5 W przeglądarce na komputerze słychać agenta, widać napisy, a po prośbie pojawiają się dane aut — 0b21871
 - [ ] 4.6 Po krótkim wyłączeniu internetu ta sama rozmowa trwa dalej, a dane aut się zgadzają
-- [x] 4.7 Zamknięcie karty przeglądarki kończy rozmowę agenta
+- [x] 4.7 Zamknięcie karty przeglądarki kończy rozmowę agenta — 0b21871
 
 ### Phase 5: Ekran i karty
 
