@@ -359,14 +359,14 @@ Dwie nowe migracje tylko dodają tabele. Wcześniejsze rozmowy zostają w plikac
 
 #### Automated
 
-- [x] 2.1 Bez ciasteczka, ze zmyślonym, wygasłym i wylogowanym ciasteczkiem każdy adres z rozmowami zwraca 401
-- [x] 2.2 Test przechodzi po wszystkich adresach `/api/staff` i pilnuje, że nowy adres bez sesji też zwraca 401
-- [x] 2.3 Logowanie z obcej strony jest odrzucone, a po 5 błędnych próbach szósta dostaje 429 także z dobrym hasłem
-- [x] 2.4 Sesja działa 11 godzin i 59 minut, a po 12 godzinach już nie
-- [x] 2.5 Zmiana hasła kończy wszystkie sesje
-- [x] 2.6 W bazie, logach i odpowiedziach nie ma hasła ani tokenu
-- [x] 2.7 Lista nie zawiera imienia ani numeru z rezerwacji
-- [x] 2.8 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .`
+- [x] 2.1 Bez ciasteczka, ze zmyślonym, wygasłym i wylogowanym ciasteczkiem każdy adres z rozmowami zwraca 401 — 2ff4f8e
+- [x] 2.2 Test przechodzi po wszystkich adresach `/api/staff` i pilnuje, że nowy adres bez sesji też zwraca 401 — 2ff4f8e
+- [x] 2.3 Logowanie z obcej strony jest odrzucone, a po 5 błędnych próbach szósta dostaje 429 także z dobrym hasłem — 2ff4f8e
+- [x] 2.4 Sesja działa 11 godzin i 59 minut, a po 12 godzinach już nie — 2ff4f8e
+- [x] 2.5 Zmiana hasła kończy wszystkie sesje — 2ff4f8e
+- [x] 2.6 W bazie, logach i odpowiedziach nie ma hasła ani tokenu — 2ff4f8e
+- [x] 2.7 Lista nie zawiera imienia ani numeru z rezerwacji — 2ff4f8e
+- [x] 2.8 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .` — 2ff4f8e
 
 #### Manual
 
@@ -376,24 +376,24 @@ Dwie nowe migracje tylko dodają tabele. Wcześniejsze rozmowy zostają w plikac
 
 #### Automated
 
-- [ ] 3.1 Typy, styl, testy i budowanie obu stron przechodzą: `npm run check` w `web/`
-- [ ] 3.2 Panel przechodzi testy na komputerze i telefonie, z klawiaturą i dostępnością: `npm run e2e` w `web/`
-- [ ] 3.3 Serwer podaje zbudowany panel pod `/panel/`, a strona klienta działa jak dotąd: `uv run pytest`
-- [ ] 3.4 Panel nie wczytuje biblioteki LiveKit, a strona klienta nie wczytuje kodu panelu
-- [ ] 3.5 Po wygaśnięciu sesji i po wylogowaniu treść rozmowy znika z ekranu, także po przycisku wstecz
-- [ ] 3.6 Imię i numer z rezerwacji nie pojawiają się na liście
+- [x] 3.1 Typy, styl, testy i budowanie obu stron przechodzą: `npm run check` w `web/` — 21fc001
+- [x] 3.2 Panel przechodzi testy na komputerze i telefonie, z klawiaturą i dostępnością: `npm run e2e` w `web/` — 21fc001
+- [x] 3.3 Serwer podaje zbudowany panel pod `/panel/`, a strona klienta działa jak dotąd: `uv run pytest` — 21fc001
+- [x] 3.4 Panel nie wczytuje biblioteki LiveKit, a strona klienta nie wczytuje kodu panelu — 21fc001
+- [x] 3.5 Po wygaśnięciu sesji i po wylogowaniu treść rozmowy znika z ekranu, także po przycisku wstecz — 21fc001
+- [x] 3.6 Imię i numer z rezerwacji nie pojawiają się na liście — 21fc001
 
 #### Manual
 
-- [ ] 3.7 Wygląd logowania, listy i rozmowy pasuje użytkownikowi na zrzutach z komputera i telefonu
+- [x] 3.7 Wygląd logowania, listy i rozmowy pasuje użytkownikowi na zrzutach z komputera i telefonu — 21fc001
 
 ### Phase 4: Przykłady i próba
 
 #### Automated
 
-- [ ] 4.1 Dwukrotne uruchomienie przykładów daje jeden zestaw i nie zmienia innych rozmów: `uv run pytest tests/test_examples.py`
-- [ ] 4.2 Przykłady zostają po sprzątaniu, a w kalendarzu jazd nie ma po nich śladu
-- [ ] 4.3 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .`
+- [x] 4.1 Dwukrotne uruchomienie przykładów daje jeden zestaw i nie zmienia innych rozmów: `uv run pytest tests/test_examples.py`
+- [x] 4.2 Przykłady zostają po sprzątaniu, a w kalendarzu jazd nie ma po nich śladu
+- [x] 4.3 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .`
 
 #### Manual
 

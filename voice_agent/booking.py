@@ -167,6 +167,20 @@ def read_answer(data: str, said: Sequence[Said]) -> Answer:
 # --- Umawianie ---
 
 
+def drive_data(car_name: str, details: TrialDetails) -> str:
+    phone = " ".join(details.phone[start : start + 3] for start in (0, 3, 6))
+    term = term_text(details.day, details.hour)
+    return f"{car_name}, {term}, imię {details.name}, numer telefonu {phone}."
+
+
+def summary_text(data: str) -> str:
+    return f"Podsumowuję: {data} Czy wszystko się zgadza?"
+
+
+def saved_text(car_name: str, term: str) -> str:
+    return f"Jazda zapisana: {car_name}, {term}. Do zobaczenia w salonie."
+
+
 @dataclass(frozen=True)
 class Pending:
     """Dane czekające na zgodę. `said_before` to długość rozmowy w chwili sprawdzenia."""
@@ -177,14 +191,11 @@ class Pending:
 
     @property
     def data(self) -> str:
-        details = self.details
-        phone = " ".join(details.phone[start : start + 3] for start in (0, 3, 6))
-        term = term_text(details.day, details.hour)
-        return f"{self.car.name}, {term}, imię {details.name}, numer telefonu {phone}."
+        return drive_data(self.car.name, self.details)
 
     @property
     def summary(self) -> str:
-        return f"Podsumowuję: {self.data} Czy wszystko się zgadza?"
+        return summary_text(self.data)
 
 
 @dataclass(frozen=True)
@@ -353,7 +364,7 @@ class Booking:
         self._saved = DriveView(
             *("saved", drive.car_id, drive.car_name, sentence(term), drive.client_name)
         )
-        return {SAY: f"Jazda zapisana: {drive.car_name}, {term}. Do zobaczenia w salonie."}
+        return {SAY: saved_text(drive.car_name, term)}
 
     def _free_hours(self, car: Car, day: date) -> list[int]:
         now = self._clock()

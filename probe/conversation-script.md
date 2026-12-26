@@ -20,3 +20,23 @@ Jedna rozmowa, około 4 minut.
 | 8 | Do osiemdziesięciu tysięcy, najlepiej automat. | Podaje pasujące auta |
 | 9 | *(przerwij agentowi)* Pokaż inne. | Milknie i podaje inne auta albo mówi, że to wszystkie |
 | 10 | Chcę umówić jazdę próbną. | Pyta, którym autem albo kiedy |
+
+# Próba panelu pracownika
+
+Około 10 minut, na komputerze i telefonie. Wszystkie dane są zmyślone.
+
+1. Zaktualizuj bazę: `uv run python -m app.db migrate`.
+2. Ustaw hasło: `uv run python -m app.staff set-password`.
+3. Wgraj przykłady: `uv run python -m app.examples`.
+4. Zbuduj stronę i uruchom od nowa stronę oraz agenta według `README.md`.
+5. Zrób po kolei to, co w tabeli.
+
+| Krok | Co robisz | Co powinno się stać |
+|---|---|---|
+| 1 | Otwórz `http://127.0.0.1:8000/panel/` i zaloguj się | Widać cztery rozmowy z podpisem „Przykład” |
+| 2 | W drugiej karcie umów jazdę: imię Anna, numer 500 100 200. Zakończ rozmowę | Rozmowa pojawia się w panelu w ciągu 15 sekund |
+| 3 | Otwórz tę rozmowę | Auto, termin, imię i numer są takie, jak w podsumowaniu, a zapis zgadza się z tym, co padło |
+| 4 | Zacznij drugą rozmowę, powiedz jedno zdanie i zamknij kartę w połowie odpowiedzi | Ta rozmowa też jest na liście |
+| 5 | Otwórz panel na telefonie, przeczytaj rozmowę, wróć do listy i wyloguj się | Wszystko da się przeczytać i kliknąć, a po wylogowaniu przycisk „wstecz” nie pokazuje rozmowy |
+
+Umówiona jazda zajmuje prawdziwy termin w kalendarzu tego projektu, więc po próbie powiedz, że trzeba ją usunąć.

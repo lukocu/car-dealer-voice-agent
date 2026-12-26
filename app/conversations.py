@@ -56,6 +56,16 @@ class Conversation:
 
 
 @dataclass(frozen=True)
+class Example:
+    """Zmyślona rozmowa na pokaz."""
+
+    started_at: datetime
+    ended_at: datetime
+    messages: tuple[Message, ...]
+    drives: tuple[BookedDrive, ...] = ()
+
+
+@dataclass(frozen=True)
 class DriveTerm:
     car_name: str
     starts_at: datetime
@@ -101,6 +111,17 @@ class ConversationStore:
                 [started_at, ended_at, to_json(messages), to_json(drives)],
             ).fetchone()
             return number
+
+    def replace_examples(self, examples: Sequence[Example]) -> None:
+        """Wymienia cały zestaw naraz. Prawdziwych rozmów nie dotyka."""
+        with self._transaction() as connection:
+            connection.execute("DELETE FROM conversations WHERE is_example")
+            for one in examples:
+                connection.execute(
+                    "INSERT INTO conversations (started_at, ended_at, messages, drives, is_example)"
+                    " VALUES (%s, %s, %s, %s, true)",
+                    [one.started_at, one.ended_at, to_json(one.messages), to_json(one.drives)],
+                )
 
     def list(self, now: datetime) -> list[ConversationRow]:
         """Od ostatnio zakończonej. Starsze niż 7 dni pomija, nawet gdy jeszcze są w bazie."""

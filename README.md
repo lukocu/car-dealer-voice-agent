@@ -75,7 +75,18 @@ uv run python -m app.staff set-password
 
 - Hasło ma co najmniej 12 znaków. Nie widać go podczas wpisywania i nie zapisuje się w żadnym pliku, a w bazie jest tylko jego skrót.
 - To samo polecenie zmienia hasło i wylogowuje wszystkich.
+- Panel jest pod adresem `http://127.0.0.1:8000/panel/`, gdy działa strona z części „Rozmowa w przeglądarce”. Na telefonie dopisz `/panel/` do adresu strony.
 - Po zalogowaniu dostęp trwa 12 godzin. Po 5 błędnych próbach z jednego urządzenia trzeba odczekać 15 minut.
+
+### Przykładowe rozmowy
+
+```
+uv run python -m app.examples
+```
+
+Polecenie dodaje cztery zmyślone rozmowy z podpisem „Przykład”. Uruchom je ponownie przed pokazem, żeby odświeżyć daty: wymienia tylko przykłady, a prawdziwych rozmów i kalendarza jazd nie dotyka. Przykłady nie znikają po 7 dniach.
+
+Próba całego panelu krok po kroku jest w `probe/conversation-script.md`.
 
 ## Usługi głosu
 
