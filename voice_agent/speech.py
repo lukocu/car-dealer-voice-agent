@@ -50,6 +50,7 @@ HOUR_ACCUSATIVE = re.compile(
 HOUR_NAMED = re.compile(r"\bgodzina\s+$", re.IGNORECASE)
 # Polski głos czyta te słowa po polsku, np. „AI” jako „a i”. Napisy pokazują zwykłą pisownię.
 SAID_AS = {
+    "4x4": "cztery na cztery",
     "AI": "ej aj",
     "Ceed": "Sid",
     "Civic": "Siwik",
@@ -59,7 +60,7 @@ SAID_AS = {
 # Końcówka zostaje, np. „Civica” to „Siwika”, a „Sportage'a” to „Sportejdża”.
 FOREIGN = re.compile(rf"\b({'|'.join(SAID_AS)})(?![A-Z])['’]?")
 # Koniec fragmentu, który może być początkiem liczby albo słowa z następnego fragmentu.
-UNFINISHED = re.compile(r"(?:\d[\d \u00a0.,:-]*\w*|\w[\w'’-]*)$")
+UNFINISHED = re.compile(r"(?:(?<!\w)\d[\d \u00a0.,:-]*\w*|\w[\w'’-]*)$")
 # Tyle znaków wystarczy, żeby zobaczyć słowo przed kwotą z poprzedniego fragmentu.
 CONTEXT_CHARS = 30
 

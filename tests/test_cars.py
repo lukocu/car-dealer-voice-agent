@@ -72,7 +72,7 @@ def test_reserved_and_sold_cars_never_appear(offer, sample_cars, car_id):
         (59_999, [1, 2], 3),  # zapas kończy się na 62 998 zł
         (57_142, [1, 2], None),  # zapas kończy się na 59 999 zł
         (57_143, [1, 2], 3),  # zapas kończy się na 60 000 zł
-        (44_000, [], 1),  # nic w budżecie, ale jedno trochę droższe
+        (44_000, [], None),  # nic w budżecie, więc trochę droższe auto jest w `nearest`
         (20_000, [], None),
     ],
 )
@@ -375,7 +375,13 @@ def test_difference_is_ready_to_say(offer):
     first, second = offer.search(criteria).nearest
 
     assert describe_unmet(first, criteria) == "napęd przedni zamiast 4x4"
-    assert describe_unmet(second, criteria) == "droższe niż budżet"
+    assert describe_unmet(second, criteria) == "cena powyżej budżetu"
+    # Klient słyszy ten tekst, więc musi być po polsku.
+    electric = replace(first.car, fuel="elektryczny", body_type="miejskie")
+    diesel_estate = SearchCriteria(["kombi", "sedan"], fuels=["diesel"])
+    assert describe_unmet(NearCar(electric, ("fuels", "body_types")), diesel_estate) == (
+        "silnik elektryczny zamiast diesla, typ auta miejskie zamiast kombi lub sedana"
+    )
     # Każde wymaganie ma opis, także kilka naraz.
     everything = SearchCriteria(
         *(["kombi"], ["BMW"], ["i3"], ["diesel"], ["manualna"], ["4x4"], ["biały"], ["hak"]),
@@ -521,7 +527,9 @@ def test_random_searches_match_independent_rules(
             brands = {car["brand"] for car in fitting if car["id"] in inside}
             if asked and len(brands) <= 3 and not criteria.models:
                 assert {car.brand for car in result.cars} == brands, criteria
-            assert (result.over_budget and result.over_budget.id) == next(iter(dearer), None)
+            assert (result.over_budget and result.over_budget.id) == next(
+                iter(dearer if inside else ()), None
+            )
             if inside:
                 assert result.nearest == [], criteria
             else:
@@ -529,7 +537,7 @@ def test_random_searches_match_independent_rules(
                 one_change += len(result.nearest[0].unmet) == 1
                 more_changes += len(result.nearest[0].unmet) > 1
             not_empty += bool(inside)
-            with_dearer += bool(dearer)
+            with_dearer += bool(inside and dearer)
 
     # Test ma sens tylko wtedy, gdy losowanie naprawdę trafia w auta i w zapas.
     assert not_empty > 100
@@ -546,4 +554,4 @@ def test_preview_shows_cards_and_mentions(offer, empty_database_url, monkeypatch
     assert "„SUV do 60 tysięcy” (pasuje: 3)" in output
     assert "wzmianka  Ford Kuga" in output
     assert "brak aut do pokazania" in output
-    assert "różnica: droższe niż budżet" in output
+    assert "różnica: cena powyżej budżetu" in output

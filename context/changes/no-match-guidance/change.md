@@ -18,5 +18,8 @@ Element S-03 z `context/foundation/roadmap.md` (US-02, FR-002). Klient słyszy w
 
 ## Odstępstwa od planu
 
-- Część 1: `over_budget` nadal jest wypełnione przy pustym wyniku, choć plan zakładał puste. Dzięki temu obecny agent dalej wspomina o aucie trochę ponad budżet. W części 2 agent ma pomijać `trochę_droższe`, gdy są `nearest`.
+- `over_budget` było w części 1 wypełnione także przy pustym wyniku, żeby ówczesny agent nadal wspominał o aucie trochę ponad budżet. Od części 2 jest wtedy puste, zgodnie z planem.
+- Część 2: pytanie na końcu zależy od liczby aut: „Co Państwu bardziej pasuje?” przy dwóch, „Czy może takie być?” przy jednym.
+- Część 2: zdanie o braku auta zastępowała blokada cen, bo nie znała odmiany „w budżecie”. Poprawiony jest wzorzec w `price_guard.py`.
+- Część 2: przy okazji agent czyta „4x4” jako „cztery na cztery”, a gdy klient poda od razu wszystkie dane do jazdy, nie pyta o nie drugi raz.
 - Część 1, decyzje użytkownika po obejrzeniu propozycji (2026-12-26): przy dwóch zmianach ważniejsze są życzenia niż budżet, a auto droższe o ponad połowę budżetu pojawia się tylko wtedy, gdy nie ma innego.

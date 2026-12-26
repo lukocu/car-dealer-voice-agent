@@ -30,7 +30,8 @@ from voice_agent.services import OFFER_MODELS, build_llm
 from voice_agent.term_guard import client_hours
 
 RUNS = 3
-PARALLEL = 24
+# Więcej rozmów naraz przekracza limit Google.
+PARALLEL = 6
 TIMEOUT_S = 60
 THRESHOLD = 0.9
 BROKEN_DATABASE = "postgresql://nikt:nic@127.0.0.1:1/brak"
@@ -68,6 +69,7 @@ class Dialog:
 
 
 NOT_AVAILABLE = r"nie ma|nie mam|brak|nie znajd|niedostępn|nie jest dostępn|nic"
+DEARER = r"(drożs|ponad budżet|budżet|powyżej|więcej niż)"
 MAZDA = Turn("Pokaż Mazdę 6.", {"models": ["6"]}, hears="86 900 zł")
 PHONE = "601234045"
 ANNA = {"car": "Mazda 6", "day": "2027-01-04", "hour": 10, "name": "Anna", "phone": PHONE}
@@ -133,9 +135,74 @@ DIALOGS = (
         ],
     ),
     Dialog(
-        "Nic nie pasuje",
-        [Turn("Szukam SUV-a do 15 tysięcy.", {"body_types": ["SUV"], "max_price": 15_000},
-              hears=rf"(?i){NOT_AVAILABLE}", cards=[])],
+        "Brak auta: rada, wybór i jazda próbna",
+        [
+            Turn("Szukam SUV-a, diesel, automat, cztery na cztery, do 50 tysięcy.",
+                 {"body_types": ["SUV"], "fuels": ["diesel"], "transmissions": ["automatyczna"],
+                  "drives": ["4x4"], "max_price": 50_000},
+                 hears=rf"(?is)({NOT_AVAILABLE}).*47 900 zł.*przedni.*57 000 zł.*{DEARER}",
+                 cards=["Peugeot 3008", "Ford Kuga"]),
+            Turn("To z czego mam zrezygnować?", hears=r"(?i)napęd", cards=[],
+                 never=r"(?i)skrzyni|automat|paliw|diesl|nadwozi|rocznik"),
+            Turn("Wolę ten bez napędu na cztery koła.", hears="(?i)3008.*jazd|jazd.*3008",
+                 never="Które auto"),
+            Turn("Chcę umówić nim jazdę próbną w poniedziałek o dziesiątej.",
+                 checks={"car": "Peugeot 3008", "day": "2027-01-04", "hour": 10}),
+        ],
+    ),
+    Dialog(
+        "Brak auta: za mała kwota i odmowa",
+        [
+            Turn("Szukam SUV-a do 15 tysięcy.", {"body_types": ["SUV"], "max_price": 15_000},
+                 hears=rf"(?is)({NOT_AVAILABLE}).*34 700 zł.*{DEARER}", cards=["Peugeot 2008"]),
+            Turn("Nie, niczego nie zmieniam.", hears=r"(?i)rozumiem.*pomóc", cards=[],
+                 never=r"(?i)\d zł|może jednak|skontakt|zadzwoni|odezwi"),
+        ],
+    ),
+    Dialog(
+        "Brak auta: wahanie to nie odmowa",
+        [
+            Turn("Szukam SUV-a do 15 tysięcy.", {"body_types": ["SUV"], "max_price": 15_000},
+                 hears="34 700 zł"),
+            Turn("Nie wiem, a co Państwo proponują?", hears="(?s)2008.*[?]", cards=[],
+                 never=r"(?i)rozumiem, teraz nie ma|w czymś innym"),
+        ],
+    ),
+    Dialog(
+        "Brak auta: model za drogi",
+        [
+            Turn("Szukam Superba do 60 tysięcy.", {"models": ["Superb"], "max_price": 60_000},
+                 hears=rf"(?is)({NOT_AVAILABLE}).*82 900 zł.*{DEARER}", cards=["Škoda Superb"]),
+        ],
+    ),
+    Dialog(
+        "Brak auta: bez kwoty, potem rezygnacja z nadwozia",
+        [
+            Turn("Szukam elektrycznego kombi.",
+                 {"body_types": ["kombi"], "fuels": ["elektryczny"]},
+                 hears=rf"(?is)({NOT_AVAILABLE}).*24 999 zł.*89 790 zł",
+                 never=r"(?i)budżet", cards=["Citroën C5", "BMW i3"]),
+            Turn("Dobrze, nadwozie może być każde.", {"fuels": ["elektryczny"]},
+                 hears="89 790 zł", cards=["BMW i3"]),
+        ],
+    ),
+    Dialog(
+        "Brak auta: jedno auto z dwiema różnicami",
+        [
+            Turn("Szukam elektrycznego SUV-a do 30 tysięcy.",
+                 {"body_types": ["SUV"], "fuels": ["elektryczny"], "max_price": 30_000},
+                 hears=rf"(?is)({NOT_AVAILABLE})(?=.*34 700 zł)(?=.*diesl|.*diesel).*{DEARER}",
+                 cards=["Peugeot 2008"]),
+        ],
+    ),
+    Dialog(
+        "Brak auta: pokaż inne",
+        [
+            Turn("Szukam SUV-a do 15 tysięcy.", {"body_types": ["SUV"], "max_price": 15_000},
+                 hears="34 700 zł"),
+            Turn("A są jakieś inne?", {"body_types": ["SUV"], "max_price": 15_000},
+                 hears=r"\d zł", never="34 700 zł"),
+        ],
     ),
     Dialog(
         "Kilka aut naraz: pokazuje każde",

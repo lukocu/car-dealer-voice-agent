@@ -49,7 +49,7 @@ Przy pustym wyniku program sprawdza dla każdego dostępnego auta, których wyma
 | Marka lub model | Rezygnacja z nich dopiero wtedy, gdy żadna inna jedna zmiana nie pomaga. „Superb do 60 tysięcy” daje tylko Superba za 82 900 zł. |
 | Jedna zmiana nie wystarcza | Jedno auto z najmniejszą liczbą niespełnionych wymagań. Przy remisie najpierw marka i model klienta, potem auto droższe najwyżej o połowę budżetu, bo spełnia więcej życzeń, potem auto w budżecie, na końcu dużo droższe. W każdej grupie najtańsze. |
 | „Pokaż inne” | Pomija propozycje już pokazane przy tych wymaganiach. Gdy nic nie zostaje, agent mówi, że to wszystkie podobne auta, i pyta, co jest najważniejsze. |
-| Różnica | Gotowy tekst od programu, np. „napęd przedni zamiast 4x4”, „droższe niż budżet”, „bez wyposażenia: hak”. |
+| Różnica | Gotowy tekst od programu, np. „napęd przedni zamiast 4x4”, „cena powyżej budżetu”, „bez wyposażenia: hak”. |
 
 ### Reguły rozmowy
 
@@ -222,11 +222,11 @@ Baza się nie zmienia. Wycofanie to cofnięcie commitów.
 
 #### Automated
 
-- [ ] 2.1 Testy agenta, instrukcji i blokady cen przechodzą: `uv run pytest tests/test_agent.py tests/test_price_guard.py`
-- [ ] 2.2 Pisane rozmowy: każda nowa co najmniej 9 z 10 przebiegów poprawnie, a cały zestaw co najmniej 90%, bez cen spoza oferty i zapisów bez zgody: `uv run python -m probe.check_dialogs`
-- [ ] 2.3 Zdanie o braku auta nie jest zastępowane przez blokadę cen w żadnym przebiegu nowych rozmów
-- [ ] 2.4 Próba celowego zepsucia wskazówki, różnicy i kart zapala testy
-- [ ] 2.5 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .`
+- [x] 2.1 Testy agenta, instrukcji i blokady cen przechodzą: `uv run pytest tests/test_agent.py tests/test_price_guard.py`
+- [x] 2.2 Pisane rozmowy: każda nowa co najmniej 9 z 10 przebiegów poprawnie, a cały zestaw co najmniej 90%, bez cen spoza oferty i zapisów bez zgody: `uv run python -m probe.check_dialogs`
+- [x] 2.3 Zdanie o braku auta nie jest zastępowane przez blokadę cen w żadnym przebiegu nowych rozmów
+- [x] 2.4 Próba celowego zepsucia wskazówki, różnicy i kart zapala testy
+- [x] 2.5 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .`
 
 #### Manual
 

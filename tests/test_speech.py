@@ -122,6 +122,7 @@ def test_price_split_between_chunks_sounds_the_same(size):
     [
         ("Tu asystent AI salonu.", "Tu asystent ej aj salonu."),
         ("Rozmawiasz z AI", "Rozmawiasz z ej aj"),
+        ("Napęd przedni zamiast 4x4.", "Napęd przedni zamiast cztery na cztery."),
         ("Kia Sportage i Kia Ceed", "Kia Sportejdż i Kia Sid"),
         ("Nie ma Sportage'a ani Civica.", "Nie ma Sportejdża ani Siwika."),
         ("Marka AIWA, Ford S-Max, Mazda CX-5", "Marka AIWA, Ford S-Max, Mazda CX-5"),

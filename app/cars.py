@@ -45,6 +45,27 @@ GIVE_UP = (
 )
 NAMES = ("models", "brands")
 MAX_NEAREST = 2
+# „Zamiast” łączy się z dopełniaczem: „diesel zamiast benzyny”. Pozostałe wartości są nieodmienne.
+INSTEAD_OF = {
+    "benzyna": "benzyny",
+    "benzyna+LPG": "benzyny z LPG",
+    "diesel": "diesla",
+    "elektryczny": "elektrycznego",
+    "hybryda": "hybrydy",
+    "SUV": "SUV-a",
+    "kompakt": "kompaktu",
+    "miejskie": "miejskiego",
+    "minivan": "minivana",
+    "sedan": "sedana",
+    "automatyczna": "automatycznej",
+    "manualna": "manualnej",
+    "przedni": "przedniego",
+    "tylny": "tylnego",
+    "biały": "białego",
+    "czarny": "czarnego",
+    "srebrny": "srebrnego",
+    "szary": "szarego",
+}
 
 
 class OfferUnavailable(Exception):
@@ -119,7 +140,8 @@ class SearchResult:
     """`total` liczy wszystkie pasujące auta w budżecie, także te już pokazane.
 
     `missing` to marki i modele z pytania, z których nic nie pasuje, choć pasują inne.
-    `nearest` to najbliższe auta. Jest puste, gdy w budżecie pasuje choć jedno.
+    `nearest` to najbliższe auta. Jest puste, gdy w budżecie pasuje choć jedno. Gdy nie pasuje
+    żadne, trochę droższe auto jest właśnie tam, a nie w `over_budget`.
     """
 
     cars: list[Car]
@@ -230,10 +252,11 @@ def describe_unmet(near: NearCar, criteria: SearchCriteria) -> str:
     car = near.car
 
     def instead(label: str, value: str, wanted: Sequence[str]) -> str:
-        return f"{label} {value} zamiast {' lub '.join(wanted)}"
+        names = " lub ".join(INSTEAD_OF.get(name, name) for name in wanted)
+        return f"{label} {value} zamiast {names}"
 
     texts = {
-        "min_price": "tańsze niż dolna kwota klienta",
+        "min_price": "cena poniżej dolnej kwoty klienta",
         "colours": instead("kolor", car.colour, criteria.colours),
         "features": f"brakuje wyposażenia: {', '.join(missing_features(car, criteria))}",
         "min_year": f"starszy rocznik {car.year}",
@@ -241,9 +264,9 @@ def describe_unmet(near: NearCar, criteria: SearchCriteria) -> str:
         "min_power": f"mniejsza moc {car.power_hp} koni mechanicznych",
         "drives": instead("napęd", car.drive, criteria.drives),
         "transmissions": instead("skrzynia", car.transmission, criteria.transmissions),
-        "fuels": instead("paliwo", car.fuel, criteria.fuels),
-        "body_types": instead("nadwozie", car.body_type, criteria.body_types),
-        "max_price": "droższe niż budżet",
+        "fuels": instead("silnik", car.fuel, criteria.fuels),
+        "body_types": instead("typ auta", car.body_type, criteria.body_types),
+        "max_price": "cena powyżej budżetu",
         "models": "inny model tej marki",
         "brands": "inna marka",
     }
@@ -365,7 +388,7 @@ class Offer:
             asked[name] = [car for car in in_budget if car.name == name]
         return SearchResult(
             cars=pick_from_each(list(asked.values()) or [in_budget], exclude_ids),
-            over_budget=above[0] if above else None,
+            over_budget=above[0] if above and in_budget else None,
             total=len(in_budget),
             missing=[name for name, cars in asked.items() if not cars] if in_budget else [],
             nearest=nearest,

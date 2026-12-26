@@ -21,6 +21,7 @@ from app.cars import (
     Offer,
     OfferUnavailable,
     SearchCriteria,
+    describe_unmet,
     format_number,
     format_price,
 )
@@ -84,6 +85,15 @@ ONE_CAR_HINT = (
     "Omów auto. Wyjątek: gdy klient sam poprosił już o jazdę próbną tym autem, nie omawiaj go i "
     "nie pytaj, czy umówić jazdę. Wtedy, jeśli znasz dzień, od razu użyj find_drive_times, a jeśli "
     "nie, zapytaj o dzień."
+)
+NEAREST_HINT = (
+    "Takiego auta nie ma. Powiedz to najpierw jednym krótkim zdaniem, bez wyliczania wymagań "
+    "i kwot. Potem o każdym aucie z pola najbliższe powiedz osobne zdanie z nazwą, ceną "
+    "i różnicą. Zakończ pytaniem: "
+)
+ALL_NEAREST_SEEN = (
+    "Klient słyszał już o wszystkich podobnych autach. Powiedz to i zapytaj, co jest dla niego "
+    "najważniejsze. Nie podpowiadaj, co zmienić."
 )
 UNKNOWN_CAR = (
     "Nie znasz jeszcze id tego auta. To nie znaczy, że nie ma go w ofercie. Użyj teraz search_cars "
@@ -315,13 +325,14 @@ class DealerAgent(Agent):
 
         self._criteria = criteria
         self._budgets |= {price for price in (min_price, max_price) if price is not None}
-        self._shown[criteria] = shown | {car.id for car in result.cars}
+        nearest = [near.car for near in result.nearest]
+        self._shown[criteria] = shown | {car.id for car in (*result.cars, *nearest)}
         # O trochę droższym aucie agent mówi raz, a nie przy każdym „pokaż inne”.
         dearer = None if show_others and criteria in self._mentioned else result.over_budget
         if dearer:
             self._mentioned.add(criteria)
         # Karta trochę droższego auta pojawi się, gdy agent o nim powie.
-        self._show_cards([*result.cars, *([dearer] if dearer else [])])
+        self._show_cards([*result.cars, *([dearer] if dearer else []), *nearest])
 
         if result.cars and dearer:
             hint = (
@@ -330,13 +341,13 @@ class DealerAgent(Agent):
             )
         elif result.cars:
             hint = ONE_CAR_HINT if result.total == 1 else "Omów auta."
-        elif dearer:
-            hint = (
-                "Najpierw powiedz, że w tej kwocie nic nie ma. Potem wspomnij o aucie "
-                "trochę_droższe, z nazwą i ceną."
-            )
+        elif nearest:
+            question = "Co Państwu bardziej pasuje?" if len(nearest) > 1 else "Czy może takie być?"
+            hint = f"{NEAREST_HINT}„{question}”"
         elif result.total:
             hint = "Klient widział już wszystkie pasujące auta. Powiedz to i zapytaj, co zmienić."
+        elif shown:
+            hint = ALL_NEAREST_SEEN
         else:
             hint = "Nic nie pasuje. Powiedz to wprost i poproś o zmianę wymagań."
         if result.missing and not show_others:
@@ -348,6 +359,11 @@ class DealerAgent(Agent):
         }
         if dearer:
             answer["trochę_droższe"] = describe(dearer)
+        if nearest:
+            answer["najbliższe"] = [
+                {"różnica": describe_unmet(near, criteria), **describe(near.car)}
+                for near in result.nearest
+            ]
         return to_json(answer)
 
     @function_tool

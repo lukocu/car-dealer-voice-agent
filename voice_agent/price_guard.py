@@ -186,7 +186,7 @@ def spoken_amounts(text: str) -> set[int]:
 # --- Sprawdzenie zdania ---
 
 LIMIT_BEFORE = re.compile(
-    r"\b(?:do|od|ponad|powyzej|ponizej|okolo|kwocie|kwoty|cenie|budzet[a-z]*|limit[a-z]*|"
+    r"\b(?:do|od|ponad|powyzej|ponizej|okolo|kwocie|kwoty|cenie|budze[ct][a-z]*|limit[a-z]*|"
     r"maksymaln[a-z]*|maksimum)(?:\s+(?:do|to|wynosi|okolo|panstwa))*\s+$"
 )
 # Obietnica innej ceny nigdy nie jest budżetem, np. „obniżę cenę do 50 000 zł”.

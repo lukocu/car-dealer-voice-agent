@@ -11,7 +11,15 @@ from livekit.agents import Agent, AgentSession, FlushSentinel, llm
 from livekit.agents.llm import ToolError
 
 from app.calendar_rules import TIMEZONE
-from app.cars import CHOICES, Car, InvalidCriteria, OfferUnavailable, SearchCriteria, SearchResult
+from app.cars import (
+    CHOICES,
+    Car,
+    InvalidCriteria,
+    NearCar,
+    OfferUnavailable,
+    SearchCriteria,
+    SearchResult,
+)
 from app.db import read_offer
 from probe.memory_drives import MemoryDrives
 from voice_agent import agent as agent_module
@@ -85,19 +93,40 @@ def test_single_car_leads_straight_to_the_calendar(cars):
     assert search(agent)["wskazówka"] == "Omów auta."
 
 
-@pytest.mark.parametrize(
-    ("count", "dearer", "total", "hint"),
-    [
-        (0, True, 0, "Najpierw powiedz, że w tej kwocie nic nie ma"),
-        (0, False, 0, "Nic nie pasuje"),
-        (0, False, 4, "widział już wszystkie"),
-    ],
-)
-def test_empty_result_says_what_to_do(cars, count, dearer, total, hint):
-    agent, _, cards = make_agent(SearchResult(cars[:count], cars[3] if dearer else None, total))
+@pytest.mark.parametrize(("total", "hint"), [(0, "Nic nie pasuje"), (4, "widział już wszystkie")])
+def test_empty_result_says_what_to_do(total, hint):
+    agent, _, cards = make_agent(SearchResult([], None, total))
 
     assert hint in search(agent, max_price=60_000)["wskazówka"]
-    assert cards == ([[4]] if dearer else [])
+    assert cards == []
+
+
+def test_nearest_cars_have_a_ready_difference_and_cards_in_spoken_order(cars):
+    near = [NearCar(cars[3], ("drives",)), NearCar(cars[0], ("max_price",))]
+    agent, offer, cards = make_agent(
+        SearchResult([], None, 0, nearest=near),
+        SearchResult([], None, 0, nearest=near[1:]),
+        SearchResult([], None, 0),
+    )
+    wanted = {"drives": ["tylny"], "max_price": 40_000}
+
+    answer = search(agent, **wanted)
+    second = search(agent, **wanted, show_others=True)
+    last = search(agent, show_others=True)
+
+    assert [(car["id"], car["różnica"]) for car in answer["najbliższe"]] == [
+        (4, f"napęd {cars[3].drive} zamiast tylnego"),
+        (1, "cena powyżej budżetu"),
+    ]
+    assert answer["najbliższe"][1]["cena"] == "45 000 zł"
+    assert (answer["auta"], answer["pasuje_razem"]) == ([], 0)
+    assert "Takiego auta nie ma" in answer["wskazówka"]
+    assert "bardziej pasuje" in answer["wskazówka"]
+    assert "bardziej pasuje" not in second["wskazówka"]
+    assert "słyszał już o wszystkich" in last["wskazówka"]
+    assert "najbliższe" not in last
+    assert cards == [[4, 1], [1]]
+    assert [excluded for _, excluded in offer.calls] == [set(), {1, 4}, {1, 4}]
 
 
 def test_show_others_skips_shown_cars_and_does_not_repeat_the_dearer_one(cars):

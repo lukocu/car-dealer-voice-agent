@@ -113,6 +113,9 @@ def test_price_of_wrong_or_unknown_car_is_not_said(sentence):
         ("Do 60 000 zł mam trzy auta.", None),
         ("W kwocie do sześćdziesięciu tysięcy złotych nic nie ma.", None),
         ("Do 60 000 zł mam Forda Kugę za 57 000 zł.", None),
+        ("W budżecie 60 000 zł nie ma takiego auta.", None),
+        ("W budżecie 65 000 zł nie ma takiego auta.", GENERIC_REPLY),
+        ("W tym budżecie Ford Kuga kosztuje 60 000 zł.", KUGA_REPLY),
         ("Do 65 000 zł mam trzy auta.", GENERIC_REPLY),
         # Budżet klienta nie może stać się ceną auta.
         ("Ford Kuga kosztuje 60 000 zł.", KUGA_REPLY),
