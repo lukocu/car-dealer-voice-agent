@@ -1,5 +1,10 @@
-"""Podsumowanie rozmów próbnych: czas odpowiedzi i koszt. Nie łączy się z siecią."""
+"""Podsumowanie rozmów próbnych: czas odpowiedzi i koszt. Nie łączy się z siecią.
 
+Wszystkie rozmowy: uv run python -m probe.summarize
+Od podanej godziny: uv run python -m probe.summarize 20261226-1500
+"""
+
+import argparse
 import json
 import sys
 from collections.abc import Iterable
@@ -76,12 +81,32 @@ def cost(usage: Usage) -> Cost | None:
     )
 
 
-def load_sessions(directory: Path) -> list[dict[str, Any]]:
-    return [
-        json.loads(line)
+def load_sessions(directory: Path, since: str = "") -> dict[str, list[dict[str, Any]]]:
+    """Rozmowy od podanej godziny. Pomija te, w których klient nic nie powiedział."""
+    sessions = {
+        path.stem: [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
         for path in sorted(directory.glob("*.jsonl"))
-        for line in path.read_text(encoding="utf-8").splitlines()
-    ]
+        if path.stem >= since
+    }
+    return {
+        name: rows for name, rows in sessions.items() if any(r.get("role") == "user" for r in rows)
+    }
+
+
+def print_sessions(sessions: dict[str, list[dict[str, Any]]]) -> None:
+    """Wiersz na rozmowę, w kolejności scenariusza."""
+    print("nr  początek         minuty  pytania  przerwania  błędy  mediana")
+    for number, (name, rows) in enumerate(sessions.items(), 1):
+        asked = sum(row.get("role") == "user" for row in rows)
+        interrupted = sum(row.get("interrupted", False) for row in rows)
+        errors = sum(row["type"] == "error" for row in rows)
+        times = [r["e2e_latency"] for r in rows if "e2e_latency" in r and not r.get("search")]
+        median = summarize(times).median
+        print(
+            f"{number:>2}  {name[:15]}  {read_usage(rows).minutes:>6.1f}  {asked:>7}  "
+            f"{interrupted:>10}  {errors:>5}  " + (f"{median:.2f} s" if median else "brak")
+        )
+    print()
 
 
 def report(rows: list[dict[str, Any]]) -> bool:
@@ -117,14 +142,17 @@ def report(rows: list[dict[str, Any]]) -> bool:
     return enough
 
 
-def main() -> int:
-    rows = load_sessions(SESSIONS_DIR)
-    if not rows:
-        print("Brak rozmów. Uruchom: uv run python -m voice_agent.main console")
+def main(since: str = "") -> int:
+    sessions = load_sessions(SESSIONS_DIR, since)
+    if not sessions:
+        print("Brak rozmów. Scenariusz jest w probe/browser-script.md")
         return 1
-    return 0 if report(rows) else 1
+    print_sessions(sessions)
+    return 0 if report([row for rows in sessions.values() for row in rows]) else 1
 
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    sys.exit(main())
+    parser = argparse.ArgumentParser()
+    parser.add_argument("since", nargs="?", default="", help="początek, np. 20261226-1500")
+    sys.exit(main(parser.parse_args().since))

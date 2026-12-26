@@ -79,7 +79,27 @@ uv run python -m voice_agent.main dev --log-level info
 - Zamknięcie strony kończy rozmowę od razu. Po zerwaniu internetu agent czeka na powrót 60 s.
 - Dźwięk nie jest nagrywany. Tekst zostaje tylko na tym komputerze, jak w rozmowie w terminalu.
 - Strona działa tylko na tym komputerze. Inne adresy strony dopisuje się w `ALLOWED_ORIGINS`.
+- Pomiar 10 rozmów według scenariusza opisuje [probe/browser-script.md](probe/browser-script.md).
 - Przy zmianach strony wygodniej uruchomić `npm run dev` w `web/` i otworzyć http://127.0.0.1:5173.
+
+### Na telefonie
+
+[Tailscale](https://tailscale.com) otwiera stronę na Twoim telefonie bez publikowania jej w internecie. Komputer i telefon muszą być zalogowane na to samo konto Tailscale.
+
+1. Udostępnij stronę tylko swoim urządzeniom. Polecenie wypisze adres zaczynający się od `https://`:
+
+```
+tailscale serve --bg 8000
+```
+
+2. Wpisz ten adres, bez ukośnika na końcu, do `ALLOWED_ORIGINS` w `.env` i otwórz go na telefonie.
+3. Po próbie wyłącz udostępnianie:
+
+```
+tailscale serve reset
+```
+
+Nie używaj `tailscale funnel`, bo otwiera stronę całemu internetowi, a każda rozmowa kosztuje.
 
 ## Rozmowa próbna w terminalu
 

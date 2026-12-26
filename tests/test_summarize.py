@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from probe.summarize import Usage, cost, load_sessions, read_usage, report
+from probe.summarize import Usage, cost, load_sessions, print_sessions, read_usage, report
 
 USAGE_ROW = {
     "type": "usage",
@@ -43,11 +43,30 @@ def test_no_talk_has_no_cost():
     assert cost(Usage()) is None
 
 
-def test_sessions_with_old_and_new_names_are_read_together(tmp_path):
-    for name in ("20261225-200000-nova", "20261226-210000"):
-        (tmp_path / f"{name}.jsonl").write_text(json.dumps(reply(1.0)) + "\n", encoding="utf-8")
+QUESTION = {"type": "message", "role": "user", "interrupted": False}
 
-    assert load_sessions(tmp_path) == [reply(1.0), reply(1.0)]
+
+def save(folder, name, *rows):
+    text = "".join(json.dumps(row) + "\n" for row in rows)
+    (folder / f"{name}.jsonl").write_text(text, encoding="utf-8")
+
+
+def test_only_sessions_since_the_given_time_are_read(tmp_path):
+    for name in ("20261225-200000-nova", "20261226-145959", "20261226-150000"):
+        save(tmp_path, name, QUESTION, reply(1.0))
+
+    assert len(load_sessions(tmp_path)) == 3
+    assert load_sessions(tmp_path, "20261226-1500") == {"20261226-150000": [QUESTION, reply(1.0)]}
+
+
+def test_session_without_a_question_does_not_shift_the_numbers(tmp_path, capsys):
+    save(tmp_path, "20261226-150000", reply(1.0), USAGE_ROW)
+    save(tmp_path, "20261226-151000", QUESTION, reply(1.4), QUESTION, {"type": "error"}, USAGE_ROW)
+
+    print_sessions(load_sessions(tmp_path))
+
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[1].split() == ["1", "20261226-151000", "2.0", "2", "0", "1", "1.40", "s"]
 
 
 @pytest.mark.parametrize(("count", "enough"), [(39, False), (40, True)])
