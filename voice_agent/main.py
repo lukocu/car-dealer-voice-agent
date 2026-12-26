@@ -13,6 +13,8 @@ from datetime import datetime
 
 from livekit import rtc
 from livekit.agents import AgentServer, AgentSession, JobContext, cli, inference
+from livekit.agents.types import APIConnectOptions
+from livekit.agents.voice.agent_session import SessionConnectOptions
 from livekit.agents.voice.room_io import RoomOptions
 
 from app.calendar_rules import TIMEZONE
@@ -41,6 +43,9 @@ from voice_agent.transcript import RecordedDrives, Transcript
 
 PHOTOS_FILE = PROJECT_ROOT / "design" / "photos.json"
 CLIENT_ABSENCE_LIMIT_S = 60.0
+# Google czasem nie odpowiada na pojedyncze pytanie, a następne obsługuje od razu.
+# Domyślne 10 s czekania klient słyszał jako ciszę.
+MODEL_RETRIES = APIConnectOptions(max_retry=4, retry_interval=1.0, timeout=4.0)
 
 # Tylko ten komputer: próba nie wystawia portu w sieci domowej.
 server = AgentServer(host="127.0.0.1")
@@ -52,6 +57,7 @@ def build_session(settings: Settings) -> AgentSession:
         llm=build_llm(settings),
         tts=build_tts(settings),
         vad=inference.VAD(),
+        conn_options=SessionConnectOptions(llm_conn_options=MODEL_RETRIES),
         # Dwa pierwsze filtry są domyślne i własna lista by je wyłączyła.
         tts_text_transforms=["filter_markdown", "filter_emoji", speak_naturally],
         # Krótsza cisza niż 0,8 s dzieliła wypowiedzi na przecinku.

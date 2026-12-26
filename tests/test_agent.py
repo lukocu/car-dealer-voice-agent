@@ -78,6 +78,13 @@ def test_found_cars_have_ready_price_and_cards(cars):
     assert cards == [[1, 2, 4]]
 
 
+def test_single_car_leads_straight_to_the_calendar(cars):
+    agent, _, _ = make_agent(SearchResult(cars[:1], None, 1), SearchResult(cars[:2], None, 2))
+
+    assert "od razu użyj find_drive_times" in search(agent)["wskazówka"]
+    assert search(agent)["wskazówka"] == "Omów auta."
+
+
 @pytest.mark.parametrize(
     ("count", "dearer", "total", "hint"),
     [
@@ -148,7 +155,7 @@ def test_only_cars_from_this_conversation_can_be_shown(cars):
     )
     offer.available = {car.id: car for car in cars}
 
-    with pytest.raises(ToolError, match="nie było w rozmowie"):
+    with pytest.raises(ToolError, match="nie znaczy, że nie ma go w ofercie"):
         asyncio.run(agent.show_car(4))
     search(agent, max_price=60_000)
     search(agent)
@@ -313,6 +320,18 @@ def test_false_saved_becomes_a_question_about_saving(monkeypatch, cars):
     assert replies[1] == "Biały. Czy zapisać tę jazdę?"
 
 
+def test_yes_during_the_summary_repeats_it_without_the_model(monkeypatch, cars):
+    agent, _ = booking_agent(cars)
+    asyncio.run(agent.check_drive(**DRIVE))
+    chat = llm.ChatContext.empty()
+    chat.add_message(role="assistant", content="Podsumowuję: Kia Sportage, w")
+    chat.add_message(role="user", content="Tak, tak, jasne.")
+
+    (reply,) = run_reply(monkeypatch, agent, chat, "w poniedziałek. Czy zapisać tę jazdę?")
+
+    assert reply.startswith("Podsumowuję: Kia Sportage, w poniedziałek 4 stycznia o 10:00")
+
+
 def test_only_a_car_from_this_conversation_can_be_booked():
     agent, _, _ = make_agent()
 
@@ -320,7 +339,7 @@ def test_only_a_car_from_this_conversation_can_be_booked():
         agent.find_drive_times(1, "2027-01-04"),
         agent.check_drive(1, "2027-01-04", 10, "Anna", "601234045"),
     ):
-        with pytest.raises(ToolError, match="nie było w rozmowie"):
+        with pytest.raises(ToolError, match="nie znaczy, że nie ma go w ofercie"):
             asyncio.run(call)
 
 

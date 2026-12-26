@@ -18,3 +18,4 @@ Element S-04 z `context/foundation/roadmap.md` (US-01, FR-004, FR-005). Klient w
 - Ryzyko: dwie osoby mogą wybrać to samo auto i godzinę, więc podwójną jazdę blokuje sam zapis w bazie.
 - Stan S-01: próby na żywo z części 7 (oraz punkty 4.6, 5.5 i 5.6) są odłożone na prośbę użytkownika z 2026-12-26. Ich wynik może jeszcze zmienić rozmowę, na której opiera się ta zmiana.
 - 2026-12-26: próby na żywo z części 4 (punkty 4.3-4.8) oraz próbka głosu 2.9 odłożone na prośbę użytkownika. Pozostają otwarte w `plan.md`; bez nich zmiana nie jest gotowa do przeglądu i archiwum. Przebieg opisuje `probe/booking-script.md`. Najlepiej połączyć je z odłożonymi próbami S-01.
+- 2026-12-26: próba głosem w `trial-report.md`. Otwarte: 4.6 (95% odpowiedzi trwa do 3,68 s zamiast 2,5 s) i 4.7 (telefon).

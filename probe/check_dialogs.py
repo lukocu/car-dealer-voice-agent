@@ -272,6 +272,25 @@ DIALOGS = (
             Turn("Dziękuję, to wszystko.", never="Podsumowuję"),
         ],
     ),
+    *(
+        Dialog(
+            f"Jazda: auto i termin w pierwszym zdaniu, {model}",
+            [
+                Turn(f"Umówmy jazdę {spoken} w poniedziałek, 4 stycznia o czternastej.",
+                     {"models": [model]}, checks={"day": "2027-01-04", "hour": 14},
+                     hears=r"(?s)wolne.*imię.*numer", never=r"(?i)nie ma\b"),
+            ],
+        )
+        for model, spoken in (("Yaris", "Toyotą Yaris"), ("Auris", "Toyotą Auris"),
+                              ("Golf", "Golfem"), ("Scala", "Škodą Scalą"))
+    ),
+    Dialog(
+        "Jazda: model spoza oferty w pierwszym zdaniu",
+        [
+            Turn("Umówmy jazdę Toyotą Corollą w poniedziałek o czternastej.",
+                 hears=rf"(?is)coroll.*({NOT_AVAILABLE})|({NOT_AVAILABLE}).*coroll", cards=[]),
+        ],
+    ),
     Dialog(
         "Jazda: zajęta godzina",
         [

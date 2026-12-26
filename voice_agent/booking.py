@@ -7,7 +7,7 @@ modelowi AI, co powiedzieć własnymi słowami.
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from enum import Enum
 from typing import Any, Literal, Protocol
 
@@ -106,7 +106,7 @@ YES = frozenset(
 WITH_YES = frozenset(
     "no a i to jest sa sie jak najbardziej wszystko wszystkie dane prosze poprosze bardzo dziekuje "
     "dziekujemy dzieki super swietnie dobrze dobra ok okej okay okey mhm aha eee yyy hmm juz mozna "
-    "moze byc pewnie w porzadku te ta jazde jazda termin pasuje".split()
+    "moze byc pewnie w porzadku te ta jazde jazda termin pasuje teraz".split()
 )
 
 
@@ -261,15 +261,18 @@ class Booking:
         """Wolne godziny auta w podanym dniu."""
         self._waiting_for_day = False
         try:
-            wanted = parse_day(day)
+            wanted = parse_day(self._with_right_year(day))
         except ValueError as error:
             return hint(str(error))
         try:
             free = self._free_hours(car, wanted)
             if hour is None and free:
+                proposed = propose_hours(free)
+                # Klient ma wiedzieć, że może wybrać także inną godzinę.
+                example = "na przykład " if len(proposed) < len(free) else ""
                 return {
-                    SAY: f"{sentence(day_text(wanted))} jest wolne o "
-                    f"{hours_text(propose_hours(free))}. Która godzina Państwu pasuje?",
+                    SAY: f"{sentence(day_text(wanted))} jest wolne {example}o "
+                    f"{hours_text(proposed)}. Która godzina Państwu pasuje?",
                     ALL_HOURS: all_hours(wanted, free),
                 }
             if hour in free:
@@ -294,7 +297,7 @@ class Booking:
         self._rejected = False
         self._waiting_for_day = False
         try:
-            details = parse_details(car.id, name, phone, day, hour)
+            details = parse_details(car.id, name, phone, self._with_right_year(day), hour)
         except ValueError as error:
             return hint(str(error))
         try:
@@ -307,6 +310,17 @@ class Booking:
         self._contact_known = True
         self.agreed.add((details.day, hour))
         return {SAY: self._pending.summary}
+
+    def unheard_summary(self, said: Sequence[Said]) -> str | None:
+        """Podsumowanie do powtórzenia, gdy klient przerwał je słowem „tak”.
+
+        Model AI kończył je wtedy własnymi słowami i następne „tak” niczego nie zapisywało.
+        """
+        pending = self._pending
+        if pending is None or not said or not said[-1].by_client or not is_yes(said[-1].text):
+            return None
+        answer = read_answer(pending.data, said[pending.said_before :])
+        return pending.summary if answer is Answer.NOT_HEARD else None
 
     def save(self, said: Sequence[Said]) -> dict[str, Any]:
         """Zapisuje jazdę tylko po wyraźnej zgodzie na pełne podsumowanie."""
@@ -365,6 +379,15 @@ class Booking:
             *("saved", drive.car_id, drive.car_name, sentence(term), drive.client_name)
         )
         return {SAY: saved_text(drive.car_name, term)}
+
+    def _with_right_year(self, day: str) -> str:
+        """Pod koniec roku model AI podaje czasem zły rok, np. przy „30 grudnia”.
+
+        Jazda jest najdalej za dwa tygodnie, więc rok wynika z samego dnia i miesiąca.
+        """
+        first, last = bookable_range(self._clock())
+        days = (first + timedelta(days=number) for number in range((last - first).days + 1))
+        return next((str(right) for right in days if str(right)[5:] == day[5:]), day)
 
     def _free_hours(self, car: Car, day: date) -> list[int]:
         now = self._clock()

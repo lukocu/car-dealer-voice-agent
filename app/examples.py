@@ -73,7 +73,8 @@ def booked(now: datetime) -> tuple[tuple[str, ...], BookedDrive]:
         "Brzmi dobrze. Chcę się nią przejechać.",
         "Który dzień Państwu pasuje?",
         f"Może {day_text(day)}.",
-        f"{sentence(day_text(day))} jest wolne o {hours_text(propose_hours(opening_hours(day)))}. "
+        f"{sentence(day_text(day))} jest wolne na przykład o "
+        f"{hours_text(propose_hours(opening_hours(day)))}. "
         "Którą godzinę wybrać?",
         "O dziesiątej. Mam na imię Anna, numer 500 100 200.",
         summary_text(drive_data(CAR, details)),

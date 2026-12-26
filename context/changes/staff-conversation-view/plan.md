@@ -371,7 +371,7 @@ Dwie nowe migracje tylko dodają tabele. Wcześniejsze rozmowy zostają w plikac
 
 #### Manual
 
-- [ ] 2.9 Użytkownik ustawia hasło na swoim komputerze poleceniem z README
+- [x] 2.9 Użytkownik ustawia hasło na swoim komputerze poleceniem z README
 
 ### Phase 3: Ekrany panelu
 
@@ -398,8 +398,8 @@ Dwie nowe migracje tylko dodają tabele. Wcześniejsze rozmowy zostają w plikac
 
 #### Manual
 
-- [ ] 4.4 Prawdziwa rozmowa z jazdą jest w panelu w ciągu 15 sekund od zakończenia, a imię, numer i termin zgadzają się z potwierdzonymi
-- [ ] 4.5 Rozmowa urwana zamknięciem strony też jest w panelu
-- [ ] 4.6 Zapis zgadza się z tym, co padło w rozmowie
+- [x] 4.4 Prawdziwa rozmowa z jazdą jest w panelu w ciągu 15 sekund od zakończenia, a imię, numer i termin zgadzają się z potwierdzonymi
+- [x] 4.5 Rozmowa urwana zamknięciem strony też jest w panelu
+- [x] 4.6 Zapis zgadza się z tym, co padło w rozmowie
 - [ ] 4.7 Logowanie i czytanie działają na telefonie przez Tailscale
-- [ ] 4.8 Przykłady nadają się do pokazania na spotkaniu
+- [x] 4.8 Przykłady nadają się do pokazania na spotkaniu

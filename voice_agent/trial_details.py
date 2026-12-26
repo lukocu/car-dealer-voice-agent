@@ -5,6 +5,11 @@ from dataclasses import dataclass, field
 from datetime import date
 
 MAX_NAME_LENGTH = 60
+# Model AI potrafi wpisać to w miejsce danych, których klient jeszcze nie podał.
+MISSING_NAME = "Brakuje imienia. Zapytaj o imię."
+NOT_A_NAME = re.compile(
+    r"(?i)nieznan\w*|nie\s?podan\w*|brak\b.*|klient\w*|anonim\w*|imię|unknown|n/a|\W+"
+)
 
 
 @dataclass(frozen=True)
@@ -18,8 +23,8 @@ class TrialDetails:
 
 def parse_name(name: str) -> str:
     name = " ".join(name.split())
-    if not name:
-        raise ValueError("Brakuje imienia. Zapytaj o imię.")
+    if not name or NOT_A_NAME.fullmatch(name):
+        raise ValueError(MISSING_NAME)
     if len(name) > MAX_NAME_LENGTH or any(character.isdigit() for character in name):
         raise ValueError("To nie wygląda na imię. Zapytaj o samo imię.")
     return name
@@ -31,6 +36,9 @@ def parse_phone(phone: str) -> str:
         digits = digits[2:]
     if len(digits) != 9:
         raise ValueError("Numer telefonu musi mieć dziewięć cyfr. Poproś o cały numer.")
+    # „000 000 000” to zastępstwo wymyślone przez model AI, a nie numer.
+    if len(set(digits)) == 1:
+        raise ValueError("To nie jest numer od klienta. Poproś o numer telefonu.")
     return digits
 
 

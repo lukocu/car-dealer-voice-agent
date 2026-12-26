@@ -79,7 +79,16 @@ OFFER_ERROR = (
 SLOW_TOOLS = frozenset({"search_cars", "show_car", "find_drive_times"})
 # Tyle czekamy, aż przerwana wypowiedź trafi do historii rozmowy.
 INTERRUPTION_LIMIT_S = 1.0
-UNKNOWN_CAR = "Tego auta nie było w rozmowie. Znajdź je przez search_cars."
+# Bez tego agent po prośbie „umówmy jazdę Yarisem w piątek” podawał cenę i pytał o to samo.
+ONE_CAR_HINT = (
+    "Omów auto. Wyjątek: gdy klient sam poprosił już o jazdę próbną tym autem, nie omawiaj go i "
+    "nie pytaj, czy umówić jazdę. Wtedy, jeśli znasz dzień, od razu użyj find_drive_times, a jeśli "
+    "nie, zapytaj o dzień."
+)
+UNKNOWN_CAR = (
+    "Nie znasz jeszcze id tego auta. To nie znaczy, że nie ma go w ofercie. Użyj teraz search_cars "
+    "z jego modelem, a potem powtórz to polecenie z id z wyniku."
+)
 
 
 def describe(car: Car) -> dict[str, Any]:
@@ -123,6 +132,14 @@ def ready_sentence(chat_ctx: llm.ChatContext) -> str | None:
         if isinstance(answer, dict) and SAY in answer:
             return answer[SAY]
     return None
+
+
+def to_said(chat_ctx: llm.ChatContext) -> list[Said]:
+    return [
+        Said(message.role == "user", message.text_content or "")
+        for message in chat_ctx.messages()
+        if message.role in ("user", "assistant")
+    ]
 
 
 class DealerAgent(Agent):
@@ -198,6 +215,9 @@ class DealerAgent(Agent):
     ) -> AsyncIterator[llm.ChatChunk | str | FlushSentinel]:
         if sentence := ready_sentence(chat_ctx):
             yield sentence
+            return
+        if summary := self._booking.unheard_summary(to_said(chat_ctx)):
+            yield summary
             return
         budgets = set(self._budgets)
         previous: tuple[Car, ...] | None = None
@@ -309,7 +329,7 @@ class DealerAgent(Agent):
                 "ceną. Powiedz, że jest trochę ponad budżet."
             )
         elif result.cars:
-            hint = "Omów auta."
+            hint = ONE_CAR_HINT if result.total == 1 else "Omów auta."
         elif dearer:
             hint = (
                 "Najpierw powiedz, że w tej kwocie nic nie ma. Potem wspomnij o aucie "
@@ -400,11 +420,7 @@ class DealerAgent(Agent):
         return self._cars[car_id]
 
     def _said(self) -> list[Said]:
-        return [
-            Said(message.role == "user", message.text_content or "")
-            for message in self.chat_ctx.messages()
-            if message.role in ("user", "assistant")
-        ]
+        return to_said(self.chat_ctx)
 
     def _show_drive(self) -> None:
         drive = self._booking.view

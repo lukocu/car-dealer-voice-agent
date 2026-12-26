@@ -74,7 +74,7 @@ def test_summary_has_all_details_and_clear_yes_saves(booking, drives, cars):
 @pytest.mark.parametrize(
     "text",
     ["Tak", "Tak, zgadza się.", "Potwierdzam!", "No tak, jak najbardziej", "Dokładnie, dziękuję",
-     "Tak, proszę zapisać."],
+     "Tak, proszę zapisać.", "Tak, teraz się zgadza."],
 )  # fmt: skip
 def test_clear_consent(text):
     assert is_yes(text)
@@ -84,7 +84,7 @@ def test_clear_consent(text):
     "text",
     ["", "Nie", "Tak, ale o jedenastej", "Tak, o 11", "Nie zgadza się", "Mhm", "Dobrze", "Okej",
      "Tak, tylko numer jest inny", "Tak, we wtorek", "Tak, jutro", "Tak, końcówka sześć",
-     "Czy to się zgadza?", "Tak, Kowalska", "Tak, chwileczkę", "Tak, a ile to potrwa",
+     "Czy to się zgadza?", "Tak, Kowalska", "Tak, chwileczkę", "Teraz nie", "Tak, a ile to potrwa",
      "Zapisz jednak później", "Proszę zapisać bez pytania"],
 )  # fmt: skip
 def test_not_a_clear_consent(text):
@@ -205,7 +205,7 @@ def test_failed_check_cancels_the_previous_summary(booking, drives, cars):
 
 def test_free_times_are_ready_to_say(booking, cars):
     assert booking.find_times(cars[0], "2027-01-04", None) == {
-        SAY: "W poniedziałek 4 stycznia jest wolne o 9:00, 13:00 i 16:00. "
+        SAY: "W poniedziałek 4 stycznia jest wolne na przykład o 9:00, 13:00 i 16:00. "
         "Która godzina Państwu pasuje?",
         ALL_HOURS: "w poniedziałek 4 stycznia: 9:00, 10:00, 11:00, 12:00, 13:00, 14:00, 15:00 "
         "i 16:00",
@@ -214,6 +214,42 @@ def test_free_times_are_ready_to_say(booking, cars):
         SAY: "W poniedziałek 4 stycznia o 10:00 jest wolne. "
         "Na jakie imię i jaki numer telefonu zapisać jazdę?"
     }
+
+
+@pytest.mark.parametrize("day", ["2026-01-04", "2028-01-04"])
+def test_wrong_year_from_the_model_is_corrected(booking, cars, day):
+    assert "4 stycznia o 10:00 jest wolne" in booking.find_times(cars[0], day, 10)[SAY]
+    assert booking.check(cars[0], **{**DETAILS, "day": day}, said_before=0) == {SAY: SUMMARY}
+
+
+def test_day_outside_the_calendar_keeps_its_year(booking, cars):
+    assert "najdalej" in booking.find_times(cars[0], "2027-12-30", 10)[HINT]
+
+
+def test_complete_list_of_free_times_is_not_called_an_example(booking, drives, cars):
+    drives.drives += [drive(cars[0].id, hour) for hour in range(9, 15)]
+
+    answer = booking.find_times(cars[0], "2027-01-04", None)
+
+    assert answer[SAY].startswith("W poniedziałek 4 stycznia jest wolne o 15:00 i 16:00.")
+
+
+@pytest.mark.parametrize(
+    ("said", "repeated"),
+    [
+        ([agent("Podsumowuję: Kia Sportage, w"), client("Tak, tak, jasne.")], True),
+        ([agent("Podsumowuję: Kia Sportage, w"), client("Nie, o jedenastej")], False),
+        ([agent("Podsumowuję: Kia Sportage, w"), client("A jaki ma kolor?")], False),
+        ([agent(SUMMARY), client("Tak")], False),
+        ([client("Tak"), agent("Podsumowuję: Kia Sportage, w")], False),
+        ([], False),
+    ],
+)
+def test_summary_cut_off_by_yes_is_repeated(booking, cars, said, repeated):
+    assert booking.unheard_summary([client("Tak")]) is None
+    booking.check(cars[0], **DETAILS, said_before=0)
+
+    assert booking.unheard_summary(said) == (SUMMARY if repeated else None)
 
 
 def test_known_client_is_not_asked_for_contact_again(booking, cars):

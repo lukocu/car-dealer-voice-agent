@@ -88,6 +88,7 @@ def test_silence_ends_the_turn(monkeypatch):
     assert session.options.interruption["false_interruption_timeout"] == 1.0
     assert session.options.interruption["mode"] == "vad"
     assert session.options.interruption["resume_false_interruption"]
+    assert session.conn_options.llm_conn_options == main.MODEL_RETRIES
     assert speak_naturally in session.options.tts_text_transforms
 
 

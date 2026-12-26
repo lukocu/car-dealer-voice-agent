@@ -43,6 +43,23 @@ def test_invalid_details_are_rejected(field, value, message):
         parse_details(**{**VALID, field: value})
 
 
+@pytest.mark.parametrize("name", ["Nieznane", "nie podano", "Brak", "Klient", "-", "unknown"])
+def test_placeholder_is_not_a_name(name):
+    with pytest.raises(ValueError, match="Zapytaj o imię"):
+        parse_details(**{**VALID, "name": name})
+
+
+@pytest.mark.parametrize("phone", ["000000000", "111 111 111"])
+def test_placeholder_is_not_a_phone(phone):
+    with pytest.raises(ValueError, match="Poproś o numer"):
+        parse_details(**{**VALID, "phone": phone})
+
+
+@pytest.mark.parametrize("name", ["Klementyna", "Brajan", "Bo"])
+def test_name_similar_to_placeholder_is_accepted(name):
+    assert parse_details(**{**VALID, "name": name}).name == name
+
+
 def test_longest_name_is_accepted():
     assert parse_details(**{**VALID, "name": "A" * 60}).name == "A" * 60
 
