@@ -45,7 +45,7 @@ Gdy klient chce zapytać o auto po godzinach pracy salonu, nikt nie odbiera. Age
 | F-02 | visual-direction | (foundation) wybrany kierunek wyglądu na podstawie inspiracji | — | FR-003, Success Criteria: Secondary (UI/UX), NFR: komputer i telefon | done |
 | S-01 | voice-car-search | klient mówi, czego szuka, słyszy 2-3 pasujące auta i widzi ich karty | F-01, F-02, dane 50 aut z folderu `car-sale-ads` | US-01, FR-002, FR-003 | in-progress |
 | S-02 | access-link | klient zaczyna rozmowę z linku z kodem dostępu | S-01 | US-01, FR-001 | proposed |
-| S-03 | no-match-guidance | klient słyszy, że nic nie pasuje, i ustala, z czego może zrezygnować | S-01 | US-02, FR-002 | proposed |
+| S-03 | no-match-guidance | klient słyszy, że nic nie pasuje, i ustala, z czego może zrezygnować | S-01 | US-02, FR-002 | in-progress |
 | S-04 | test-drive-booking | klient wybiera auto i wolny termin, potwierdza dane i zapisuje jazdę | S-01 | US-01, FR-004, FR-005 | in-progress |
 | S-05 | staff-conversation-view | pracownik loguje się do panelu i czyta zapis rozmowy | S-01 | US-04, FR-007, FR-008 | in-progress |
 | S-06 | contact-request | klient zostawia prośbę o kontakt, a pracownik widzi ją w panelu | S-05 | US-03, FR-006 | proposed |
@@ -143,7 +143,7 @@ Stan kodu na `2026-12-25`, sprawdzony w plikach i potwierdzony przez użytkownik
 - **Blockers:** —
 - **Unknowns:** —
 - **Risk:** Przy braku wyników agent najłatwiej zmyśla, więc ten przypadek ma własny element i własne testy.
-- **Status:** proposed
+- **Status:** in-progress
 
 ### S-04: Umówienie jazdy próbnej
 

@@ -16,6 +16,8 @@ from voice_agent.config import ConfigError, load_database_url
 QUERY_TIMEOUT_S = 2
 # O aucie do 5% ponad budżet agent tylko wspomina. Karty dostają auta w budżecie.
 OVER_BUDGET_PERCENT = 5
+# Auto droższe o więcej niż tyle procent proponujemy tylko wtedy, gdy nie ma innego.
+FAR_OVER_BUDGET_PERCENT = 50
 
 # Kryterium z listą wartości i kolumna, której dotyczy. Pasuje dowolna wartość z listy.
 CHOICES = {
@@ -34,6 +36,15 @@ LIMITS = {
     "max_mileage": sql.SQL("mileage_km <= %s"),
     "min_power": sql.SQL("power_hp >= %s"),
 }
+
+# Z czego klient może zrezygnować, od najłatwiejszego. Marka i model są na końcu, bo kto pyta
+# o Superba, chce Superba. Budżet ma osobne miejsce: zaraz po pierwszej propozycji.
+GIVE_UP = (
+    *("min_price", "colours", "features", "min_year", "max_mileage", "min_power"),
+    *("drives", "transmissions", "fuels", "body_types"),
+)
+NAMES = ("models", "brands")
+MAX_NEAREST = 2
 
 
 class OfferUnavailable(Exception):
@@ -96,16 +107,26 @@ class SearchCriteria:
 
 
 @dataclass(frozen=True)
+class NearCar:
+    """Auto, które prawie pasuje. `unmet` to pola SearchCriteria, których nie spełnia."""
+
+    car: Car
+    unmet: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class SearchResult:
     """`total` liczy wszystkie pasujące auta w budżecie, także te już pokazane.
 
     `missing` to marki i modele z pytania, z których nic nie pasuje, choć pasują inne.
+    `nearest` to najbliższe auta. Jest puste, gdy w budżecie pasuje choć jedno.
     """
 
     cars: list[Car]
     over_budget: Car | None
     total: int
     missing: Sequence[str] = ()
+    nearest: Sequence[NearCar] = ()
 
 
 def format_number(value: int) -> str:
@@ -141,6 +162,92 @@ def pick_from_each(groups: Sequence[Sequence[Car]], shown: Collection[int]) -> l
         # Jedna karta to najtańsze auto, dwie to najtańsze i najdroższe.
         chosen += pick_spread(cars) if count == 3 else [cars[0], cars[-1]][:count]
     return sorted(chosen, key=lambda car: (car.price_pln, -car.year, car.id))
+
+
+def find_unmet(car: Car, failed: Collection[str], criteria: SearchCriteria) -> tuple[str, ...]:
+    """Porządkuje warunki, których auto nie spełnia, i dodaje do nich budżet."""
+    over = criteria.max_price is not None and car.price_pln > criteria.max_price
+    return tuple(
+        name
+        for name in (*GIVE_UP, "max_price", *NAMES)
+        if name in failed or (name == "max_price" and over)
+    )
+
+
+def missing_features(car: Car, criteria: SearchCriteria) -> list[str]:
+    return [feature for feature in criteria.features if feature not in car.features]
+
+
+def pick_nearest(
+    near: Sequence[NearCar], criteria: SearchCriteria, shown: Collection[int]
+) -> list[NearCar]:
+    """Najwyżej dwa auta bez jednego wymagania albo jedno, gdy trzeba zmienić więcej.
+
+    `near` jest od najtańszego auta, a `shown` to auta, o których klient już słyszał.
+    """
+    if not near:
+        return []
+    # Liczone razem z pokazanymi, żeby „pokaż inne” nie schodziło do coraz dalszych aut.
+    fewest = min(len(one.unmet) for one in near)
+    left = [one for one in near if len(one.unmet) == fewest and one.car.id not in shown]
+
+    def is_far(one: NearCar) -> bool:
+        limit = (criteria.max_price or 0) * (100 + FAR_OVER_BUDGET_PERCENT)
+        return "max_price" in one.unmet and one.car.price_pln * 100 > limit
+
+    if fewest > 1:
+        # Auto droższe spełnia tu więcej życzeń niż auto w budżecie, więc idzie przed nim.
+        def order(one: NearCar) -> tuple[bool, ...]:
+            names = ("brands" in one.unmet, "models" in one.unmet)
+            return (*names, is_far(one), "max_price" not in one.unmet)
+
+        return sorted(left, key=order)[:1]
+
+    closest = {
+        "min_price": lambda car: -car.price_pln,
+        "features": lambda car: len(missing_features(car, criteria)),
+        "min_year": lambda car: -car.year,
+        "max_mileage": lambda car: car.mileage_km,
+        "min_power": lambda car: -car.power_hp,
+    }
+
+    def pick(names: Sequence[str]) -> list[NearCar]:
+        groups = [[one for one in left if one.unmet == (name,)] for name in names]
+        return [
+            min(group, key=lambda one: closest.get(one.unmet[0], lambda car: 0)(one.car))
+            for group in groups
+            if group
+        ]
+
+    in_budget = pick(GIVE_UP)
+    dearer = [one for one in pick(["max_price"]) if not (in_budget and is_far(one))]
+    chosen = in_budget[:1] + dearer + in_budget[1:]
+    return (chosen or pick(NAMES))[:MAX_NEAREST]
+
+
+def describe_unmet(near: NearCar, criteria: SearchCriteria) -> str:
+    """Mówi, czym auto różni się od wymagań, np. „napęd przedni zamiast 4x4”."""
+    car = near.car
+
+    def instead(label: str, value: str, wanted: Sequence[str]) -> str:
+        return f"{label} {value} zamiast {' lub '.join(wanted)}"
+
+    texts = {
+        "min_price": "tańsze niż dolna kwota klienta",
+        "colours": instead("kolor", car.colour, criteria.colours),
+        "features": f"brakuje wyposażenia: {', '.join(missing_features(car, criteria))}",
+        "min_year": f"starszy rocznik {car.year}",
+        "max_mileage": f"większy przebieg {format_number(car.mileage_km)} kilometrów",
+        "min_power": f"mniejsza moc {car.power_hp} koni mechanicznych",
+        "drives": instead("napęd", car.drive, criteria.drives),
+        "transmissions": instead("skrzynia", car.transmission, criteria.transmissions),
+        "fuels": instead("paliwo", car.fuel, criteria.fuels),
+        "body_types": instead("nadwozie", car.body_type, criteria.body_types),
+        "max_price": "droższe niż budżet",
+        "models": "inny model tej marki",
+        "brands": "inna marka",
+    }
+    return ", ".join(texts[name] for name in near.unmet)
 
 
 def check_numbers(criteria: SearchCriteria) -> None:
@@ -215,25 +322,20 @@ class Offer:
     ) -> SearchResult:
         """Zwraca do 3 aut w budżecie i osobno jedno trochę droższe, jeśli jest."""
         check_numbers(criteria)
-        conditions: list[sql.Composable] = [sql.SQL("status = 'available'")]
-        values: list[Any] = []
+        # Warunek każdego wymagania osobno. Te same warunki mówią potem, czego brakuje autu.
+        conditions: dict[str, tuple[sql.Composable, list[Any]]] = {}
         for name, column in CHOICES.items():
             if name in ("brands", "models"):
                 continue
             if wanted := getattr(criteria, name):
-                conditions.append(sql.SQL("{} = ANY(%s)").format(sql.Identifier(column)))
-                values.append(list(wanted))
+                condition = sql.SQL("{} = ANY(%s)").format(sql.Identifier(column))
+                conditions[name] = (condition, [list(wanted)])
         if criteria.features:
-            conditions.append(sql.SQL("features @> %s"))
-            values.append(Jsonb(list(criteria.features)))
+            conditions["features"] = (sql.SQL("features @> %s"), [Jsonb(list(criteria.features))])
         for name, condition in LIMITS.items():
             if (limit := getattr(criteria, name)) is not None:
-                conditions.append(condition)
-                values.append(limit)
+                conditions[name] = (condition, [limit])
         budget = criteria.max_price
-        if budget is not None:
-            conditions.append(sql.SQL("price_pln <= %s"))
-            values.append(budget * (100 + OVER_BUDGET_PERCENT) // 100)
         try:
             with self.pool.connection() as connection:
                 check_values(connection, criteria)
@@ -245,13 +347,13 @@ class Offer:
                 narrowed = {brand for brand, _ in models}
                 brands = [brand for brand in criteria.brands if brand not in narrowed]
                 if brands or models:
-                    conditions.append(sql.SQL("(brand = ANY(%s) OR model = ANY(%s))"))
-                    values += [brands, list(criteria.models)]
-                query = sql.SQL(
-                    "SELECT {} FROM cars WHERE {} ORDER BY price_pln, year DESC, id"
-                ).format(CAR_FIELDS, sql.SQL(" AND ").join(conditions))
-                with connection.cursor(row_factory=class_row(Car)) as cursor:
-                    matching = cursor.execute(query, values).fetchall()
+                    names = sql.SQL("(brand = ANY(%s) OR model = ANY(%s))")
+                    conditions["models"] = (names, [brands, list(criteria.models)])
+                matching = self._find_matching(connection, conditions, budget)
+                nearest: list[NearCar] = []
+                if not any(budget is None or car.price_pln <= budget for car in matching):
+                    near = self._find_near(connection, conditions, criteria, {*brands, *narrowed})
+                    nearest = pick_nearest(near, criteria, exclude_ids)
         except psycopg.Error as error:
             raise OfferUnavailable from error
 
@@ -266,7 +368,50 @@ class Offer:
             over_budget=above[0] if above else None,
             total=len(in_budget),
             missing=[name for name, cars in asked.items() if not cars] if in_budget else [],
+            nearest=nearest,
         )
+
+    @staticmethod
+    def _find_matching(
+        connection: psycopg.Connection,
+        conditions: dict[str, tuple[sql.Composable, list[Any]]],
+        budget: int | None,
+    ) -> list[Car]:
+        """Auta spełniające wszystko, także do 5% ponad budżet, od najtańszego."""
+        parts = [sql.SQL("status = 'available'"), *(part for part, _ in conditions.values())]
+        values = [value for _, group in conditions.values() for value in group]
+        if budget is not None:
+            parts.append(sql.SQL("price_pln <= %s"))
+            values.append(budget * (100 + OVER_BUDGET_PERCENT) // 100)
+        query = sql.SQL("SELECT {} FROM cars WHERE {} ORDER BY price_pln, year DESC, id").format(
+            CAR_FIELDS, sql.SQL(" AND ").join(parts)
+        )
+        with connection.cursor(row_factory=class_row(Car)) as cursor:
+            return cursor.execute(query, values).fetchall()
+
+    @staticmethod
+    def _find_near(
+        connection: psycopg.Connection,
+        conditions: dict[str, tuple[sql.Composable, list[Any]]],
+        criteria: SearchCriteria,
+        brands: Collection[str],
+    ) -> list[NearCar]:
+        """Wszystkie dostępne auta z listą niespełnionych wymagań, od najtańszego."""
+        checks = [part for part, _ in conditions.values()]
+        values = [value for _, group in conditions.values() for value in group]
+        query = sql.SQL(
+            "SELECT ARRAY[{}]::boolean[], {} FROM cars WHERE status = 'available'"
+            " ORDER BY price_pln, year DESC, id"
+        ).format(sql.SQL(", ").join(checks), CAR_FIELDS)
+        near = []
+        for passed, *fields in connection.execute(query, values):
+            car = Car(*fields)
+            failed = {name for name, ok in zip(conditions, passed, strict=True) if not ok}
+            # Inna marka to większa zmiana niż inny model tej samej marki.
+            if "models" in failed and car.brand not in brands:
+                failed = failed - {"models"} | {"brands"}
+            near.append(NearCar(car, find_unmet(car, failed, criteria)))
+        return near
 
     def get_car(self, car_id: int) -> Car | None:
         """Zwraca auto, jeśli nadal jest dostępne."""
@@ -296,10 +441,31 @@ EXAMPLES = (
     ("Škoda Superb", SearchCriteria(brands=["Škoda"], models=["Superb"])),
     ("Opel oraz BMW i3", SearchCriteria(brands=["Opel"], models=["i3"])),
     ("Coś do 20 tysięcy", SearchCriteria(max_price=20_000)),
+    ("SUV do 15 tysięcy", SearchCriteria(["SUV"], max_price=15_000)),
+    (
+        "SUV, diesel, automat, 4x4, do 50 tysięcy",
+        SearchCriteria(*(["SUV"], (), (), ["diesel"], ["automatyczna"], ["4x4"]), max_price=50_000),
+    ),
+    (
+        "Minivan, automat, od 2018 roku, do 40 tysięcy",
+        SearchCriteria(
+            ["minivan"], transmissions=["automatyczna"], min_year=2018, max_price=40_000
+        ),
+    ),
+    ("Elektryczne kombi", SearchCriteria(["kombi"], fuels=["elektryczny"])),
+    ("Škoda Superb do 60 tysięcy", SearchCriteria(models=["Superb"], max_price=60_000)),
+    (
+        "BMW, kombi, benzyna, 4x4",
+        SearchCriteria(["kombi"], brands=["BMW"], fuels=["benzyna"], drives=["4x4"]),
+    ),
+    (
+        "Elektryczny SUV do 30 tysięcy",
+        SearchCriteria(["SUV"], fuels=["elektryczny"], max_price=30_000),
+    ),
 )
 
 
-def print_result(title: str, result: SearchResult) -> None:
+def print_result(title: str, result: SearchResult, criteria: SearchCriteria) -> None:
     def line(car: Car) -> str:
         return (
             f"{car.name:<22} {format_price(car.price_pln):>10}  {car.year}  "
@@ -314,6 +480,10 @@ def print_result(title: str, result: SearchResult) -> None:
         print("  brak aut do pokazania")
     if result.over_budget:
         print(f"  wzmianka  {line(result.over_budget)}")
+    for near in result.nearest:
+        print(
+            f"  zamiast   {line(near.car)}\n            różnica: {describe_unmet(near, criteria)}"
+        )
 
 
 def main() -> int:
@@ -321,10 +491,11 @@ def main() -> int:
         with Offer(load_database_url()) as offer:
             for title, criteria in EXAMPLES:
                 result = offer.search(criteria)
-                print_result(title, result)
+                print_result(title, result, criteria)
                 if result.total > 3:
                     shown = {car.id for car in result.cars}
-                    print_result(f"{title}”, potem „pokaż inne", offer.search(criteria, shown))
+                    others = offer.search(criteria, shown)
+                    print_result(f"{title}”, potem „pokaż inne", others, criteria)
     except ConfigError as error:
         print(f"BŁĄD  {error}")
         return 1

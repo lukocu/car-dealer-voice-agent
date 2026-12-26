@@ -11,10 +11,13 @@ from app.cars import (
     CHOICES,
     Car,
     InvalidCriteria,
+    NearCar,
     Offer,
     OfferUnavailable,
     SearchCriteria,
+    describe_unmet,
     pick_from_each,
+    pick_nearest,
     pick_spread,
 )
 from app.db import read_offer, replace_cars
@@ -246,27 +249,203 @@ def make_groups(sample_cars, sizes: list[int]) -> list[list[Car]]:
     ]
 
 
-def matches(car: dict[str, Any], criteria: SearchCriteria, stock: list[dict[str, Any]]) -> bool:
-    """Drugi, niezależny zapis reguł: bez budżetu i bez bazy."""
-    narrowed = {other["brand"] for other in stock if other["model"] in criteria.models}
-    return (
-        car["status"] == "available"
-        and all(
-            not getattr(criteria, name) or car[column] in getattr(criteria, name)
-            for name, column in CHOICES.items()
-            if name not in ("brands", "models")
-        )
-        and (
-            not (criteria.brands or criteria.models)
-            or car["model"] in criteria.models
-            or (car["brand"] in criteria.brands and car["brand"] not in narrowed)
-        )
-        and set(criteria.features) <= set(car["features"])
-        and car["price_pln"] >= (criteria.min_price or 0)
-        and car["year"] >= (criteria.min_year or 0)
-        and (criteria.max_mileage is None or car["mileage_km"] <= criteria.max_mileage)
-        and car["power_hp"] >= (criteria.min_power or 0)
+def nearest(offer, shown=(), **criteria) -> list[tuple[int, tuple[str, ...]]]:
+    result = offer.search(SearchCriteria(**criteria), shown)
+    assert result.total == 0
+    return [(near.car.id, near.unmet) for near in result.nearest]
+
+
+def test_nearest_is_empty_when_anything_fits(offer):
+    assert offer.search(SUV).nearest == []
+    # Klient widział już wszystkie pasujące auta, więc nadal nie brakuje niczego.
+    assert offer.search(SUV, {1, 2, 3, 4, 5, 6}).nearest == []
+
+
+@pytest.mark.parametrize(
+    ("criteria", "expected"),
+    [
+        # Najpierw auto w budżecie bez napędu 4x4, potem droższe z tym napędem.
+        (
+            {"body_types": ["SUV"], "drives": ["4x4"], "max_price": 50_000},
+            [(1, ("drives",)), (3, ("max_price",))],
+        ),
+        # Auto spełniające resztę kosztuje dużo więcej, ale klient poznaje jego cenę.
+        ({"body_types": ["SUV"], "max_price": 15_000}, [(1, ("max_price",))]),
+        # Bez kwoty druga propozycja to kolejna rezygnacja. Kolor jest łatwiejszy niż paliwo.
+        (
+            {"body_types": ["miejskie"], "fuels": ["elektryczny"], "colours": ["czarny"]},
+            [(11, ("colours",))],
+        ),
+        (
+            {"body_types": ["kombi"], "colours": ["biały"], "features": ["hak"]},
+            [(7, ("colours",))],
+        ),
+        (
+            {"body_types": ["kombi"], "fuels": ["elektryczny"]},
+            [(7, ("fuels",)), (11, ("body_types",))],
+        ),
+        # Najnowsze, z najmniejszym przebiegiem, najmocniejsze, najbliżej dolnej kwoty.
+        (
+            {"body_types": ["kompakt"], "min_year": 2018},
+            [(10, ("min_year",)), (11, ("body_types",))],
+        ),
+        (
+            {"body_types": ["kompakt"], "max_mileage": 90_000},
+            [(10, ("max_mileage",)), (8, ("body_types",))],
+        ),
+        (
+            {"body_types": ["kompakt"], "min_power": 150},
+            [(9, ("min_power",)), (12, ("body_types",))],
+        ),
+        ({"min_price": 120_000, "max_price": 130_000}, [(6, ("min_price",))]),
+        # Superb i Fabia to Škody, ale kto pyta o Superba, chce Superba.
+        ({"models": ["Superb"], "max_price": 40_000}, [(7, ("max_price",))]),
+        # Inny model tej samej marki jest bliżej niż inna marka.
+        (
+            {"models": ["Superb"], "body_types": ["miejskie"], "drives": ["tylny"]},
+            [(11, ("brands",))],
+        ),
+        (
+            {"models": ["Superb"], "body_types": ["miejskie"], "fuels": ["benzyna"]},
+            [(8, ("models",))],
+        ),
+        # Żadna jedna zmiana nie wystarcza: droższy SUV jest bliżej niż tanie auto miejskie.
+        (
+            {"body_types": ["SUV"], "fuels": ["elektryczny"], "max_price": 34_000},
+            [(1, ("fuels", "max_price"))],
+        ),
+        # Gdy trzeba zmienić dwie rzeczy, marka klienta jest ważniejsza niż budżet.
+        (
+            {"brands": ["BMW"], "body_types": ["kombi"], "max_price": 50_000},
+            [(11, ("body_types", "max_price"))],
+        ),
+    ],
+)
+def test_nearest_cars_follow_the_rules(offer, criteria, expected):
+    assert nearest(offer, **criteria) == expected
+
+
+def test_nearest_car_misses_the_fewest_features(sample_cars):
+    base = Car(**sample_cars[0])
+    criteria = SearchCriteria(features=["hak", "nawigacja", "alarm"])
+    near = [
+        NearCar(replace(base, id=1, features=["hak"]), ("features",)),
+        NearCar(replace(base, id=2, features=["hak", "alarm"]), ("features",)),
+    ]
+
+    (found,) = pick_nearest(near, criteria, ())
+
+    assert found.car.id == 2
+    assert describe_unmet(found, criteria) == "brakuje wyposażenia: nawigacja"
+
+
+@pytest.mark.parametrize(
+    ("price", "one_change", "two_changes"),
+    [(60_000, [1, 2], 2), (60_001, [1], 1)],
+)
+def test_far_dearer_car_is_the_last_resort(sample_cars, price, one_change, two_changes):
+    base = Car(**sample_cars[0])
+    cheap, dear = replace(base, id=1, price_pln=30_000), replace(base, id=2, price_pln=price)
+    criteria = SearchCriteria(["kombi"], fuels=["elektryczny"], max_price=40_000)
+
+    def pick(*near: NearCar) -> list[int]:
+        return [one.car.id for one in pick_nearest(near, criteria, ())]
+
+    assert pick(NearCar(cheap, ("fuels",)), NearCar(dear, ("max_price",))) == one_change
+    assert pick(NearCar(cheap, ("fuels", "body_types")), NearCar(dear, ("fuels", "max_price"))) == [
+        two_changes
+    ]
+    assert pick(NearCar(dear, ("max_price",))) == [2]
+    assert pick(NearCar(dear, ("fuels", "max_price"))) == [2]
+
+
+def test_others_skip_shown_nearest_cars_and_then_end(offer):
+    criteria = {"body_types": ["SUV"], "drives": ["4x4"], "max_price": 50_000}
+
+    assert nearest(offer, {1, 3}, **criteria) == [(4, ("max_price",))]
+    assert nearest(offer, {1, 3, 4, 6}, **criteria) == []
+
+
+def test_empty_offer_has_no_nearest_car():
+    assert pick_nearest([], SUV, ()) == []
+
+
+def test_difference_is_ready_to_say(offer):
+    criteria = SearchCriteria(["SUV"], drives=["4x4"], max_price=50_000)
+    first, second = offer.search(criteria).nearest
+
+    assert describe_unmet(first, criteria) == "napęd przedni zamiast 4x4"
+    assert describe_unmet(second, criteria) == "droższe niż budżet"
+    # Każde wymaganie ma opis, także kilka naraz.
+    everything = SearchCriteria(
+        *(["kombi"], ["BMW"], ["i3"], ["diesel"], ["manualna"], ["4x4"], ["biały"], ["hak"]),
+        *(1, 2, 2020, 5, 500),
     )
+    unmet = tuple(name for name in SearchCriteria.__dataclass_fields__)
+    assert describe_unmet(NearCar(first.car, unmet), everything).count(", ") == len(unmet) - 1
+
+
+def find_unmet(
+    car: dict[str, Any], criteria: SearchCriteria, stock: list[dict[str, Any]]
+) -> set[str]:
+    """Drugi, niezależny zapis reguł: bez budżetu i bez bazy. Marka i model to jedno „auto”."""
+    narrowed = {other["brand"] for other in stock if other["model"] in criteria.models}
+    checks = {
+        name: not getattr(criteria, name) or car[column] in getattr(criteria, name)
+        for name, column in CHOICES.items()
+        if name not in ("brands", "models")
+    }
+    checks["auto"] = (
+        not (criteria.brands or criteria.models)
+        or car["model"] in criteria.models
+        or (car["brand"] in criteria.brands and car["brand"] not in narrowed)
+    )
+    checks["features"] = set(criteria.features) <= set(car["features"])
+    checks["min_price"] = car["price_pln"] >= (criteria.min_price or 0)
+    checks["min_year"] = car["year"] >= (criteria.min_year or 0)
+    checks["max_mileage"] = (
+        criteria.max_mileage is None or car["mileage_km"] <= criteria.max_mileage
+    )
+    checks["min_power"] = car["power_hp"] >= (criteria.min_power or 0)
+    return {name for name, passed in checks.items() if not passed}
+
+
+def matches(car: dict[str, Any], criteria: SearchCriteria, stock: list[dict[str, Any]]) -> bool:
+    return car["status"] == "available" and not find_unmet(car, criteria, stock)
+
+
+def check_nearest(near_cars, criteria: SearchCriteria, stock: list[dict[str, Any]]) -> None:
+    """Każda propozycja istnieje, różni się dokładnie tym, co podano, i nie ma bliższej."""
+    unmet = {}
+    for car in stock:
+        if car["status"] == "available":
+            over = criteria.max_price is not None and car["price_pln"] > criteria.max_price
+            unmet[car["id"]] = find_unmet(car, criteria, stock) | ({"max_price"} if over else set())
+    fewest = min(map(len, unmet.values()))
+    said = [{"auto" if n in ("brands", "models") else n for n in near.unmet} for near in near_cars]
+
+    assert said == [unmet[near.car.id] for near in near_cars], criteria
+    assert {len(names) for names in said} == {fewest}, criteria
+    single = {next(iter(names)) for names in unmet.values() if len(names) == 1}
+    others = single - {"auto"}
+    price = {car["id"]: car["price_pln"] for car in stock}
+    limit = (criteria.max_price or 0) * 1.5
+    # Auto droższe o ponad połowę budżetu odpada, gdy wystarczy zrezygnować z czegoś innego.
+    dearer = [price[i] for i, names in unmet.items() if names == {"max_price"}]
+    if others > {"max_price"} and min(dearer) > limit:
+        others -= {"max_price"}
+    if fewest > 1:
+        assert len(said) == 1, criteria
+        near_ids = [i for i, names in unmet.items() if len(names) == fewest]
+        if "auto" not in said[0] and "max_price" not in said[0]:
+            tempting = [i for i in near_ids if "max_price" in unmet[i] and "auto" not in unmet[i]]
+            assert all(price[i] > limit for i in tempting), criteria
+    elif others:
+        assert len(said) == min(2, len(others)), criteria
+        assert {"auto"} not in said, criteria
+        # Najpierw auto w budżecie, a zaraz po nim droższe, jeśli jest.
+        assert said[0] != {"max_price"} or others == {"max_price"}, criteria
+        assert "max_price" not in others or {"max_price"} in said, criteria
 
 
 def random_criteria(rng: random.Random, stock: list[dict[str, Any]]) -> SearchCriteria:
@@ -312,7 +491,7 @@ def test_random_searches_match_independent_rules(
     replace_cars(database, stock)
     database.commit()
     rng = random.Random(20261225)
-    not_empty = with_dearer = 0
+    not_empty = with_dearer = one_change = more_changes = 0
 
     with Offer(empty_database_url) as offer:
         for _ in range(500):
@@ -343,12 +522,20 @@ def test_random_searches_match_independent_rules(
             if asked and len(brands) <= 3 and not criteria.models:
                 assert {car.brand for car in result.cars} == brands, criteria
             assert (result.over_budget and result.over_budget.id) == next(iter(dearer), None)
+            if inside:
+                assert result.nearest == [], criteria
+            else:
+                check_nearest(result.nearest, criteria, stock)
+                one_change += len(result.nearest[0].unmet) == 1
+                more_changes += len(result.nearest[0].unmet) > 1
             not_empty += bool(inside)
             with_dearer += bool(dearer)
 
     # Test ma sens tylko wtedy, gdy losowanie naprawdę trafia w auta i w zapas.
     assert not_empty > 100
     assert with_dearer > 30
+    assert one_change > 50
+    assert more_changes > 10
 
 
 def test_preview_shows_cards_and_mentions(offer, empty_database_url, monkeypatch, capsys):
@@ -359,3 +546,4 @@ def test_preview_shows_cards_and_mentions(offer, empty_database_url, monkeypatch
     assert "„SUV do 60 tysięcy” (pasuje: 3)" in output
     assert "wzmianka  Ford Kuga" in output
     assert "brak aut do pokazania" in output
+    assert "różnica: droższe niż budżet" in output
