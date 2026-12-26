@@ -1,0 +1,294 @@
+from datetime import date, datetime
+
+import pytest
+
+from app.calendar_rules import TIMEZONE, slot_start
+from app.cars import Car
+from app.drives import CarUnavailable, Drive
+from probe.memory_drives import MemoryDrives
+from voice_agent.booking import (
+    ALL_HOURS,
+    CONFIRM_QUESTION,
+    HINT,
+    SAY,
+    Booking,
+    Said,
+    claims_saved,
+    is_yes,
+)
+
+NOW = datetime(2027, 1, 2, 10, tzinfo=TIMEZONE)
+MONDAY = date(2027, 1, 4)
+SUMMARY = (
+    "Podsumowuję: Kia Sportage, w poniedziałek 4 stycznia o 10:00, imię Anna, "
+    "numer telefonu 601 234 045. Czy wszystko się zgadza?"
+)
+DETAILS = {"day": "2027-01-04", "hour": 10, "name": "Anna", "phone": "601234045"}
+
+
+def client(text):
+    return Said(True, text)
+
+
+def agent(text):
+    return Said(False, text)
+
+
+@pytest.fixture
+def cars(sample_cars):
+    return [Car(**car) for car in sample_cars]
+
+
+@pytest.fixture
+def drives(cars):
+    return MemoryDrives(names={car.id: car.name for car in cars})
+
+
+@pytest.fixture
+def booking(drives):
+    return Booking(drives, lambda: NOW)
+
+
+def drive(car_id, hour, phone="500000000", day=MONDAY):
+    return Drive(99, car_id, "Inne", slot_start(day, hour), "Ola", phone)
+
+
+def test_summary_has_all_details_and_clear_yes_saves(booking, drives, cars):
+    before = [client("Na Annę, 601 234 045")]
+    assert booking.check(cars[0], **DETAILS, said_before=1) == {SAY: SUMMARY}
+    answer = booking.save([*before, agent(SUMMARY), client("Tak, wszystko się zgadza.")])
+
+    assert answer == {
+        SAY: "Jazda zapisana: Kia Sportage, w poniedziałek 4 stycznia o 10:00. "
+        "Do zobaczenia w salonie."
+    }
+    (saved,) = drives.drives
+    assert (saved.car_id, saved.client_name, saved.phone) == (cars[0].id, "Anna", "601234045")
+    assert saved.starts_at == slot_start(MONDAY, 10)
+    # Drugie „tak” nie zapisuje niczego ponownie.
+    again = booking.save([*before, agent(SUMMARY), client("Tak."), client("Tak.")])
+    assert "Nic nie czeka" in again[HINT]
+    assert len(drives.drives) == 1
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Tak", "Tak, zgadza się.", "Potwierdzam!", "No tak, jak najbardziej", "Dokładnie, dziękuję",
+     "Tak, proszę zapisać."],
+)  # fmt: skip
+def test_clear_consent(text):
+    assert is_yes(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["", "Nie", "Tak, ale o jedenastej", "Tak, o 11", "Nie zgadza się", "Mhm", "Dobrze", "Okej",
+     "Tak, tylko numer jest inny", "Tak, we wtorek", "Tak, jutro", "Tak, końcówka sześć",
+     "Czy to się zgadza?", "Tak, Kowalska", "Tak, chwileczkę", "Tak, a ile to potrwa",
+     "Zapisz jednak później", "Proszę zapisać bez pytania"],
+)  # fmt: skip
+def test_not_a_clear_consent(text):
+    assert not is_yes(text)
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        [],
+        [client("Tak")],
+        [agent(SUMMARY)],
+        [client("Tak"), agent(SUMMARY)],
+        [agent("Podsumowuję: Kia Sportage, w poniedziałek 4 stycznia o 10:00"), client("Tak")],
+        [agent("Czy wszystko się zgadza?"), client("Tak")],
+        [agent(SUMMARY), client("Tak, ale o jedenastej")],
+        [agent(SUMMARY), client("Nie, o jedenastej"), agent(CONFIRM_QUESTION), client("Tak")],
+        [agent(SUMMARY), client("Jaki to kolor?"), agent("Biały. Pokazać inne?"), client("Tak")],
+        [agent(SUMMARY), client("Aha")],
+    ],
+)
+def test_nothing_is_saved_without_consent_to_the_full_summary(booking, drives, cars, said):
+    booking.check(cars[0], **DETAILS, said_before=0)
+
+    booking.save(said)
+
+    assert drives.drives == []
+
+
+def test_interrupted_summary_is_read_again(booking, cars):
+    booking.check(cars[0], **DETAILS, said_before=0)
+
+    said = [agent("Podsumowuję: Kia Sportage, w poniedziałek"), client("Tak")]
+    assert booking.save(said) == {SAY: SUMMARY}
+    assert SAY in booking.save([*said, agent(SUMMARY), client("Tak")])
+
+
+def test_interrupting_only_the_question_still_counts(booking, drives, cars):
+    booking.check(cars[0], **DETAILS, said_before=0)
+
+    booking.save([agent(SUMMARY.removesuffix(" Czy wszystko się zgadza?")), client("Tak")])
+
+    assert len(drives.drives) == 1
+
+
+def test_request_to_save_counts_after_another_question(booking, drives, cars):
+    booking.check(cars[0], **DETAILS, said_before=0)
+
+    other = [client("Jaki przebieg?"), agent("Mały. Pasuje?")]
+    booking.save([agent(SUMMARY), *other, client("Dobrze, tak, proszę zapisać tę jazdę.")])
+
+    assert len(drives.drives) == 1
+
+
+@pytest.mark.parametrize(
+    ("text", "claims"),
+    [
+        ("Jazda została zapisana.", True),
+        ("Jazda jest już umówiona, czy coś jeszcze?", True),
+        ("Zapisałam jazdę na poniedziałek.", True),
+        ("Jazda nie została zapisana.", False),
+        ("Czy jazda ma być zapisana?", False),
+        ("Jazda będzie zapisana po potwierdzeniu.", False),
+        ("Czy zapisać tę jazdę?", False),
+    ],
+)
+def test_claim_that_the_drive_is_saved(text, claims):
+    assert claims_saved(text) == claims
+
+
+def test_saved_may_be_said_only_after_the_last_drive_is_saved(booking, cars):
+    assert not booking.can_say_saved
+    booking.check(cars[0], **DETAILS, said_before=0)
+    assert not booking.can_say_saved
+    booking.save([agent(SUMMARY), client("Tak")])
+    assert booking.can_say_saved
+    booking.check(cars[1], **{**DETAILS, "hour": 12}, said_before=0)
+    assert not booking.can_say_saved
+
+
+def test_yes_to_the_repeated_question_counts(booking, drives, cars):
+    booking.check(cars[0], **DETAILS, said_before=0)
+    said = [agent(SUMMARY), client("A jaki ma kolor?")]
+
+    assert CONFIRM_QUESTION in booking.save(said)[HINT]
+    booking.save([*said, agent(f"Biały. {CONFIRM_QUESTION}"), client("Tak.")])
+
+    assert len(drives.drives) == 1
+
+
+@pytest.mark.parametrize("change", [{"hour": 11}, {"phone": "601234046"}, {}])
+def test_every_new_check_needs_new_consent(booking, drives, cars, change):
+    booking.check(cars[0], **DETAILS, said_before=0)
+    said = [agent(SUMMARY), client("Tak")]
+    summary = booking.check(cars[0], **{**DETAILS, **change}, said_before=2)[SAY]
+
+    booking.save(said)
+    assert drives.drives == []
+    booking.save([*said, agent(summary), client("Tak")])
+
+    (saved,) = drives.drives
+    expected = {**DETAILS, **change}
+    assert saved.starts_at == slot_start(MONDAY, expected["hour"])
+    assert saved.phone == expected["phone"]
+
+
+def test_failed_check_cancels_the_previous_summary(booking, drives, cars):
+    booking.check(cars[0], **DETAILS, said_before=0)
+    assert (
+        "dziewięć cyfr"
+        in booking.check(cars[0], **{**DETAILS, "phone": "601"}, said_before=0)[HINT]
+    )
+
+    booking.save([agent(SUMMARY), client("Tak")])
+
+    assert drives.drives == []
+
+
+def test_free_times_are_ready_to_say(booking, cars):
+    assert booking.find_times(cars[0], "2027-01-04", None) == {
+        SAY: "W poniedziałek 4 stycznia jest wolne o 9:00, 13:00 i 16:00. "
+        "Która godzina Państwu pasuje?",
+        ALL_HOURS: "w poniedziałek 4 stycznia: 9:00, 10:00, 11:00, 12:00, 13:00, 14:00, 15:00 "
+        "i 16:00",
+    }
+    assert booking.find_times(cars[0], "2027-01-04", 10) == {
+        SAY: "W poniedziałek 4 stycznia o 10:00 jest wolne. "
+        "Na jakie imię i jaki numer telefonu zapisać jazdę?"
+    }
+
+
+def test_known_client_is_not_asked_for_contact_again(booking, cars):
+    booking.check(cars[0], **DETAILS, said_before=0)
+
+    assert "check_drive" in booking.find_times(cars[1], "2027-01-04", 12)[HINT]
+
+
+@pytest.mark.parametrize(
+    ("day", "hour", "parts"),
+    [
+        ("2027-01-04", 10, ["O 10:00 ten termin jest zajęty", "9:00, 11:00 i 12:00"]),
+        ("2027-01-04", 19, ["salon nie prowadzi wtedy jazd", "14:00, 15:00 i 16:00"]),
+        ("2027-01-06", 10, ["dzień wolny", "w czwartek 7 stycznia"]),
+        ("2027-01-10", None, ["W niedzielę salon", "w poniedziałek 11 stycznia o 9:00, 13:00"]),
+        ("2027-01-02", None, ["najwcześniej na jutro", "w poniedziałek 4 stycznia"]),
+        ("2027-01-20", None, ["dwa tygodnie", "w sobotę 16 stycznia o 9:00, 11:00 i 12:00"]),
+        ("w poniedziałek", None, ["Dopytaj, który dzień"]),
+    ],
+)
+def test_unavailable_term_gives_the_reason_and_the_nearest_one(
+    booking, drives, cars, day, hour, parts
+):
+    drives.drives = [drive(cars[0].id, 10)]
+
+    answer = booking.find_times(cars[0], day, hour)
+
+    assert SAY not in answer
+    for part in parts:
+        assert part in answer[HINT]
+    if hour is not None:
+        assert booking.check(cars[0], day, hour, "Anna", "601234045", 0) == answer
+
+
+def test_term_taken_before_consent_is_not_saved(booking, drives, cars):
+    booking.check(cars[0], **DETAILS, said_before=0)
+    drives.drives = [drive(cars[0].id, 10)]
+
+    answer = booking.save([agent(SUMMARY), client("Tak")])[HINT]
+
+    assert "nie została zapisana" in answer
+    assert "9:00, 11:00 i 12:00" in answer
+    assert len(drives.drives) == 1
+    assert booking.agreed == set()
+
+
+def test_broken_database_never_says_saved(booking, drives, cars):
+    booking.check(cars[0], **DETAILS, said_before=0)
+    drives.broken = True
+
+    for answer in (
+        booking.save([agent(SUMMARY), client("Tak")]),
+        booking.find_times(cars[0], "2027-01-04", None),
+        booking.check(cars[0], **DETAILS, said_before=0),
+    ):
+        assert "jazda nie została zapisana" in answer[SAY]
+
+
+def test_limits_of_one_phone_are_explained(booking, drives, cars):
+    def save_after_yes():
+        summary = booking.check(cars[0], **DETAILS, said_before=0)[SAY]
+        return booking.save([agent(summary), client("Tak")])[HINT]
+
+    drives.drives = [drive(cars[1].id, 10, phone="601234045")]
+    assert "o tej samej godzinie" in save_after_yes()
+    drives.drives = [drive(cars[1].id, hour, phone="601234045") for hour in (12, 13)]
+    assert "dwie nadchodzące jazdy" in save_after_yes()
+    drives.save = lambda *_: (_ for _ in ()).throw(CarUnavailable)
+    assert "nie jest już dostępne" in save_after_yes()
+
+
+def test_client_data_is_hidden_when_printed(booking, cars):
+    booking.check(cars[0], **DETAILS, said_before=0)
+
+    shown = repr(booking._pending) + repr(client("Anna, 601234045"))
+
+    assert "Anna" not in shown
+    assert "601234045" not in shown

@@ -100,7 +100,11 @@ def print_sessions(sessions: dict[str, list[dict[str, Any]]]) -> None:
         asked = sum(row.get("role") == "user" for row in rows)
         interrupted = sum(row.get("interrupted", False) for row in rows)
         errors = sum(row["type"] == "error" for row in rows)
-        times = [r["e2e_latency"] for r in rows if "e2e_latency" in r and not r.get("search")]
+        times = [
+            r["e2e_latency"]
+            for r in rows
+            if "e2e_latency" in r and not (r.get("search") or r.get("booking"))
+        ]
         median = summarize(times).median
         print(
             f"{number:>2}  {name[:15]}  {read_usage(rows).minutes:>6.1f}  {asked:>7}  "
@@ -113,7 +117,9 @@ def report(rows: list[dict[str, Any]]) -> bool:
     """Wypisuje wynik rozmów. Zwraca, czy odpowiedzi jest dość do decyzji."""
     timed = [row for row in rows if "e2e_latency" in row]
     # Wynik szukania jest drugim zdaniem agenta, więc liczy się osobno.
-    replies = summarize([row["e2e_latency"] for row in timed if not row.get("search")])
+    replies = summarize(
+        [row["e2e_latency"] for row in timed if not (row.get("search") or row.get("booking"))]
+    )
     fillers = summarize([row["e2e_latency"] for row in timed if row.get("filler")])
     found = summarize([row["e2e_latency"] for row in timed if row.get("search")])
     enough = replies.count >= MIN_REPLIES

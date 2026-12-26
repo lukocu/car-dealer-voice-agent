@@ -122,7 +122,7 @@ Scenariusz rozmów do pomiaru jest w `probe/conversation-script.md`. Szybkość 
 uv run python -m probe.summarize
 ```
 
-Rozmowy tekstowe z prawdziwym modelem AI, bez głosu. Sprawdzają szukanie, karty i ceny:
+Rozmowy tekstowe z prawdziwym modelem AI, bez głosu. Sprawdzają szukanie, karty, ceny i umawianie jazd (jazdy są tylko w pamięci):
 
 ```
 uv run python -m probe.check_dialogs

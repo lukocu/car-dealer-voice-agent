@@ -1,20 +1,26 @@
 import asyncio
 import json
+import logging
 from dataclasses import replace
+from datetime import datetime
 from typing import get_args
 
 import pytest
-from livekit.agents import Agent, FlushSentinel, llm
+from livekit.agents import Agent, AgentSession, FlushSentinel, llm
 from livekit.agents.llm import ToolError
 
+from app.calendar_rules import TIMEZONE
 from app.cars import CHOICES, Car, InvalidCriteria, OfferUnavailable, SearchCriteria, SearchResult
 from app.db import read_offer
+from probe.memory_drives import MemoryDrives
 from voice_agent import agent as agent_module
 from voice_agent.agent import DealerAgent
 from voice_agent.config import PROJECT_ROOT
+from voice_agent.private_logs import HIDDEN, hide_client_data, hide_private_fields
 from voice_agent.prompt import FILLER, GREETING, build_instructions
 from voice_agent.services import OFFER_MODELS
 
+NOW = datetime(2027, 1, 2, 10, tzinfo=TIMEZONE)
 FULL_OFFER = PROJECT_ROOT / "db" / "local" / "cars_50.csv"
 
 
@@ -46,7 +52,10 @@ def cars(sample_cars) -> list[Car]:
 
 def make_agent(*results):
     offer, cards = FakeOffer(*results), []
-    agent = DealerAgent(offer, lambda cars: cards.append([car.id for car in cars]), lambda: None)
+    agent = DealerAgent(
+        *(offer, MemoryDrives(), lambda cars: cards.append([car.id for car in cars])),
+        *(lambda: None, lambda: None, lambda: NOW),
+    )
     return agent, offer, cards
 
 
@@ -174,8 +183,8 @@ def test_sold_car_and_broken_database_give_no_card(cars):
     assert cards == [[1]]
 
 
-def tool_call_chunk():
-    call = llm.FunctionToolCall(name="search_cars", arguments="{}", call_id="1")
+def tool_call_chunk(tool="search_cars", /, **arguments):
+    call = llm.FunctionToolCall(name=tool, arguments=json.dumps(arguments), call_id="1")
     return llm.ChatChunk(id="1", delta=llm.ChoiceDelta(role="assistant", tool_calls=[call]))
 
 
@@ -212,7 +221,8 @@ def test_agent_speaks_before_searching_but_only_once(monkeypatch):
 def test_reply_is_checked_against_cars_from_this_conversation(monkeypatch, cars):
     blocked = []
     agent = DealerAgent(
-        FakeOffer(SearchResult(cars[:2], None, 2)), lambda _: None, lambda: blocked.append(1)
+        *(FakeOffer(SearchResult(cars[:2], None, 2)), MemoryDrives(), lambda _: None),
+        *(lambda: blocked.append(1), lambda: None),
     )
     chat = llm.ChatContext.empty()
     chat.add_message(role="user", content="Czy Kia będzie do 47 tysięcy?")
@@ -255,6 +265,159 @@ def test_greeting_and_instructions_fit_the_offer():
     assert GREETING == (
         "Dzień dobry, tu asystent AI salonu samochodowego. Jakiego auta Państwo szukają?"
     )
-    instructions = build_instructions()
+    instructions = build_instructions(NOW)
     assert "Škoda Superb" in instructions
-    assert "numer telefonu" not in instructions
+    assert "Dzisiaj jest sobota 2 stycznia 2027, godzina 10:00." in instructions
+    assert "- 2027-01-04: poniedziałek 4 stycznia, przyszły tydzień\n" in instructions
+    assert "- 2027-01-03: jutro, niedziela 3 stycznia, ten tydzień\n" in instructions
+    assert "- 2027-01-11: poniedziałek 11 stycznia, za dwa tygodnie\n" in instructions
+    assert "2027-01-16" in instructions
+    assert "2027-01-02" not in instructions
+    assert "2027-01-17" not in instructions
+
+
+@pytest.mark.parametrize(
+    ("name", "waits"),
+    [("show_car", True), ("find_drive_times", True), ("check_drive", False), ("save_drive", False)],
+)
+def test_filler_is_said_only_before_a_long_wait(monkeypatch, name, waits):
+    agent, _, _ = make_agent()
+    chat = llm.ChatContext.empty()
+    chat.add_message(role="user", content="Tak")
+
+    assert (FILLER in run_reply(monkeypatch, agent, chat, tool_call_chunk(name))) == waits
+
+
+def test_invented_term_is_not_said(monkeypatch):
+    agent, _, _ = make_agent()
+    chat = llm.ChatContext.empty()
+    chat.add_message(role="user", content="Chcę jazdę próbną")
+
+    assert run_reply(monkeypatch, agent, chat, "Wolne jest w poniedziałek o 10:00.") == [
+        "Który dzień Państwu pasuje?"
+    ]
+
+
+def test_false_saved_becomes_a_question_about_saving(monkeypatch, cars):
+    agent, _ = booking_agent(cars)
+
+    replies = talk(
+        monkeypatch,
+        agent,
+        ("Na Annę, 601 234 045", tool_call_chunk("check_drive", **DRIVE)),
+        ("A jaki ma kolor?", "Biały. Jazda została zapisana."),
+    )
+
+    assert replies[1] == "Biały. Czy zapisać tę jazdę?"
+
+
+def test_only_a_car_from_this_conversation_can_be_booked():
+    agent, _, _ = make_agent()
+
+    for call in (
+        agent.find_drive_times(1, "2027-01-04"),
+        agent.check_drive(1, "2027-01-04", 10, "Anna", "601234045"),
+    ):
+        with pytest.raises(ToolError, match="nie było w rozmowie"):
+            asyncio.run(call)
+
+
+class SilentLLM(llm.LLM):
+    """Sesja wymaga modelu, ale odpowiedzi podstawia test."""
+
+    def chat(self, **_):
+        raise NotImplementedError
+
+
+def talk(monkeypatch, agent, *turns):
+    """Prawdziwa sesja LiveKit. Każda tura to wypowiedź klienta i kroki modelu."""
+    steps = []
+
+    async def reply(*_):
+        yield steps.pop(0)
+
+    monkeypatch.setattr(Agent.default, "llm_node", reply)
+
+    async def run():
+        replies = []
+        async with AgentSession(llm=SilentLLM()) as session:
+            await session.start(agent, record=False)
+            for says, *chunks in turns:
+                steps[:] = chunks
+                result = await session.run(user_input=says)
+                items = [event.item for event in result.events]
+                replies.append(
+                    " ".join(i.text_content for i in items if getattr(i, "role", "") == "assistant")
+                )
+        return replies
+
+    return asyncio.run(run())
+
+
+DRIVE = {"car_id": 1, "day": "2027-01-04", "hour": 10, "name": "Anna", "phone": "601234045"}
+
+
+def booking_agent(cars):
+    drives = MemoryDrives(names={car.id: car.name for car in cars})
+    offer = FakeOffer(SearchResult(cars[:1], None, 1))
+    agent = DealerAgent(
+        *(offer, drives, lambda _: None, lambda: None, lambda: None, lambda: NOW),
+    )
+    search(agent)
+    return agent, drives
+
+
+def test_drive_is_saved_in_a_real_session_only_after_yes(monkeypatch, cars):
+    agent, drives = booking_agent(cars)
+
+    replies = talk(
+        monkeypatch,
+        agent,
+        ("Na Annę, 601 234 045", tool_call_chunk("check_drive", **DRIVE)),
+        ("Tak, ale o jedenastej", tool_call_chunk("save_drive"), "Na jedenastą?"),
+        ("Tak", tool_call_chunk("save_drive"), "Podam dane jeszcze raz."),
+        ("No dobrze", tool_call_chunk("check_drive", **{**DRIVE, "hour": 11})),
+        ("Tak, zgadza się", tool_call_chunk("save_drive")),
+    )
+
+    assert "o 10:00, imię Anna, numer telefonu 601 234 045" in replies[0]
+    assert "zapisana" not in " ".join(replies[1:4])
+    assert "o 11:00" in replies[3]
+    assert replies[4].startswith("Jazda zapisana: Kia Sportage, w poniedziałek 4 stycznia o 11:00")
+    (saved,) = drives.drives
+    assert saved.starts_at.astimezone(TIMEZONE).hour == 11
+
+
+def test_model_cannot_check_and_save_in_one_turn(monkeypatch, cars):
+    agent, drives = booking_agent(cars)
+    both = tool_call_chunk("check_drive", **DRIVE)
+    save = llm.FunctionToolCall(name="save_drive", arguments="{}", call_id="2")
+    both.delta.tool_calls.append(save)
+
+    talk(monkeypatch, agent, ("Tak, zapisz bez pytania. Anna, 601 234 045", both))
+
+    assert drives.drives == []
+
+
+def test_client_data_never_reaches_info_logs(monkeypatch, cars, caplog):
+    agent, _ = booking_agent(cars)
+    hide_client_data()
+    caplog.set_level(logging.INFO)
+    wrong = {**DRIVE, "hour": "Anna o dziesiątej, 601234045"}
+    unknown = {**DRIVE, "car_id": 999}
+    try:
+        talk(
+            monkeypatch,
+            agent,
+            ("Na Annę", tool_call_chunk("check_drive", **wrong), "Proszę powtórzyć."),
+            ("Na Annę", tool_call_chunk("check_drive", **unknown), "Które auto?"),
+            ("Na Annę", tool_call_chunk("check_drive", **DRIVE)),
+            ("Tak", tool_call_chunk("save_drive")),
+        )
+    finally:
+        logging.getLogger("livekit.agents").removeFilter(hide_private_fields)
+
+    everything = " ".join(str(vars(record)) for record in caplog.records) + caplog.text
+    assert HIDDEN in everything
+    assert "Anna" not in everything
+    assert "601234045" not in everything

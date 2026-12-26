@@ -34,12 +34,16 @@ def parse_phone(phone: str) -> str:
     return digits
 
 
-def parse_details(car_id: int, name: str, phone: str, day: str, hour: int) -> TrialDetails:
-    """Sprawdza dane przed podsumowaniem. Komunikaty błędów czyta model AI."""
+def parse_day(day: str) -> date:
     try:
-        parsed_day = date.fromisoformat(day)
+        return date.fromisoformat(day)
     except ValueError:
         raise ValueError("Nieprawidłowy dzień. Dopytaj, który dzień pasuje.") from None
+
+
+def parse_details(car_id: int, name: str, phone: str, day: str, hour: int) -> TrialDetails:
+    """Sprawdza dane przed podsumowaniem. Komunikaty błędów czyta model AI."""
+    parsed_day = parse_day(day)
     if not 0 <= hour <= 23:
         raise ValueError("Nieprawidłowa godzina. Dopytaj, która godzina pasuje.")
     return TrialDetails(car_id, parse_name(name), parse_phone(phone), parsed_day, hour)

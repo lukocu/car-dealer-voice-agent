@@ -1,6 +1,7 @@
 import asyncio
 import json
 from collections.abc import AsyncIterator, Callable
+from datetime import datetime
 from typing import Any, Literal
 
 from livekit.agents import (
@@ -12,6 +13,7 @@ from livekit.agents import (
 )
 from livekit.agents.llm import ToolError
 
+from app.calendar_rules import TIMEZONE
 from app.cars import (
     Car,
     InvalidCriteria,
@@ -21,9 +23,11 @@ from app.cars import (
     format_number,
     format_price,
 )
+from voice_agent.booking import SAY, Booking, Drives, Said
 from voice_agent.price_guard import guard_prices, last_car, spoken_amounts
 from voice_agent.prompt import FILLER, GREETING, build_instructions
 from voice_agent.services import OFFER_MODELS
+from voice_agent.term_guard import TERM_QUESTION, guard_terms, known_terms
 
 # Zamknięte listy z oferty: model AI nie może wymyślić wartości.
 Brand = Literal[tuple(OFFER_MODELS)]
@@ -70,6 +74,11 @@ OFFER_ERROR = (
 )
 
 
+# Po tych narzędziach model odpowiada własnymi słowami, więc cisza trwałaby ponad 1,5 s.
+SLOW_TOOLS = frozenset({"search_cars", "show_car", "find_drive_times"})
+UNKNOWN_CAR = "Tego auta nie było w rozmowie. Znajdź je przez search_cars."
+
+
 def describe(car: Car) -> dict[str, Any]:
     """Dane auta dla modelu AI. Liczby są gotowym tekstem do przepisania."""
     return {
@@ -89,16 +98,46 @@ def describe(car: Car) -> dict[str, Any]:
     }
 
 
+def to_json(answer: dict[str, Any]) -> str:
+    return json.dumps(answer, ensure_ascii=False)
+
+
+def current_time() -> datetime:
+    return datetime.now(TIMEZONE)
+
+
+def ready_sentence(chat_ctx: llm.ChatContext) -> str | None:
+    """Zdanie ułożone przez program, jeśli ostatni krok to wynik umawiania."""
+    for item in reversed(chat_ctx.items):
+        if item.type == "function_call":
+            continue
+        if item.type != "function_call_output":
+            return None
+        try:
+            answer = json.loads(item.output)
+        except ValueError:
+            continue
+        if isinstance(answer, dict) and SAY in answer:
+            return answer[SAY]
+    return None
+
+
 class DealerAgent(Agent):
     def __init__(
         self,
         offer: Offer,
+        drives: Drives,
         on_cards: Callable[[list[Car]], None],
         on_price_blocked: Callable[[], None],
+        on_term_blocked: Callable[[], None],
+        clock: Callable[[], datetime] = current_time,
     ) -> None:
         self._offer = offer
         self._on_cards = on_cards
         self._on_price_blocked = on_price_blocked
+        self._on_term_blocked = on_term_blocked
+        self._clock = clock
+        self._booking = Booking(drives, clock)
         # Auta, które agent dostał w tej rozmowie. Tylko ich ceny może podać.
         self._cars: dict[int, Car] = {}
         self._visible: list[Car] = []
@@ -107,7 +146,7 @@ class DealerAgent(Agent):
         # Pokazane i wspomniane auta, osobno dla każdego zestawu wymagań.
         self._shown: dict[SearchCriteria, set[int]] = {}
         self._mentioned: set[SearchCriteria] = set()
-        super().__init__(instructions=build_instructions())
+        super().__init__(instructions=build_instructions(clock()))
 
     async def on_enter(self) -> None:
         self.session.say(GREETING)
@@ -118,6 +157,9 @@ class DealerAgent(Agent):
         tools: list[llm.Tool],
         model_settings: ModelSettings,
     ) -> AsyncIterator[llm.ChatChunk | str | FlushSentinel]:
+        if sentence := ready_sentence(chat_ctx):
+            yield sentence
+            return
         budgets = set(self._budgets)
         previous: tuple[Car, ...] | None = None
         for message in reversed(chat_ctx.messages()):
@@ -127,16 +169,24 @@ class DealerAgent(Agent):
             if previous is None and message.role in ("user", "assistant"):
                 named, last = last_car(text, self._cars.values())
                 previous = last if named else None
-        # Przed szukaniem agent zawsze coś mówi, bo cisza trwałaby ponad 1,5 s.
         needs_filler = not chat_ctx.items or chat_ctx.items[-1].type != "function_call_output"
         reply = Agent.default.llm_node(self, chat_ctx, tools, model_settings)
-        async for chunk in guard_prices(
+        reply = guard_prices(
             reply, self._cars.values(), budgets, previous or (), self._on_price_blocked
-        ):
+        )
+        says = [m.text_content or "" for m in chat_ctx.messages() if m.role == "user"]
+        booking = self._booking
+        terms = known_terms(
+            *(self._clock(), says, booking.free, booking.agreed, booking.asked_hours),
+            booking.can_say_saved,
+        )
+        question = booking.question or TERM_QUESTION
+        async for chunk in guard_terms(reply, terms, self._on_term_blocked, question):
             if isinstance(chunk, str):
                 needs_filler = needs_filler and not chunk.strip()
             elif needs_filler and isinstance(chunk, llm.ChatChunk):
-                if chunk.delta and chunk.delta.tool_calls:
+                calls = chunk.delta.tool_calls if chunk.delta else []
+                if any(call.name in SLOW_TOOLS for call in calls):
                     yield FILLER
                     yield FlushSentinel()
                     needs_filler = False
@@ -239,7 +289,7 @@ class DealerAgent(Agent):
         }
         if dearer:
             answer["trochę_droższe"] = describe(dearer)
-        return json.dumps(answer, ensure_ascii=False)
+        return to_json(answer)
 
     @function_tool
     async def show_car(self, car_id: int) -> str:
@@ -249,7 +299,7 @@ class DealerAgent(Agent):
             car_id: Pole id auta z wyniku search_cars.
         """
         if car_id not in self._cars:
-            raise ToolError("Tego auta nie było w rozmowie. Znajdź je przez search_cars.")
+            raise ToolError(UNKNOWN_CAR)
         try:
             car = await asyncio.to_thread(self._offer.get_car, car_id)
         except OfferUnavailable:
@@ -260,7 +310,55 @@ class DealerAgent(Agent):
         # Powrót do auta z ekranu nie zabiera pozostałych kart. Strona sama przeniesie na nie ramkę.
         if car not in self._visible:
             self._show_cards([car])
-        return json.dumps({"auto": describe(car)}, ensure_ascii=False)
+        return to_json({"auto": describe(car)})
+
+    @function_tool
+    async def find_drive_times(self, car_id: int, day: str, hour: int | None = None) -> str:
+        """Sprawdza wolne godziny jazdy próbnej wybranego auta w jednym dniu.
+
+        Args:
+            car_id: Pole id auta z tej rozmowy.
+            day: Dzień z listy dni w instrukcji, np. 2027-01-05.
+            hour: Pełna godzina od 0 do 23, tylko gdy klient ją podał.
+        """
+        car = self._car_to_drive(car_id)
+        return to_json(await asyncio.to_thread(self._booking.find_times, car, day, hour))
+
+    @function_tool
+    async def check_drive(self, car_id: int, day: str, hour: int, name: str, phone: str) -> str:
+        """Sprawdza komplet danych jazdy i czyta klientowi podsumowanie. Niczego nie zapisuje.
+
+        Args:
+            car_id: Pole id auta z tej rozmowy.
+            day: Dzień z listy dni w instrukcji, np. 2027-01-05.
+            hour: Pełna godzina od 0 do 23.
+            name: Imię klienta w mianowniku, np. „Anna” dla „na Annę”.
+            phone: Cały numer telefonu, dziewięć cyfr.
+        """
+        car = self._car_to_drive(car_id)
+        return to_json(
+            await asyncio.to_thread(
+                self._booking.check, car, day, hour, name, phone, len(self._said())
+            )
+        )
+
+    @function_tool
+    async def save_drive(self) -> str:
+        """Zapisuje jazdę z ostatniego podsumowania, gdy klient potwierdził, że się zgadza."""
+        # Zgodę czytamy z zapisanej rozmowy, bo odpowiedź bywa przygotowana przed końcem zdania.
+        return to_json(await asyncio.to_thread(self._booking.save, self._said()))
+
+    def _car_to_drive(self, car_id: int) -> Car:
+        if car_id not in self._cars:
+            raise ToolError(UNKNOWN_CAR)
+        return self._cars[car_id]
+
+    def _said(self) -> list[Said]:
+        return [
+            Said(message.role == "user", message.text_content or "")
+            for message in self.chat_ctx.messages()
+            if message.role in ("user", "assistant")
+        ]
 
     def _show_cards(self, cars: list[Car]) -> None:
         self._cars |= {car.id: car for car in cars}

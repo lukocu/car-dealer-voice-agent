@@ -20,6 +20,7 @@ from livekit.agents.llm import ChatMessage
 
 from voice_agent.prompt import FILLER
 
+BOOKING_TOOLS = frozenset({"find_drive_times", "check_drive", "save_drive"})
 METRIC_NAMES = (
     "e2e_latency",
     "llm_node_ttft",
@@ -54,7 +55,7 @@ class SessionRecorder:
     def __init__(self, path: Path, save_transcript: bool = False) -> None:
         self._path = path
         self._save_transcript = save_transcript
-        self._after_tools = False
+        self._after_tools = ""
         self._user_stopped_at: float | None = None
         path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -83,22 +84,24 @@ class SessionRecorder:
         if item.role == "user":
             self._user_stopped_at = item.metrics.get("stopped_speaking_at")
         if item.role == "assistant":
-            # „filler” to „Już sprawdzam.”, a „search” to odpowiedź po sprawdzeniu oferty.
+            # „filler” to „Już sprawdzam.”, „search” to odpowiedź po sprawdzeniu oferty, a
+            # „booking” po narzędziu umawiania.
             if item.text_content == FILLER:
                 row["filler"] = True
             elif self._after_tools:
-                row["search"] = True
+                row[self._after_tools] = True
                 started = item.metrics.get("started_speaking_at")
                 # Biblioteka mierzy tylko pierwszą wypowiedź po pytaniu, więc tę liczymy sami.
                 if "e2e_latency" not in row and started and self._user_stopped_at:
                     row["e2e_latency"] = started - self._user_stopped_at
-        self._after_tools = False
+        self._after_tools = ""
         if self._save_transcript:
             row["text"] = item.text_content
         self._write(row)
 
     def on_tools(self, event: FunctionToolsExecutedEvent) -> None:
-        self._after_tools = True
+        booked = any(call.name in BOOKING_TOOLS for call in event.function_calls)
+        self._after_tools = "booking" if booked else "search"
         if self._save_transcript:
             calls = [{"name": c.name, "arguments": c.arguments} for c in event.function_calls]
             self._write({"type": "tools", "calls": calls})
@@ -108,6 +111,9 @@ class SessionRecorder:
 
     def on_price_blocked(self) -> None:
         self._write({"type": "price_blocked"})
+
+    def on_term_blocked(self) -> None:
+        self._write({"type": "term_blocked"})
 
     def on_error(self, event: ErrorEvent) -> None:
         self._write({"type": "error", "source": type(event.source).__name__})

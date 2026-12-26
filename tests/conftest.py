@@ -1,4 +1,5 @@
 import json
+import os
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -11,7 +12,8 @@ from psycopg.conninfo import make_conninfo
 from app.db import connect, migrate, replace_cars
 from voice_agent.config import ConfigError, load_database_url
 
-TEST_DATABASE = "car_dealer_test"
+# Osobna nazwa pozwala uruchomić części testów bazy jednocześnie.
+TEST_DATABASE = os.getenv("TEST_DATABASE", "car_dealer_test")
 CARS_FILE = Path(__file__).parent / "fixtures" / "cars.json"
 
 

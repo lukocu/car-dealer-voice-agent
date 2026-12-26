@@ -136,3 +136,30 @@ def test_foreign_words_are_spelled_the_way_they_sound(text, spoken, size):
         return "".join([part async for part in speak_naturally(chunks())])
 
     assert asyncio.run(collect()) == spoken
+
+
+@pytest.mark.parametrize("size", [1, 2, 3, 7, 100])
+@pytest.mark.parametrize(
+    ("text", "spoken"),
+    [
+        ("w poniedziałek 5 stycznia o 10:00", "w poniedziałek piątego stycznia o dziesiątej"),
+        ("O 9:00, 13:00 i 16:00.", "O dziewiątej, trzynastej i szesnastej."),
+        ("Od 9:00 do 17:00", "Od dziewiątej do siedemnastej"),
+        ("na 11:00 lub 12:00", "na jedenastą lub dwunastą"),
+        ("Godzina 14:00", "Godzina czternasta"),
+        ("o 9:30, 21 lutego", "o dziewiątej trzydzieści, dwudziestego pierwszego lutego"),
+        ("2 i 3 marca, 30 maja", "2 i trzeciego marca, trzydziestego maja"),
+        ("o 10:00, numer telefonu 123 456 789.", f"o dziesiątej, numer telefonu {SPOKEN}."),
+        ("Do 62 000 zł, 5 stycznia", "Do sześćdziesięciu dwóch tysięcy złotych, piątego stycznia"),
+        ("Rok 2017, 5 aut, skala 1:43:20", "Rok 2017, 5 aut, skala 1:43:20"),
+    ],
+)
+def test_term_is_read_like_a_person_would(text, spoken, size):
+    async def chunks():
+        for start in range(0, len(text), size):
+            yield text[start : start + size]
+
+    async def collect():
+        return "".join([part async for part in speak_naturally(chunks())])
+
+    assert asyncio.run(collect()) == spoken

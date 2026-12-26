@@ -1,7 +1,7 @@
 import json
 
 from livekit.agents import ConversationItemAddedEvent, FunctionToolsExecutedEvent
-from livekit.agents.llm import ChatMessage
+from livekit.agents.llm import ChatMessage, FunctionCall, FunctionCallOutput
 
 from voice_agent.metrics import SessionRecorder, Summary, summarize
 from voice_agent.prompt import FILLER
@@ -66,9 +66,19 @@ def test_replies_around_a_search_are_marked_and_blocked_price_has_no_text(tmp_pa
     say("assistant", "Mam trzy auta", started_speaking_at=12.5)
     say("assistant", "Słucham")
     recorder.on_price_blocked()
+    call = FunctionCall(call_id="1", name="check_drive", arguments="{}")
+    output = FunctionCallOutput(call_id="1", name="check_drive", output="{}", is_error=False)
+    recorder.on_tools(
+        FunctionToolsExecutedEvent(function_calls=[call], function_call_outputs=[output])
+    )
+    say("assistant", "Podsumowuję")
+    recorder.on_term_blocked()
 
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     marks = [(row.get("filler"), row.get("search")) for row in rows]
-    assert marks == [(None, None), (True, None), (None, True), (None, None), (None, None)]
-    assert [row.get("e2e_latency") for row in rows] == [None, 1.0, 2.5, None, None]
-    assert rows[-1] == {"type": "price_blocked"}
+    assert marks == [(None, None), (True, None), (None, True), *[(None, None)] * 4]
+    assert [row.get("e2e_latency") for row in rows] == [None, 1.0, 2.5, *[None] * 4]
+    assert rows[4] == {"type": "price_blocked"}
+    # Odpowiedź po narzędziu umawiania nie zmienia czasów szukania.
+    assert rows[5]["booking"]
+    assert rows[6] == {"type": "term_blocked"}

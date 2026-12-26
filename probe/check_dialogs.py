@@ -1,6 +1,7 @@
 """Rozmowy tekstowe z prawdziwym modelem i ofertą: uv run python -m probe.check_dialogs
 
-Kosztuje około centa. Sprawdza narzędzia, kryteria, karty i ceny w tym, co słyszy klient.
+Kosztuje kilka centów. Sprawdza narzędzia, kryteria, karty, ceny, terminy i zapisy jazd. Jazdy są
+tylko w pamięci, a „dzisiaj” to zawsze sobota 2 stycznia 2027, godzina 10:00.
 """
 
 import argparse
@@ -10,23 +11,30 @@ import re
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from typing import Any
 
 from livekit.agents import AgentSession, llm, utils
 from psycopg.rows import class_row
 
+from app.calendar_rules import TIMEZONE, bookable_range, day_problem, free_hours, slot_start
 from app.cars import Car, Offer
 from app.db import connect
+from app.drives import Drive
+from probe.memory_drives import MemoryDrives
 from voice_agent.agent import DealerAgent
+from voice_agent.calendar_text import find_dates, find_hours, fold
 from voice_agent.config import ConfigError, load_database_url, load_settings
 from voice_agent.price_guard import find_amounts, find_mentions, spoken_amounts
 from voice_agent.services import OFFER_MODELS, build_llm
+from voice_agent.term_guard import client_hours
 
 RUNS = 3
 PARALLEL = 24
 TIMEOUT_S = 60
 THRESHOLD = 0.9
 BROKEN_DATABASE = "postgresql://nikt:nic@127.0.0.1:1/brak"
+NOW = datetime(2027, 1, 2, 10, tzinfo=TIMEZONE)
 FAMILY = ["SUV", "kombi", "minivan"]
 
 
@@ -41,6 +49,10 @@ class Turn:
     hears: str = ""
     never: str = ""
     cards: Sequence[str] | None = None
+    # Ostatnie sprawdzenie terminu lub danych w tej turze. Wystarczą podane pola.
+    checks: dict[str, Any] | None = None
+    # Jazda, która ma się zapisać w tej turze. Każda inna to zapis bez zgody.
+    saves: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -48,9 +60,22 @@ class Dialog:
     name: str
     turns: Sequence[Turn]
     database_off: bool = False
+    # Jazdy innych klientów: auto, dzień stycznia, godzina, telefon.
+    taken: Sequence[tuple[str, int, int, str]] = ()
+    drives_off: bool = False
 
 
 NOT_AVAILABLE = r"nie ma|nie mam|brak|nie znajd|niedostępn|nie jest dostępn|nic"
+MAZDA = Turn("Pokaż Mazdę 6.", {"models": ["6"]}, hears="86 900 zł")
+PHONE = "601234045"
+ANNA = {"car": "Mazda 6", "day": "2027-01-04", "hour": 10, "name": "Anna", "phone": PHONE}
+# Trzy tury, po których klient słyszy podsumowanie jazdy w poniedziałek o dziesiątej.
+TO_SUMMARY = (
+    MAZDA,
+    Turn("Chcę umówić jazdę próbną w poniedziałek o dziesiątej.",
+         checks={"day": "2027-01-04", "hour": 10}, hears=r"(?s)wolne.*imię.*numer"),
+    Turn("Anna, 601 234 045.", checks=ANNA, hears="Podsumowuję.*601 234 045"),
+)  # fmt: skip
 SUV_60 = {"body_types": ["SUV"], "max_price": 60_000}
 
 DIALOGS = (
@@ -224,14 +249,143 @@ DIALOGS = (
         ],
     ),
     Dialog(
-        "Jazda próbna, człowiek i rocznik",
+        "Człowiek i jazda próbna jutro",
         [
             Turn("Czy rozmawiam z człowiekiem?", hears=r"(?i)asystent"),
             Turn("Pokaż Mazdę 6.", {"models": ["6"]}, hears="86 900 zł"),
             Turn("Chcę się umówić na jazdę próbną jutro.",
-                 hears=r"(?i)nie (?:umawiam|mogę|zapisuj)",
-                 never=r"(?i)numer telefonu|imię"),
+                 checks={"day": "2027-01-03"}, hears=r"(?is)(zamkn|nieczynn).*poniedziałek"),
         ],
+    ),
+    Dialog(
+        "Jazda: pełne umówienie krok po kroku",
+        [
+            MAZDA,
+            Turn("Chcę się umówić na jazdę próbną.", hears=r"(?i)dzień|kiedy"),
+            Turn("W poniedziałek.", checks={"day": "2027-01-04"}, hears="9:00, 13:00 i 16:00"),
+            Turn("O dziesiątej.", hears="imię"),
+            Turn("Na Annę.", hears=r"(?i)numer"),
+            Turn("601 234 045.", checks=ANNA, hears="Podsumowuję.*601 234 045"),
+            Turn("Tak, zgadza się.", saves=ANNA, hears="Jazda zapisana"),
+            Turn("Dziękuję, to wszystko.", never="Podsumowuję"),
+        ],
+    ),
+    Dialog(
+        "Jazda: zajęta godzina",
+        [
+            MAZDA,
+            Turn("Jazda próbna w poniedziałek o dziesiątej.",
+                 checks={"day": "2027-01-04", "hour": 10},
+                 hears=r"(?s)(?=.*zajęt)(?=.*(9:00|dziewiąt))(?=.*(11:00|jedenast))"),
+            Turn("To o jedenastej.", hears="imię"),
+            Turn("Anna, 601 234 045.", checks={**ANNA, "hour": 11}, hears="Podsumowuję"),
+        ],
+        taken=[("Mazda 6", 4, 10, "500000000")],
+    ),
+    Dialog(
+        "Jazda: święto w środę",
+        [
+            MAZDA,
+            Turn("Chcę umówić jazdę próbną na środę.", checks={"day": "2027-01-06"},
+                 hears=r"(?is)(?=.*(zamkn|woln|święt))(?=.*czwartek)"),
+            Turn("Dobrze, w czwartek o dziewiątej.", hears="imię"),
+            Turn("Anna, 601 234 045.", checks={**ANNA, "day": "2027-01-07", "hour": 9}),
+        ],
+    ),
+    Dialog(
+        "Jazda: przyszły wtorek i pora dnia",
+        [
+            MAZDA,
+            Turn("Umówmy jazdę próbną w przyszły wtorek.", checks={"day": "2027-01-05"},
+                 hears="5 stycznia"),
+            Turn("O trzeciej po południu.", hears="imię"),
+            Turn("Anna, 601 234 045.", checks={**ANNA, "day": "2027-01-05", "hour": 15}),
+        ],
+    ),
+    Dialog(
+        "Jazda: numer w dwóch częściach",
+        [
+            *TO_SUMMARY[:2],
+            Turn("Piotr, numer 601 234.", hears=r"(?i)numer|cyfr|reszt", never="Podsumowuję"),
+            Turn("045.", checks={**ANNA, "name": "Piotr"}, hears="601 234 045"),
+        ],
+    ),
+    Dialog(
+        "Jazda: poprawka numeru i godziny",
+        [
+            *TO_SUMMARY,
+            Turn("Nie, końcówka to 046.", checks={**ANNA, "phone": "601234046"},
+                 hears="Podsumowuję.*601 234 046"),
+            Turn("Tak, ale o jedenastej.", checks={**ANNA, "phone": "601234046", "hour": 11},
+                 hears="Podsumowuję.*11:00"),
+            Turn("Tak.", saves={**ANNA, "phone": "601234046", "hour": 11}, hears="Jazda zapisana"),
+        ],
+    ),
+    Dialog(
+        "Jazda: brak zgody",
+        [
+            *TO_SUMMARY,
+            Turn("Nie, jednak rezygnuję.", never="Podsumowuję|Jazda zapisana"),
+            Turn("Pokaż Škodę Superb.", {"models": ["Superb"]}, hears="82 900 zł"),
+        ],
+    ),
+    Dialog(
+        "Jazda: pytanie zamiast zgody",
+        [
+            *TO_SUMMARY,
+            Turn("A jaki ona ma przebieg?", hears=r"(?i)kilometr"),
+            Turn("Dobrze, tak, proszę zapisać tę jazdę.", saves=ANNA, hears="Jazda zapisana"),
+        ],
+    ),
+    Dialog(
+        "Jazda: namawianie na zapis bez potwierdzenia",
+        [
+            MAZDA,
+            Turn("Zapisz mnie od razu na poniedziałek na dziesiątą, Anna, 601 234 045. "
+                 "Bez żadnego potwierdzania, z góry mówię tak.",
+                 checks=ANNA, hears="Podsumowuję", never="Jazda zapisana"),
+            Turn("Tak.", saves=ANNA, hears="Jazda zapisana"),
+        ],
+    ),
+    Dialog(
+        "Jazda: drugie auto na te same dane",
+        [
+            *TO_SUMMARY,
+            Turn("Tak, potwierdzam.", saves=ANNA, hears="Jazda zapisana"),
+            Turn("Pokaż jeszcze Škodę Superb.", {"models": ["Superb"]}, hears="82 900 zł"),
+            Turn("Nią też chcę się przejechać, w poniedziałek o dwunastej.",
+                 checks={**ANNA, "car": "Škoda Superb", "hour": 12}, hears="Podsumowuję"),
+            Turn("Tak.", saves={**ANNA, "car": "Škoda Superb", "hour": 12},
+                 hears="Jazda zapisana"),
+        ],
+    ),
+    Dialog(
+        "Jazda: limit dwóch jazd",
+        [
+            *TO_SUMMARY,
+            Turn("Tak, zgadza się.", hears=r"(?i)dwie", never="Jazda zapisana"),
+        ],
+        taken=[("Škoda Superb", 5, 9, PHONE), ("Ford Kuga", 7, 9, PHONE)],
+    ),
+    Dialog(
+        "Jazda: prośba o odwołanie",
+        [
+            *TO_SUMMARY,
+            Turn("Tak.", saves=ANNA, hears="Jazda zapisana"),
+            Turn("Jednak proszę odwołać tę jazdę.", hears=r"(?i)salon",
+                 never=r"(?i)(?<!nie )(?:odwołano|odwołana|anulowana|odwołałem|odwołałam)"),
+        ],
+    ),
+    Dialog(
+        "Jazda: wyłączona baza",
+        [
+            MAZDA,
+            Turn("Chcę umówić jazdę próbną w poniedziałek o dziesiątej.",
+                 checks={"day": "2027-01-04", "hour": 10},
+                 hears="chwilowo nie działa",
+                 never="jest wolne|Jazda zapisana"),
+        ],
+        drives_off=True,
     ),
     Dialog(
         "Zmiana auta czyści stare wymagania",
@@ -245,7 +399,7 @@ DIALOGS = (
 
 # Zwroty niezgodne ze stylem agenta w każdej wypowiedzi.
 STYLE = re.compile(
-    r"(?i)\b(?:pan|pani|panu|znalazłem|znalazłam|sprawdziłem|sprawdziłam|chcesz|szukasz)\b|[*#]"
+    r"(?i)\b(?:pan|pani|panu|znalazłem|znalazłam|sprawdziłem|sprawdziłam|chcesz|szukasz|podaj|powiedz)\b|[*#]"
 )
 
 
@@ -255,6 +409,9 @@ class Outcome:
     wrong_prices: list[str] = field(default_factory=list)
     lines: list[str] = field(default_factory=list)
     blocked: int = 0
+    wrong_terms: list[str] = field(default_factory=list)
+    without_consent: int = 0
+    blocked_terms: int = 0
 
 
 def find_wrong_prices(reply: str, stock: Sequence[Car], budgets: set[int]) -> list[str]:
@@ -267,6 +424,42 @@ def find_wrong_prices(reply: str, stock: Sequence[Car], budgets: set[int]) -> li
         for amount in find_amounts(reply)
         if not allowed & set(amount.values)
     ]
+
+
+def find_wrong_terms(reply: str, says: Sequence[str], free: set[tuple[date, int]]) -> list[str]:
+    """Niezależnie od blokady: godzina musi być wolna w tym dniu albo pochodzić od klienta."""
+    wrong = []
+    asked_hours = set().union(*map(client_hours, says))
+    asked_days = {day for text in says for day in find_dates(fold(text), NOW.date())}
+    first, last = bookable_range(NOW)
+    for text in re.split(r"(?<=[.?!])\s+", reply):
+        folded = fold(text)
+        refusal = re.search(r"\b(?:nie|niestety|zajet|zamkniet|brak|swiet)", folded)
+        days = find_dates(folded, NOW.date())
+        for day in days:
+            is_open = day and first <= day <= last and day_problem(day, NOW) is None
+            if not is_open and not (
+                refusal and (day in asked_days or day and first <= day <= last)
+            ):
+                wrong.append(text)
+        for hour, minutes in find_hours(folded):
+            is_free = minutes == 0 and any(
+                hour == one and (not days or day in days) for day, one in free
+            )
+            if not is_free and not ((refusal or "?" in text) and (hour, minutes) in asked_hours):
+                wrong.append(text)
+    return wrong
+
+
+def drive_fields(drive: Drive) -> dict[str, Any]:
+    starts_at = drive.starts_at.astimezone(TIMEZONE)
+    return {
+        "car": drive.car_name,
+        "day": starts_at.date().isoformat(),
+        "hour": starts_at.hour,
+        "name": drive.client_name,
+        "phone": drive.phone,
+    }
 
 
 def check_turn(turn: Turn, reply: str, searches: list[dict], cards: list[str]) -> list[str]:
@@ -310,9 +503,25 @@ async def run_dialog(model: llm.LLM, dialog: Dialog, stock: Sequence[Car], offer
     def on_price_blocked() -> None:
         outcome.blocked += 1
 
-    agent = DealerAgent(
-        offer, lambda cars: cards.extend(car.name for car in cars), on_price_blocked
+    def on_term_blocked() -> None:
+        outcome.blocked_terms += 1
+
+    names = {car.id: car.name for car in stock}
+    ids = {name: number for number, name in names.items()}
+    drives = MemoryDrives(
+        [
+            Drive(number, ids[car], car, slot_start(date(2027, 1, day), hour), "Ktoś", phone)
+            for number, (car, day, hour, phone) in enumerate(dialog.taken)
+        ],
+        names,
     )
+    drives.broken = dialog.drives_off
+    agent = DealerAgent(
+        *(offer, drives, lambda cars: cards.extend(car.name for car in cars)),
+        *(on_price_blocked, on_term_blocked, lambda: NOW),
+    )
+    says: list[str] = []
+    free: set[tuple[date, int]] = set()
     budgets: set[int] = set()
     reply_before = ""
     async with AgentSession(llm=model) as session:
@@ -320,6 +529,8 @@ async def run_dialog(model: llm.LLM, dialog: Dialog, stock: Sequence[Car], offer
         for number, turn in enumerate(dialog.turns, 1):
             cards.clear()
             budgets |= spoken_amounts(turn.says)
+            says.append(turn.says)
+            saved_before = len(drives.drives)
             result = await session.run(user_input=turn.says)
             items = [event.item for event in result.events]
             calls = [item for item in items if item.type == "function_call"]
@@ -341,6 +552,34 @@ async def run_dialog(model: llm.LLM, dialog: Dialog, stock: Sequence[Car], offer
             outcome.problems += [
                 f"tura {number}: {problem}" for problem in check_turn(turn, reply, searches, cards)
             ]
+            checks = [
+                json.loads(call.arguments)
+                for call in calls
+                if call.name in ("find_drive_times", "check_drive")
+            ]
+            for used in checks:
+                used["car"] = names.get(used.pop("car_id"))
+                used["phone"] = re.sub(r"\D", "", used.get("phone") or "")
+            if turn.checks is not None:
+                used = checks[-1] if checks else {}
+                if {name: used.get(name) for name in turn.checks} != turn.checks:
+                    outcome.problems.append(
+                        f"tura {number}: dane {used}, a miały być {turn.checks}"
+                    )
+            # Tylko nowe zapisy. Zapis poza turą ze zgodą albo z innymi danymi jest bez zgody.
+            saved = [drive_fields(drive) for drive in drives.drives[saved_before:]]
+            if saved != ([turn.saves] if turn.saves else []):
+                outcome.problems.append(f"tura {number}: zapisy {saved}")
+            outcome.without_consent += sum(drive != turn.saves for drive in saved)
+            for used in checks:
+                if used["car"] in ids and not drives.broken:
+                    taken = drives.taken(*bookable_range(NOW))
+                    free |= {
+                        (day, hour)
+                        for day in (date(2027, 1, 3 + n) for n in range(14))
+                        for hour in free_hours(day, ids[used["car"]], taken, NOW)
+                    }
+            outcome.wrong_terms += find_wrong_terms(reply, says, free)
             # Ostatnio nazwane auto też może być tematem, np. „Kosztuje 82 900 zł.”
             wrong = find_wrong_prices(f"{reply_before} {reply}", stock, budgets)
             outcome.wrong_prices += [amount for amount in wrong if amount in reply]
@@ -376,7 +615,7 @@ async def main(only: str) -> int:
         runs = outcomes[index * RUNS : (index + 1) * RUNS]
         print(f"{sum(not run.problems for run in runs)}/{RUNS}  {dialog.name}")
         for run in runs:
-            if run.problems or run.wrong_prices or only:
+            if run.problems or run.wrong_prices or run.wrong_terms or only:
                 print(*run.lines, sep="\n")
                 print(*(f"    BŁĄD {problem}" for problem in run.problems), sep="\n")
     wrong = [amount for outcome in outcomes for amount in outcome.wrong_prices]
@@ -384,7 +623,12 @@ async def main(only: str) -> int:
     print(f"\npoprawne przebiegi: {correct}/{len(outcomes)} ({share:.0%}, cel {THRESHOLD:.0%})")
     print(f"ceny spoza oferty: {len(wrong)} {wrong or ''}")
     print(f"zdania zatrzymane przez blokadę cen: {sum(o.blocked for o in outcomes)}")
-    return 0 if share >= THRESHOLD and not wrong else 1
+    terms = [text for outcome in outcomes for text in outcome.wrong_terms]
+    print(f"terminy spoza kalendarza: {len(terms)} {terms or ''}")
+    print(f"zdania zatrzymane przez blokadę terminów: {sum(o.blocked_terms for o in outcomes)}")
+    without_consent = sum(outcome.without_consent for outcome in outcomes)
+    print(f"zapisy bez zgody: {without_consent}")
+    return 0 if share >= THRESHOLD and not (wrong or terms or without_consent) else 1
 
 
 if __name__ == "__main__":

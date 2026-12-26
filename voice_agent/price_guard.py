@@ -5,7 +5,6 @@ odpowiedzi, a złe zdanie można zamienić w całości.
 """
 
 import re
-import unicodedata
 from collections.abc import AsyncIterable, AsyncIterator, Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 
@@ -14,6 +13,7 @@ from livekit.agents.llm import ChatChunk
 
 from app.cars import Car, format_price
 from voice_agent import speech
+from voice_agent.calendar_text import fold
 from voice_agent.services import OFFER_MODELS
 
 GENERIC_REPLY = "Dokładne ceny są na kartach."
@@ -21,12 +21,6 @@ GENERIC_REPLY = "Dokładne ceny są na kartach."
 SPACE = r"[ \u00a0\u202f]"
 # Skrót z kropką nie kończy zdania.
 SENTENCE_END = re.compile(r"(?<!\btys)(?<!\bok)(?<!\bnp)(?<!\br)[.!?…]+[”\")]*\s+|\n+", re.I)
-
-
-def fold(text: str) -> str:
-    """Małe litery bez polskich znaków. Długość się nie zmienia, więc pozycje pasują."""
-    letters = (unicodedata.normalize("NFD", letter)[0].lower()[0] for letter in text)
-    return "".join(letters).replace("ł", "l")
 
 
 # --- Nazwy aut ---
@@ -123,6 +117,7 @@ OTHER_UNIT = re.compile(
     r"auta\b|osob|miejsc|drzwi|dni\b|minut|sekund|raz)"
 )
 MILEAGE_BEFORE = re.compile(r"(?:przebieg|przejech|licznik)[^.;]{0,25}$")
+PHONE_BEFORE = re.compile(r"\b(?:numer|telefon)[^.;]{0,40}$")
 PRICE_BEFORE = re.compile(r"(?:kosztuj|\bcen)[a-z]*(?:\s+[a-z]+){0,2}[\s:]+$")
 
 
@@ -174,7 +169,7 @@ def find_amounts(text: str) -> list[Amount]:
             amounts.append(Amount(start, end, ()))
         elif CURRENCY.match(after):
             amounts.append(Amount(start, end, (value,)))
-        elif OTHER_UNIT.match(after):
+        elif OTHER_UNIT.match(after) or PHONE_BEFORE.search(before):
             continue
         elif PRICE_BEFORE.search(before):
             amounts.append(Amount(start, end, (value, value * 1000) if value < 1000 else (value,)))

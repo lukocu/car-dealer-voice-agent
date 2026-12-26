@@ -17,6 +17,7 @@ from livekit.agents.voice.room_io import RoomOptions
 
 from app.cars import Car, Offer, format_price
 from app.cleanup import clean_up
+from app.drives import DriveStore
 from voice_agent.agent import DealerAgent
 from voice_agent.cards import CardSender, load_photos
 from voice_agent.config import (
@@ -30,6 +31,7 @@ from voice_agent.config import (
     load_settings,
 )
 from voice_agent.metrics import SessionRecorder
+from voice_agent.private_logs import hide_client_data
 from voice_agent.services import build_llm, build_stt, build_tts
 from voice_agent.speech import speak_naturally
 
@@ -93,6 +95,7 @@ def end_when_client_is_gone(
 
 @server.rtc_session(agent_name=AGENT_NAME)
 async def entrypoint(ctx: JobContext) -> None:
+    hide_client_data()
     session = build_session(load_settings())
     path = SESSIONS_DIR / f"{datetime.now():%Y%m%d-%H%M%S}.jsonl"
     recorder = SessionRecorder(path, os.environ.get("PROBE_SAVE_TRANSCRIPT") != "0")
@@ -116,7 +119,13 @@ async def entrypoint(ctx: JobContext) -> None:
         on_cards = print_cards
     # Biblioteka domyślnie może nagrywać rozmowę, dlatego wyłączamy to wprost.
     await session.start(
-        DealerAgent(offer, on_cards, recorder.on_price_blocked),
+        DealerAgent(
+            offer,
+            DriveStore(offer.pool),
+            on_cards,
+            recorder.on_price_blocked,
+            recorder.on_term_blocked,
+        ),
         room=ctx.room,
         room_options=RoomOptions(text_input=False, delete_room_on_close=in_browser),
         record=False,

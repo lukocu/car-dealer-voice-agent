@@ -8,6 +8,7 @@ from livekit.agents import ConversationItemAddedEvent
 from livekit.agents.llm import ChatMessage
 
 from voice_agent import main
+from voice_agent.agent import DealerAgent
 from voice_agent.config import Settings
 from voice_agent.metrics import SessionRecorder
 from voice_agent.speech import speak_naturally
@@ -110,6 +111,7 @@ def test_entrypoint_never_records_audio_and_saves_text_unless_disabled(
             pass
 
         async def start(self, agent, **options):
+            assert isinstance(agent, DealerAgent)
             started.update(options)
 
     class FakeContext:

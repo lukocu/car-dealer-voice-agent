@@ -63,6 +63,9 @@ KUGA_REPLY = "Cena auta Ford Kuga to 57 000 zł."
         "Mam trzy auta z 2017 roku.",
         "Peugeot 2008 ma dwa komplety opon.",
         "Dokładne dane są na karcie.",
+        "Czy numer telefonu to 601 234 045?",
+        "Mam numer sześćset jeden, dwieście trzydzieści cztery. Proszę o resztę.",
+        "Ford Kuga czeka, a numer 601 234 jest niepełny.",
     ],
 )
 def test_true_sentences_pass(sentence):

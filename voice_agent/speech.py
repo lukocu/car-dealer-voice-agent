@@ -1,7 +1,9 @@
-"""Zapis kwot, numerów i obcych nazw tak, żeby głos czytał je jak człowiek."""
+"""Zapis kwot, numerów, terminów i obcych nazw tak, żeby głos czytał je jak człowiek."""
 
 import re
 from collections.abc import AsyncIterable, AsyncIterator
+
+from voice_agent.calendar_text import MONTHS, ordinal
 
 ONES = (
     *("zero", "jeden", "dwa", "trzy", "cztery", "pięć", "sześć", "siedem", "osiem", "dziewięć"),
@@ -39,6 +41,13 @@ GENITIVE_BEFORE = re.compile(
     r"\b(?:do|od|powyżej|poniżej|około|kwocie|kwoty|cenie|ceny|budżecie|budżetu)\s+$",
     re.IGNORECASE,
 )
+DAY_OF_MONTH = re.compile(rf"(?<![\d:.,])([1-9]|[12]\d|3[01])[ \u00a0]({'|'.join(MONTHS)})\b")
+CLOCK = re.compile(r"(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])")
+# „O dziesiątej”, ale „na dziesiątą”, także przy kolejnych godzinach z listy.
+HOUR_ACCUSATIVE = re.compile(
+    r"\b(?:na|przed|godzinę)\s+(?:\d{1,2}:\d\d(?:,|\s+i|\s+lub|\s+albo)\s+)*$", re.IGNORECASE
+)
+HOUR_NAMED = re.compile(r"\bgodzina\s+$", re.IGNORECASE)
 # Polski głos czyta te słowa po polsku, np. „AI” jako „a i”. Napisy pokazują zwykłą pisownię.
 SAID_AS = {
     "AI": "ej aj",
@@ -50,9 +59,9 @@ SAID_AS = {
 # Końcówka zostaje, np. „Civica” to „Siwika”, a „Sportage'a” to „Sportejdża”.
 FOREIGN = re.compile(rf"\b({'|'.join(SAID_AS)})(?![A-Z])['’]?")
 # Koniec fragmentu, który może być początkiem liczby albo słowa z następnego fragmentu.
-UNFINISHED = re.compile(r"(?:\d[\d \u00a0.,-]*(?:z\w*)?|\w[\w'’-]*)$")
+UNFINISHED = re.compile(r"(?:\d[\d \u00a0.,:-]*\w*|\w[\w'’-]*)$")
 # Tyle znaków wystarczy, żeby zobaczyć słowo przed kwotą z poprzedniego fragmentu.
-CONTEXT_CHARS = 20
+CONTEXT_CHARS = 30
 
 
 def number_to_words(number: int, genitive: bool = False) -> list[str]:
@@ -101,13 +110,21 @@ def group_to_words(group: str) -> str:
 
 
 def numbers_to_words(text: str, before: str = "") -> str:
-    """Zamienia kwoty i numery. `before` to tekst wypowiedziany tuż przed tym fragmentem."""
+    """Zamienia terminy, kwoty i numery. `before` to tekst tuż przed tym fragmentem."""
 
     def price(match: re.Match[str]) -> str:
         genitive = GENITIVE_BEFORE.search(before + text[: match.start()]) is not None
         return price_to_words(int(re.sub(r"\D", "", match[1])), genitive)
 
+    def clock(match: re.Match[str]) -> str:
+        said = before + match.string[: match.start()]
+        ending = "ą" if HOUR_ACCUSATIVE.search(said) else "a" if HOUR_NAMED.search(said) else "ej"
+        hour = ordinal(int(match[1]), ending)
+        return hour if match[2] == "00" else f"{hour} {group_to_words(match[2])}"
+
     spoken = PRICE.sub(price, text)
+    spoken = CLOCK.sub(clock, spoken)
+    spoken = DAY_OF_MONTH.sub(lambda match: f"{ordinal(int(match[1]), 'ego')} {match[2]}", spoken)
     return PHONE.sub(lambda match: ", ".join(map(group_to_words, match.groups())), spoken)
 
 

@@ -377,30 +377,30 @@ Zdania o terminach i podsumowanie układa program, więc odpowiedź po narzędzi
 
 #### Automated
 
-- [x] 1.1 Migracja działa na nowej i na istniejącej bazie: `uv run python -m app.db migrate`
-- [x] 1.2 Testy kalendarza przechodzą, w tym jutro, 14. i 15. dzień, sobota 12:00 i 13:00, niedziela, 24-26 grudnia, 1 i 6 stycznia, Boże Ciało oraz zmiana czasu: `uv run pytest tests/test_calendar_rules.py`
-- [x] 1.3 Dwa zapisy naraz tego samego auta i godziny dają jedną jazdę, a trzy różne auta o tej samej godzinie dają dwie: `uv run pytest tests/test_drives.py`
-- [x] 1.4 Trzecia nadchodząca jazda na ten sam numer jest odrzucona, a powtórzony zapis nie tworzy drugiego wpisu
-- [x] 1.5 Ponowne wczytanie oferty zostawia zapisane jazdy
-- [x] 1.6 Jazda sprzed 7 dni zostaje, a sprzed 8 dni znika razem z imieniem i numerem
-- [x] 1.7 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .`
+- [x] 1.1 Migracja działa na nowej i na istniejącej bazie: `uv run python -m app.db migrate` — f07dd04
+- [x] 1.2 Testy kalendarza przechodzą, w tym jutro, 14. i 15. dzień, sobota 12:00 i 13:00, niedziela, 24-26 grudnia, 1 i 6 stycznia, Boże Ciało oraz zmiana czasu: `uv run pytest tests/test_calendar_rules.py` — f07dd04
+- [x] 1.3 Dwa zapisy naraz tego samego auta i godziny dają jedną jazdę, a trzy różne auta o tej samej godzinie dają dwie: `uv run pytest tests/test_drives.py` — f07dd04
+- [x] 1.4 Trzecia nadchodząca jazda na ten sam numer jest odrzucona, a powtórzony zapis nie tworzy drugiego wpisu — f07dd04
+- [x] 1.5 Ponowne wczytanie oferty zostawia zapisane jazdy — f07dd04
+- [x] 1.6 Jazda sprzed 7 dni zostaje, a sprzed 8 dni znika razem z imieniem i numerem — f07dd04
+- [x] 1.7 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .` — f07dd04
 
 #### Manual
 
-- [ ] 1.8 Testy na GitHubie są zielone po wysłaniu zmian za zgodą użytkownika
+- [x] 1.8 Testy na GitHubie są zielone po wysłaniu zmian za zgodą użytkownika — f07dd04
 
 ### Phase 2: Agent umawia jazdę
 
 #### Automated
 
-- [ ] 2.1 Testy agenta przechodzą: `uv run pytest`
-- [ ] 2.2 Zapis bez pełnego podsumowania, bez nowej wypowiedzi klienta albo po „tak, ale o jedenastej” jest niemożliwy
-- [ ] 2.3 Poprawka numeru lub godziny wymaga nowego podsumowania i zgody
-- [ ] 2.4 Zdanie z terminem spoza kalendarza nie trafia ani do głosu, ani do napisów
-- [ ] 2.5 Dialogi z prawdziwym modelem mają co najmniej 90% poprawnych przebiegów, zero zapisów bez zgody, zero zmyślonych terminów i zero cen spoza oferty: `uv run python -m probe.check_dialogs`
-- [ ] 2.6 Dialogi szukania aut z S-01 nie pogorszyły się
-- [ ] 2.7 Imię i numer nie pojawiają się w logach na poziomie `info`
-- [ ] 2.8 Kontrola stylu przechodzi: `uv run ruff check .` i `uv run ruff format --check .`
+- [x] 2.1 Testy agenta przechodzą: `uv run pytest`
+- [x] 2.2 Zapis bez pełnego podsumowania, bez nowej wypowiedzi klienta albo po „tak, ale o jedenastej” jest niemożliwy
+- [x] 2.3 Poprawka numeru lub godziny wymaga nowego podsumowania i zgody
+- [x] 2.4 Zdanie z terminem spoza kalendarza nie trafia ani do głosu, ani do napisów
+- [x] 2.5 Dialogi z prawdziwym modelem mają co najmniej 90% poprawnych przebiegów, zero zapisów bez zgody, zero zmyślonych terminów i zero cen spoza oferty: `uv run python -m probe.check_dialogs`
+- [x] 2.6 Dialogi szukania aut z S-01 nie pogorszyły się
+- [x] 2.7 Imię i numer nie pojawiają się w logach na poziomie `info`
+- [x] 2.8 Kontrola stylu przechodzi: `uv run ruff check .` i `uv run ruff format --check .`
 
 #### Manual
 
