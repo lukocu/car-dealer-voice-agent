@@ -19,4 +19,4 @@ Jedna rozmowa, około 4 minut.
 | 7 | Zacznijmy od nowa. Szukam czegoś dla rodziny. | Zadaje jedno pytanie |
 | 8 | Do osiemdziesięciu tysięcy, najlepiej automat. | Podaje pasujące auta |
 | 9 | *(przerwij agentowi)* Pokaż inne. | Milknie i podaje inne auta albo mówi, że to wszystkie |
-| 10 | Chcę umówić jazdę próbną. | Mówi, że jeszcze ich nie umawia |
+| 10 | Chcę umówić jazdę próbną. | Pyta, którym autem albo kiedy |

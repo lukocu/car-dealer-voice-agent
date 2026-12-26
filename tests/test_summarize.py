@@ -2,7 +2,16 @@ import json
 
 import pytest
 
-from probe.summarize import Usage, cost, load_sessions, print_sessions, read_usage, report
+from probe.summarize import (
+    Usage,
+    cost,
+    count_corrections,
+    load_sessions,
+    print_booking,
+    print_sessions,
+    read_usage,
+    report,
+)
 
 USAGE_ROW = {
     "type": "usage",
@@ -87,3 +96,48 @@ def test_reply_after_search_is_reported_separately(capsys):
     assert "po sprawdzeniu oferty: 1 odpowiedzi, mediana 2.00 s" in printed
     assert "„Już sprawdzam” po 1.20 s" in printed
     assert "blokadę cen: 1" in printed
+
+
+def checked(phone="601234045", day="2026-12-29", hour=10):
+    details = {"car_id": 1, "day": day, "hour": hour, "name": "Anna", "phone": phone}
+    call = {"name": "check_drive", "arguments": json.dumps(details)}
+    return {"type": "tools", "calls": [call]}
+
+
+def test_corrections_of_phone_and_term_are_counted():
+    rows = [checked(), checked("601 234 045"), checked("601234046"), checked("601234046", hour=11)]
+
+    assert count_corrections(rows) == (1, 1)
+    # Bez zapisu treści nie wiadomo, czy były poprawki.
+    assert count_corrections([QUESTION, reply(1.0)]) is None
+
+
+def test_next_conversation_is_not_a_correction(capsys):
+    print_booking([[checked()], [checked("512007386", hour=12)]])
+
+    assert "poprawki numeru: 0, poprawki terminu: 0" in capsys.readouterr().out
+
+
+def test_booking_summary_has_no_client_data(capsys):
+    booked = reply(1.8) | {"booking": True, "text": "Anna, 601 234 045, we wtorek o 10:00"}
+    session = [checked(), booked, checked("601234046"), {"type": "term_blocked"}]
+
+    print_sessions({"20261229-150000": session})
+    report(session)
+    print_booking([session])
+
+    printed = capsys.readouterr().out
+    assert "przy umawianiu jazdy: 1 odpowiedzi, mediana 1.80 s, 95% do 1.80 s" in printed
+    assert "blokadę terminów: 1" in printed
+    assert "poprawki numeru: 1, poprawki terminu: 0" in printed
+    assert not any(value in printed for value in ("Anna", "601", "045", "wtorek", "10:00"))
+
+
+@pytest.mark.parametrize(("count", "enough"), [(39, False), (40, True)])
+def test_booking_replies_count_towards_the_required_number(count, enough, capsys):
+    booked = [reply(2.0) | {"booking": True}] * (count - 10)
+    searched = [reply(9.0) | {"search": True}] * 5
+
+    assert print_booking([[*[reply(1.0)] * 10, *booked, *searched]]) is enough
+    printed = capsys.readouterr().out
+    assert f"razem ze zwykłymi: {count} odpowiedzi (potrzeba 40), mediana 2.00 s" in printed

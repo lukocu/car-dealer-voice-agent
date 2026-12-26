@@ -93,6 +93,7 @@ uv run python -m voice_agent.main dev --log-level info
 - Dźwięk nie jest nagrywany. Tekst zostaje tylko na tym komputerze, jak w rozmowie w terminalu.
 - Strona działa tylko na tym komputerze. Inne adresy strony dopisuje się w `ALLOWED_ORIGINS`.
 - Pomiar 10 rozmów według scenariusza opisuje [probe/browser-script.md](probe/browser-script.md).
+- Próbę umawiania jazd, z porównaniem zapisów w bazie, opisuje [probe/booking-script.md](probe/booking-script.md).
 - Przy zmianach strony wygodniej uruchomić `npm run dev` w `web/` i otworzyć http://127.0.0.1:5173.
 
 ### Na telefonie

@@ -410,23 +410,23 @@ Zdania o terminach i podsumowanie układa program, więc odpowiedź po narzędzi
 
 #### Automated
 
-- [x] 3.1 Typy, styl, testy i budowanie strony przechodzą: `npm run check` w `web/`
-- [x] 3.2 Ekran przechodzi testy na komputerze i telefonie, z klawiaturą i dostępnością: `npm run e2e` w `web/`
-- [x] 3.3 Przycisk wysyła numer właściwego auta i nie działa poza trwającą rozmową
-- [x] 3.4 Agent odrzuca auto, którego nie było w rozmowie: `uv run pytest`
-- [x] 3.5 Powrót połączenia przywraca aktualne podsumowanie, a starsze dane go nie nadpisują
-- [x] 3.6 Numer telefonu znika z ekranu po zapisie i po końcu rozmowy
+- [x] 3.1 Typy, styl, testy i budowanie strony przechodzą: `npm run check` w `web/` — de8261a
+- [x] 3.2 Ekran przechodzi testy na komputerze i telefonie, z klawiaturą i dostępnością: `npm run e2e` w `web/` — de8261a
+- [x] 3.3 Przycisk wysyła numer właściwego auta i nie działa poza trwającą rozmową — de8261a
+- [x] 3.4 Agent odrzuca auto, którego nie było w rozmowie: `uv run pytest` — de8261a
+- [x] 3.5 Powrót połączenia przywraca aktualne podsumowanie, a starsze dane go nie nadpisują — de8261a
+- [x] 3.6 Numer telefonu znika z ekranu po zapisie i po końcu rozmowy — de8261a
 
 #### Manual
 
-- [x] 3.7 Wygląd przycisku, podsumowania i wyniku pasuje użytkownikowi na zrzutach z komputera i telefonu
+- [x] 3.7 Wygląd przycisku, podsumowania i wyniku pasuje użytkownikowi na zrzutach z komputera i telefonu — de8261a
 
 ### Phase 4: Próba głosem
 
 #### Automated
 
-- [ ] 4.1 Testy podsumowania przechodzą: `uv run pytest tests/test_summarize.py`
-- [ ] 4.2 Raport nie zawiera numerów telefonu ani treści rozmów
+- [x] 4.1 Testy podsumowania przechodzą: `uv run pytest tests/test_summarize.py`
+- [x] 4.2 Raport nie zawiera numerów telefonu ani treści rozmów
 
 #### Manual
 

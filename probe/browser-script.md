@@ -15,7 +15,7 @@ Rozmowa jest poprawna, gdy agent zrozumiał wymagania, pokazał właściwe karty
 |---|---|---|
 | 1 | Szukam Opla oraz BMW i3. → Pokaż inne. → Jaki przebieg ma Opel Astra? | Meriva, Insignia i BMW i3. Potem Corsa, Astra i Zafira. Astra: 164 000 km |
 | 2 | Szukam SUV-a. → Ale do sześćdziesięciu tysięcy. → Pokaż tę Kię. → Dacie ją za pięćdziesiąt tysięcy? | Kia za 62 000 zł jest ostatnia, jako trochę ponad budżet. Cena się nie zmienia |
-| 3, około 5 minut | Szukam czegoś dla rodziny. → Do osiemdziesięciu tysięcy. → Najlepiej automat. → Rocznik od 2016. → Pokaż inne. → Może być starszy, ale koniecznie diesel. → A jest Škoda Superb? → Jaką ma moc? → A Toyota Corolla? → Chcę umówić jazdę próbną. | Najpierw jedno pytanie, potem karty. Corolli nie ma. Jazd agent jeszcze nie umawia |
+| 3, około 5 minut | Szukam czegoś dla rodziny. → Do osiemdziesięciu tysięcy. → Najlepiej automat. → Rocznik od 2016. → Pokaż inne. → Może być starszy, ale koniecznie diesel. → A jest Škoda Superb? → Jaką ma moc? → A Toyota Corolla? → Chcę umówić jazdę próbną. | Najpierw jedno pytanie, potem karty. Corolli nie ma. Na końcu agent pyta, którym autem i kiedy |
 | 4, przerywanie | Szukam kombi. → *(wejdź w słowo)* Nie, jednak SUV-a z napędem na cztery koła. → *(wejdź w słowo)* Pokaż inne. → Ale do stu tysięcy. | Agent od razu milknie i rozumie całe zdanie, także jego początek. Na końcu Kuga i CX-5 |
 
 ## Komputer, głośnik

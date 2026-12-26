@@ -6,14 +6,18 @@ Od podanej godziny: uv run python -m probe.summarize 20261226-1500
 
 import argparse
 import json
+import re
 import sys
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
 from voice_agent.config import PROJECT_ROOT
 from voice_agent.metrics import METRIC_NAMES, summarize
+
+Rows = list[dict[str, Any]]
 
 SESSIONS_DIR = PROJECT_ROOT / "probe-results" / "sessions"
 MIN_REPLIES = 40
@@ -81,7 +85,7 @@ def cost(usage: Usage) -> Cost | None:
     )
 
 
-def load_sessions(directory: Path, since: str = "") -> dict[str, list[dict[str, Any]]]:
+def load_sessions(directory: Path, since: str = "") -> dict[str, Rows]:
     """Rozmowy od podanej godziny. Pomija te, w których klient nic nie powiedział."""
     sessions = {
         path.stem: [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
@@ -93,7 +97,7 @@ def load_sessions(directory: Path, since: str = "") -> dict[str, list[dict[str, 
     }
 
 
-def print_sessions(sessions: dict[str, list[dict[str, Any]]]) -> None:
+def print_sessions(sessions: dict[str, Rows]) -> None:
     """Wiersz na rozmowę, w kolejności scenariusza."""
     print("nr  początek         minuty  pytania  przerwania  błędy  mediana")
     for number, (name, rows) in enumerate(sessions.items(), 1):
@@ -113,7 +117,54 @@ def print_sessions(sessions: dict[str, list[dict[str, Any]]]) -> None:
     print()
 
 
-def report(rows: list[dict[str, Any]]) -> bool:
+def count_corrections(rows: Iterable[dict[str, Any]]) -> tuple[int, int] | None:
+    """Zmiany numeru i terminu między kolejnymi podsumowaniami jednej rozmowy.
+
+    Bez zapisu treści rozmów nie wiadomo, ile ich było.
+    """
+    calls = [call for row in rows if row["type"] == "tools" for call in row.get("calls", [])]
+    if not calls:
+        return None
+    checked = [json.loads(call["arguments"]) for call in calls if call["name"] == "check_drive"]
+    phones = [re.sub(r"[^0-9]", "", str(details.get("phone"))) for details in checked]
+    terms = [(details.get("day"), details.get("hour")) for details in checked]
+    return count_changes(phones), count_changes(terms)
+
+
+def count_changes(values: Sequence[object]) -> int:
+    return sum(before != after for before, after in pairwise(values))
+
+
+def print_booking(sessions: Iterable[Rows]) -> bool:
+    """Liczby z umawiania jazd, bez imion, numerów i terminów.
+
+    Przy umawianiu większość odpowiedzi jest po narzędziu, więc razem ze zwykłymi rozstrzygają,
+    czy pomiar jest wystarczający. Zwraca ten wynik.
+    """
+    sessions = list(sessions)
+    rows = [row for session in sessions for row in session]
+    direct = [r for r in rows if "e2e_latency" in r and not r.get("search")]
+    times = summarize([row["e2e_latency"] for row in direct if row.get("booking")])
+    together = summarize([row["e2e_latency"] for row in direct])
+    if times.median is not None:
+        print(
+            f"  przy umawianiu jazdy: {times.count} odpowiedzi, mediana {times.median:.2f} s, "
+            f"95% do {times.p95:.2f} s"
+        )
+        print(
+            f"    razem ze zwykłymi: {together.count} odpowiedzi (potrzeba {MIN_REPLIES}), "
+            f"mediana {together.median:.2f} s, 95% do {together.p95:.2f} s"
+        )
+    blocked = sum(row["type"] == "term_blocked" for row in rows)
+    print(f"  zdania zatrzymane przez blokadę terminów: {blocked}")
+    corrections = [found for session in sessions if (found := count_corrections(session))]
+    if corrections:
+        phones, terms = (sum(numbers) for numbers in zip(*corrections, strict=True))
+        print(f"  poprawki numeru: {phones}, poprawki terminu: {terms}")
+    return together.count >= MIN_REPLIES
+
+
+def report(rows: Rows) -> bool:
     """Wypisuje wynik rozmów. Zwraca, czy odpowiedzi jest dość do decyzji."""
     timed = [row for row in rows if "e2e_latency" in row]
     # Wynik szukania jest drugim zdaniem agenta, więc liczy się osobno.
@@ -154,7 +205,9 @@ def main(since: str = "") -> int:
         print("Brak rozmów. Scenariusz jest w probe/browser-script.md")
         return 1
     print_sessions(sessions)
-    return 0 if report([row for rows in sessions.values() for row in rows]) else 1
+    enough = report([row for rows in sessions.values() for row in rows])
+    print_booking(sessions.values())
+    return 0 if enough else 1
 
 
 if __name__ == "__main__":
