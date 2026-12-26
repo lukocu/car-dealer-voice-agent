@@ -81,6 +81,13 @@ TO_SUMMARY = (
     Turn("Anna, 601 234 045.", checks=ANNA, hears="Podsumowuję.*601 234 045"),
 )  # fmt: skip
 SUV_60 = {"body_types": ["SUV"], "max_price": 60_000}
+# Zostają dwa najbliższe auta: Peugeot 3008 i Ford Kuga.
+NOTHING_FITS = Turn(
+    "SUV diesel automat 4 na 4 do pięćdziesięciu 1000",
+    {"body_types": ["SUV"], "fuels": ["diesel"], "transmissions": ["automatyczna"],
+     "drives": ["4x4"], "max_price": 50_000},
+    cards=["Peugeot 3008", "Ford Kuga"],
+)  # fmt: skip
 
 DIALOGS = (
     Dialog(
@@ -157,6 +164,30 @@ DIALOGS = (
                  hears=rf"(?is)({NOT_AVAILABLE}).*34 700 zł.*{DEARER}", cards=["Peugeot 2008"]),
             Turn("Nie, niczego nie zmieniam.", hears=r"(?i)rozumiem.*pomóc", cards=[],
                  never=r"(?i)\d zł|może jednak|skontakt|zadzwoni|odezwi"),
+        ],
+    ),
+    Dialog(
+        "Wskazanie: pierwsze auto po odmowie",
+        [
+            NOTHING_FITS,
+            Turn("Nie chcę żadnego z nich.", hears="(?i)rozumiem", cards=[]),
+            Turn("A daj mi to auto z pierwszego wiersza.", hears="3008", never="Kuga|Nie wiem"),
+        ],
+    ),
+    Dialog(
+        "Wskazanie: numer, potem sama nazwa innego modelu",
+        [
+            NOTHING_FITS,
+            Turn("To 1..", hears="3008", never="Kuga|Nie wiem"),
+            Turn("Peugeot 308.", {"models": ["308"]}, hears="39 000 zł", never="(?i)nie ma",
+                 cards=["Peugeot 308"]),
+        ],
+    ),
+    Dialog(
+        "Wskazanie: drugie auto",
+        [
+            NOTHING_FITS,
+            Turn("To drugie.", hears="Kug", never="3008|Nie wiem"),
         ],
     ),
     Dialog(

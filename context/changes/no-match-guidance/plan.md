@@ -230,5 +230,5 @@ Baza się nie zmienia. Wycofanie to cofnięcie commitów.
 
 #### Manual
 
-- [ ] 2.6 Rozmowa głosem: klient słyszy, że auta nie ma, i rozumie obie propozycje oraz widzi ich karty
-- [ ] 2.7 Rozmowa głosem: odmowa kończy temat bez nacisku
+- [x] 2.6 Rozmowa głosem: klient słyszy, że auta nie ma, i rozumie obie propozycje oraz widzi ich karty — bbb7e01
+- [x] 2.7 Rozmowa głosem: odmowa kończy temat bez nacisku — bbb7e01
