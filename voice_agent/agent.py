@@ -164,7 +164,7 @@ class DealerAgent(Agent):
 
         Args:
             body_types: Rodzaje nadwozia. Wystarczy jedno z listy.
-            brands: Marki. Wystarczy jedna z listy.
+            brands: Marki. Wynik pokaże auta każdej z nich.
             models: Modele bez marki, np. „Kuga”. Markę podaj w brands.
             fuels: Rodzaje paliwa. „Hybryda” i „elektryczny” to osobne wartości.
             transmissions: Skrzynia biegów. „Automat” to automatyczna.
@@ -230,6 +230,8 @@ class DealerAgent(Agent):
             hint = "Klient widział już wszystkie pasujące auta. Powiedz to i zapytaj, co zmienić."
         else:
             hint = "Nic nie pasuje. Powiedz to wprost i poproś o zmianę wymagań."
+        if result.missing and not show_others:
+            hint += f" Powiedz też, że przy tych wymaganiach nie ma: {', '.join(result.missing)}."
         answer = {
             "auta": [describe(car) for car in result.cars],
             "pasuje_razem": result.total,

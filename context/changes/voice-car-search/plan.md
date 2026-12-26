@@ -55,6 +55,7 @@ Przeglądarka ──(głos)── LiveKit Cloud ──(głos)── agent ──
 |---|---|
 | Pasują więcej niż 3 auta | Kolejność: cena, nowszy rocznik, id. Pokazujemy pierwsze, środkowe (`n // 2`) i ostatnie. |
 | Pasują 1-3 auta | Pokazujemy wszystkie, bez dopełniania niepasującymi. |
+| „Opel oraz BMW i3” | Klient chce zobaczyć każde z nich. Model zawęża tylko swoją markę, więc to wszystkie Ople i BMW i3. Trzy karty dzielimy między marki i modele z pytania. O tym, czego nie ma, agent mówi osobno (zmiana po próbie użytkownika w części 6). |
 | „Pokaż inne” | Ta sama zasada, z pominięciem aut już pokazanych przy tych samych kryteriach. |
 | „Do 60 tysięcy” | Wynik to tylko auta do 60 000 zł włącznie. |
 | Auto trochę droższe | Najtańsze auto z ceną powyżej budżetu i najwyżej 5% wyższą, spełniające resztę kryteriów. Dla 60 000 zł granica to 63 000 zł włącznie. Agent wspomina o jednym, z ceną. Jego karta pojawia się jako ostatnia, gdy agent o nim mówi (zmiana po próbie użytkownika w części 5). |
@@ -607,13 +608,13 @@ Prawdziwe rozmowy na komputerze i telefonie pokazują, czy S-01 spełnia wymagan
 
 #### Automated
 
-- [x] 6.1 Każde z 50 aut ma zdjęcie albo wpis na liście braków z powodem: `uv run pytest tests/test_design.py`
-- [x] 6.2 Każde zdjęcie ma autora, dozwoloną licencję, źródło i opis zmian
-- [x] 6.3 Wszystkie zdjęcia wczytują się na karcie: `npm run e2e` w `web/`
+- [x] 6.1 Każde z 50 aut ma zdjęcie albo wpis na liście braków z powodem: `uv run pytest tests/test_design.py` — 2f888cd
+- [x] 6.2 Każde zdjęcie ma autora, dozwoloną licencję, źródło i opis zmian — 2f888cd
+- [x] 6.3 Wszystkie zdjęcia wczytują się na karcie: `npm run e2e` w `web/` — 2f888cd
 
 #### Manual
 
-- [x] 6.4 Użytkownik obejrzał galerię i zaakceptował zdjęcia
+- [x] 6.4 Użytkownik obejrzał galerię i zaakceptował zdjęcia — 2f888cd
 
 ### Phase 7: Próba całości
 

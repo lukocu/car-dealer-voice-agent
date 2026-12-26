@@ -99,6 +99,14 @@ def test_show_others_skips_shown_cars_and_does_not_repeat_the_dearer_one(cars):
     assert offer.calls[2][0] == offer.calls[0][0]
 
 
+def test_missing_car_is_mentioned_once(cars):
+    result = SearchResult(cars[:1], None, 1, ["BMW i3"])
+    agent, _, _ = make_agent(result, result)
+
+    assert "nie ma: BMW i3." in search(agent, brands=["Kia", "BMW"])["wskazówka"]
+    assert "BMW i3" not in search(agent, show_others=True)["wskazówka"]
+
+
 def test_show_others_with_new_criteria_starts_from_the_beginning(cars):
     agent, offer, _ = make_agent(SearchResult(cars[:2], None, 2), SearchResult(cars[:1], None, 1))
 

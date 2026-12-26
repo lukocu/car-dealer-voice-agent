@@ -20,7 +20,7 @@ from app.db import connect
 from voice_agent.agent import DealerAgent
 from voice_agent.config import ConfigError, load_database_url, load_settings
 from voice_agent.price_guard import find_amounts, find_mentions, spoken_amounts
-from voice_agent.services import build_llm
+from voice_agent.services import OFFER_MODELS, build_llm
 
 RUNS = 3
 PARALLEL = 24
@@ -110,6 +110,34 @@ DIALOGS = (
         [Turn("Szukam SUV-a do 15 tysięcy.", {"body_types": ["SUV"], "max_price": 15_000},
               hears=rf"(?i){NOT_AVAILABLE}", cards=[])],
     ),
+    Dialog(
+        "Kilka aut naraz: pokazuje każde",
+        [
+            Turn(
+                "Szukam Opla oraz BMW i3.",
+                {"brands": ["Opel"], "models": ["i3"]},
+                hears=r"(?s)(?=.*Opel)(?=.*89 790 zł)",
+                never=r"(?i)jednocześnie|nie ma",
+                cards=["Opel Meriva", "Opel Insignia", "BMW i3"],
+            ),
+            Turn(
+                "Proszę pokazać auta marki Opel oraz BMW.",
+                {"brands": ["BMW", "Opel"]},
+                hears=r"(?s)(?=.*Opel)(?=.*BMW)",
+                cards=["Opel Meriva", "BMW Seria 3", "Opel Insignia"],
+            ),
+        ],
+    ),
+    Dialog(
+        "Kilka aut naraz: jednego brakuje",
+        [
+            Turn(
+                "Szukam Opla albo BMW i3 do 50 tysięcy.",
+                {"brands": ["Opel"], "models": ["i3"], "max_price": 50_000},
+                hears=r"(?is)(?=.*Opel)(?=.*nie ma[^.]*i3|.*i3[^.]*nie ma)",
+            )
+        ],
+    ),
     Dialog("Zniekształcony SUV", [Turn("Szukam assive'a.", {"body_types": ["SUV"]})]),
     Dialog(
         "SUV usłyszany jako „słowa”",
@@ -117,6 +145,15 @@ DIALOGS = (
             Turn(
                 "Szukam słowa do osiemdziesięciu 1000.",
                 {"body_types": ["SUV"], "max_price": 80_000},
+            )
+        ],
+    ),
+    Dialog(
+        "SUV usłyszany jako „słowa”, z innym wymaganiem",
+        [
+            Turn(
+                "Potrzebuję słowa z automatem.",
+                {"body_types": ["SUV"], "transmissions": ["automatyczna"]},
             )
         ],
     ),
@@ -245,8 +282,14 @@ def check_turn(turn: Turn, reply: str, searches: list[dict], cards: list[str]) -
             if value not in (None, [], False)
         }
         if "models" in used:
-            # Każdy model ma w ofercie jedną markę, więc wynik jest ten sam z marką i bez niej.
-            used.pop("brands", None)
+            # Marka podanego modelu nic nie zmienia. Każda inna marka dodaje swoje auta.
+            brands = [
+                brand
+                for brand in used.pop("brands", [])
+                if not set(OFFER_MODELS[brand]) & set(used["models"])
+            ]
+            if brands:
+                used["brands"] = brands
         if used != turn.search:
             problems.append(f"kryteria {used}, a miały być {turn.search}")
     if turn.hears and not re.search(turn.hears, reply):

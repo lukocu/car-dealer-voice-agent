@@ -1,5 +1,5 @@
 import random
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +14,7 @@ from app.cars import (
     Offer,
     OfferUnavailable,
     SearchCriteria,
+    pick_from_each,
     pick_spread,
 )
 from app.db import read_offer, replace_cars
@@ -184,13 +185,81 @@ def test_search_works_again_after_lost_connections(database, offer):
     assert offer.search(SUV).total == 6
 
 
-def matches(car: dict[str, Any], criteria: SearchCriteria) -> bool:
+@pytest.mark.parametrize(
+    ("brands", "models", "expected"),
+    [
+        (["Škoda"], ["i3"], [8, 7, 11]),
+        (["Škoda", "BMW"], ["i3"], [8, 7, 11]),
+        ([], ["i3", "Kuga"], [4, 11]),
+        (["Ford"], ["Kuga"], [4]),
+    ],
+)
+def test_model_narrows_only_its_own_brand(offer, brands, models, expected):
+    result = offer.search(SearchCriteria(brands=brands, models=models))
+
+    assert ids(result.cars) == expected
+    assert result.missing == []
+
+
+def test_requested_car_that_does_not_fit_is_named(offer):
+    criteria = SearchCriteria(brands=["Škoda"], models=["i3"], max_price=50_000)
+
+    assert offer.search(criteria).missing == ["BMW i3"]
+    # Gdy nic nie pasuje, mówi o tym już zwykła wskazówka.
+    assert offer.search(replace(criteria, max_price=1_000)).missing == []
+
+
+@pytest.mark.parametrize(
+    ("sizes", "expected"),
+    [
+        ([5], [0, 2, 4]),
+        ([5, 1], [0, 4, 100]),
+        ([5, 5], [0, 4, 100]),
+        ([5, 0, 5], [0, 4, 200]),
+        ([1, 1, 5], [0, 100, 200]),
+        ([5, 5, 5, 5], [0, 100, 200]),
+        ([0, 0], []),
+    ],
+)
+def test_cards_are_shared_between_requested_cars(sample_cars, sizes, expected):
+    assert ids(pick_from_each(make_groups(sample_cars, sizes), set())) == expected
+
+
+def test_show_others_reaches_every_requested_car(sample_cars):
+    groups = make_groups(sample_cars, [5, 5, 5, 5])
+    first = ids(pick_from_each(groups, set()))
+
+    assert 300 in ids(pick_from_each(groups, first))
+    shown: list[int] = []
+    while found := ids(pick_from_each(groups, shown)):
+        assert not set(found) & set(shown)
+        shown += found
+    assert len(shown) == 20
+
+
+def make_groups(sample_cars, sizes: list[int]) -> list[list[Car]]:
+    """Grupa nr 2 ma auta 200, 201… Droższe auto ma wyższy numer."""
+    base = Car(**sample_cars[0])
+    return [
+        [replace(base, id=n * 100 + i, price_pln=n * 100 + i) for i in range(size)]
+        for n, size in enumerate(sizes)
+    ]
+
+
+def matches(car: dict[str, Any], criteria: SearchCriteria, stock: list[dict[str, Any]]) -> bool:
     """Drugi, niezależny zapis reguł: bez budżetu i bez bazy."""
+    narrowed = {other["brand"] for other in stock if other["model"] in criteria.models}
     return (
         car["status"] == "available"
         and all(
             not getattr(criteria, name) or car[column] in getattr(criteria, name)
             for name, column in CHOICES.items()
+            if name not in ("brands", "models")
+        )
+        and (
+            not (criteria.brands or criteria.models)
+            or car["model"] in criteria.models
+            or (car["brand"] in criteria.brands and car["brand"] not in narrowed)
         )
         and set(criteria.features) <= set(car["features"])
         and car["price_pln"] >= (criteria.min_price or 0)
@@ -250,7 +319,7 @@ def test_random_searches_match_independent_rules(
             criteria = random_criteria(rng, stock)
             budget = criteria.max_price
             fitting = sorted(
-                (car for car in stock if matches(car, criteria)),
+                (car for car in stock if matches(car, criteria, stock)),
                 key=lambda car: (car["price_pln"], -car["year"], car["id"]),
             )
             inside = [c["id"] for c in fitting if budget is None or c["price_pln"] <= budget]
@@ -263,7 +332,16 @@ def test_random_searches_match_independent_rules(
             result = offer.search(criteria)
 
             assert result.total == len(inside), criteria
-            assert ids(result.cars) == pick_spread(inside), criteria
+            found = ids(result.cars)
+            asked = len(criteria.brands) + len(criteria.models)
+            if asked <= 1:
+                assert found == pick_spread(inside), criteria
+            assert found == [car_id for car_id in inside if car_id in found], criteria
+            assert len(found) == min(3, len(inside)), criteria
+            # Każda pasująca marka z pytania ma kartę, dopóki starcza miejsca.
+            brands = {car["brand"] for car in fitting if car["id"] in inside}
+            if asked and len(brands) <= 3 and not criteria.models:
+                assert {car.brand for car in result.cars} == brands, criteria
             assert (result.over_budget and result.over_budget.id) == next(iter(dearer), None)
             not_empty += bool(inside)
             with_dearer += bool(dearer)

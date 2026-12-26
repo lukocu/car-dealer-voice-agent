@@ -75,7 +75,10 @@ CAR_FIELDS = sql.SQL(", ").join(map(sql.Identifier, Car.__dataclass_fields__))
 
 @dataclass(frozen=True)
 class SearchCriteria:
-    """Puste pole nie ogranicza wyniku. Auto musi mieć całe podane wyposażenie."""
+    """Puste pole nie ogranicza wyniku. Auto musi mieć całe podane wyposażenie.
+
+    Model zawęża tylko swoją markę: Opel i i3 to wszystkie Ople oraz BMW i3.
+    """
 
     body_types: Sequence[str] = ()
     brands: Sequence[str] = ()
@@ -94,11 +97,15 @@ class SearchCriteria:
 
 @dataclass(frozen=True)
 class SearchResult:
-    """`total` liczy wszystkie pasujące auta w budżecie, także te już pokazane."""
+    """`total` liczy wszystkie pasujące auta w budżecie, także te już pokazane.
+
+    `missing` to marki i modele z pytania, z których nic nie pasuje, choć pasują inne.
+    """
 
     cars: list[Car]
     over_budget: Car | None
     total: int
+    missing: Sequence[str] = ()
 
 
 def format_number(value: int) -> str:
@@ -114,6 +121,26 @@ def pick_spread(cars: Sequence[Car]) -> list[Car]:
     if len(cars) <= 3:
         return list(cars)
     return [cars[0], cars[len(cars) // 2], cars[-1]]
+
+
+def pick_from_each(groups: Sequence[Sequence[Car]], shown: Collection[int]) -> list[Car]:
+    """Dzieli 3 karty między marki i modele z pytania. Pierwszeństwo mają rzadziej pokazane."""
+    left = [[car for car in group if car.id not in shown] for group in groups]
+    order = sorted(
+        (index for index, cars in enumerate(left) if cars),
+        key=lambda index: (len(groups[index]) - len(left[index]), left[index][0].price_pln),
+    )
+    counts = dict.fromkeys(order, 0)
+    for _ in range(3):
+        free = [index for index in order if counts[index] < len(left[index])]
+        if free:
+            counts[min(free, key=counts.__getitem__)] += 1
+    chosen: list[Car] = []
+    for index, count in counts.items():
+        cars = left[index]
+        # Jedna karta to najtańsze auto, dwie to najtańsze i najdroższe.
+        chosen += pick_spread(cars) if count == 3 else [cars[0], cars[-1]][:count]
+    return sorted(chosen, key=lambda car: (car.price_pln, -car.year, car.id))
 
 
 def check_numbers(criteria: SearchCriteria) -> None:
@@ -186,6 +213,8 @@ class Offer:
         conditions: list[sql.Composable] = [sql.SQL("status = 'available'")]
         values: list[Any] = []
         for name, column in CHOICES.items():
+            if name in ("brands", "models"):
+                continue
             if wanted := getattr(criteria, name):
                 conditions.append(sql.SQL("{} = ANY(%s)").format(sql.Identifier(column)))
                 values.append(list(wanted))
@@ -200,12 +229,22 @@ class Offer:
         if budget is not None:
             conditions.append(sql.SQL("price_pln <= %s"))
             values.append(budget * (100 + OVER_BUDGET_PERCENT) // 100)
-        query = sql.SQL("SELECT {} FROM cars WHERE {} ORDER BY price_pln, year DESC, id").format(
-            CAR_FIELDS, sql.SQL(" AND ").join(conditions)
-        )
         try:
             with self._pool.connection() as connection:
                 check_values(connection, criteria)
+                # Także auta sprzedane: „Škoda Superb” nie może zmienić się w dowolną Škodę.
+                models = connection.execute(
+                    "SELECT DISTINCT brand, model FROM cars WHERE model = ANY(%s) ORDER BY 1, 2",
+                    [list(criteria.models)],
+                ).fetchall()
+                narrowed = {brand for brand, _ in models}
+                brands = [brand for brand in criteria.brands if brand not in narrowed]
+                if brands or models:
+                    conditions.append(sql.SQL("(brand = ANY(%s) OR model = ANY(%s))"))
+                    values += [brands, list(criteria.models)]
+                query = sql.SQL(
+                    "SELECT {} FROM cars WHERE {} ORDER BY price_pln, year DESC, id"
+                ).format(CAR_FIELDS, sql.SQL(" AND ").join(conditions))
                 with connection.cursor(row_factory=class_row(Car)) as cursor:
                     matching = cursor.execute(query, values).fetchall()
         except psycopg.Error as error:
@@ -213,10 +252,15 @@ class Offer:
 
         in_budget = [car for car in matching if budget is None or car.price_pln <= budget]
         above = [car for car in matching[len(in_budget) :] if car.id not in exclude_ids]
+        asked = {brand: [car for car in in_budget if car.brand == brand] for brand in brands}
+        for brand, model in models:
+            name = f"{brand} {model}"
+            asked[name] = [car for car in in_budget if car.name == name]
         return SearchResult(
-            cars=pick_spread([car for car in in_budget if car.id not in exclude_ids]),
+            cars=pick_from_each(list(asked.values()) or [in_budget], exclude_ids),
             over_budget=above[0] if above else None,
             total=len(in_budget),
+            missing=[name for name, cars in asked.items() if not cars] if in_budget else [],
         )
 
     def get_car(self, car_id: int) -> Car | None:
@@ -245,6 +289,7 @@ EXAMPLES = (
     ("Małe miejskie auto do 40 tysięcy", SearchCriteria(["miejskie"], max_price=40_000)),
     ("Napęd 4x4 i hak", SearchCriteria(drives=["4x4"], features=["hak"])),
     ("Škoda Superb", SearchCriteria(brands=["Škoda"], models=["Superb"])),
+    ("Opel oraz BMW i3", SearchCriteria(brands=["Opel"], models=["i3"])),
     ("Coś do 20 tysięcy", SearchCriteria(max_price=20_000)),
 )
 
