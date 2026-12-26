@@ -3,15 +3,24 @@ import { LIST_ADDRESS } from "./address.ts";
 import {
   type Answer,
   type BookedDrive,
+  type ContactRequest,
   type Conversation,
   type Message,
   readConversation,
 } from "./api.ts";
-import { dayText, lengthText, phoneText, termText, timeText } from "./format.ts";
-import { Back, Check } from "./Icons.tsx";
+import { dayText, lengthText, termText, timeText } from "./format.ts";
+import { Back, Check, Handset } from "./Icons.tsx";
+import { Phone } from "./Phone.tsx";
 import { StateBox } from "./StateBox.tsx";
 
-export function ConversationPage({ id, onExpired }: { id: number; onExpired: () => void }) {
+interface PageProps {
+  id: number;
+  /** Rośnie, gdy pracownik zmieni prośbę na liście obok. Rozmowa pokazuje wtedy nowy stan. */
+  changes: number;
+  onExpired: () => void;
+}
+
+export function ConversationPage({ id, changes, onExpired }: PageProps) {
   const [result, setResult] = useState<{ answer: Answer<Conversation>; readAt: Date } | null>(null);
   const page = useRef<HTMLElement>(null);
   const present = useRef(true);
@@ -20,7 +29,13 @@ export function ConversationPage({ id, onExpired }: { id: number; onExpired: () 
     void readConversation(id).then((answer) => {
       if (!present.current) return;
       if ("problem" in answer && answer.problem === "no-session") onExpired();
-      else setResult({ answer, readAt: new Date() });
+      else {
+        setResult((shown) => {
+          // Nieudane odświeżenie nie zabiera tekstu, który ktoś właśnie czyta.
+          const keep = shown && "data" in shown.answer && "problem" in answer && answer.problem === "failure";
+          return keep ? shown : { answer, readAt: new Date() };
+        });
+      }
     });
   }, [id, onExpired]);
 
@@ -31,13 +46,14 @@ export function ConversationPage({ id, onExpired }: { id: number; onExpired: () 
 
   useEffect(() => {
     present.current = true;
-    load();
     // Lista na telefonie właśnie znikła, więc zaznaczenie przechodzi na rozmowę.
     page.current?.focus();
     return () => {
       present.current = false;
     };
-  }, [load]);
+  }, []);
+
+  useEffect(load, [load, changes]);
 
   const answer = result?.answer;
   return (
@@ -66,7 +82,7 @@ export function ConversationPage({ id, onExpired }: { id: number; onExpired: () 
 }
 
 function Content({ conversation, now }: { conversation: Conversation; now: Date }) {
-  const { started_at, ended_at, messages, drives, is_example } = conversation;
+  const { started_at, ended_at, messages, drives, contacts, is_example } = conversation;
   return (
     <>
       <header className="page__head">
@@ -83,6 +99,9 @@ function Content({ conversation, now }: { conversation: Conversation; now: Date 
         <Drive key={drive.car_name + drive.starts_at} drive={drive} isExample={is_example} />
       ))}
       {drives.length === 0 && <p className="page__no-drive">Bez umówionej jazdy</p>}
+      {contacts.map((contact) => (
+        <Contact key={contact.id} contact={contact} />
+      ))}
       <h2 className="sr-only">Wypowiedzi</h2>
       <ol className="messages">
         {messages.map((message, position) => (
@@ -94,7 +113,6 @@ function Content({ conversation, now }: { conversation: Conversation; now: Date 
 }
 
 function Drive({ drive, isExample }: { drive: BookedDrive; isExample: boolean }) {
-  const phone = phoneText(drive.phone);
   return (
     <section className="booked" aria-label={`Jazda próbna: ${drive.car_name}`}>
       <h2>
@@ -116,8 +134,40 @@ function Drive({ drive, isExample }: { drive: BookedDrive; isExample: boolean })
         </div>
         <div>
           <dt>Telefon</dt>
-          {/* Zmyślony numer może do kogoś należeć, więc przykład nie dzwoni. */}
-          <dd>{isExample ? phone : <a href={`tel:+48${drive.phone}`}>{phone}</a>}</dd>
+          <dd>
+            <Phone number={drive.phone} isExample={isExample} />
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
+function Contact({ contact }: { contact: ContactRequest }) {
+  return (
+    <section className="booked" aria-label={`Prośba o kontakt: ${contact.matter}`}>
+      <h2>
+        <Handset />
+        Prośba o kontakt
+      </h2>
+      <dl>
+        <div>
+          <dt>Sprawa</dt>
+          <dd>{contact.matter}</dd>
+        </div>
+        <div>
+          <dt>Stan</dt>
+          <dd>{contact.handled_at ? "Załatwiona" : "Czeka"}</dd>
+        </div>
+        <div>
+          <dt>Imię</dt>
+          <dd>{contact.client_name}</dd>
+        </div>
+        <div>
+          <dt>Telefon</dt>
+          <dd>
+            <Phone number={contact.phone} isExample={contact.is_example} />
+          </dd>
         </div>
       </dl>
     </section>

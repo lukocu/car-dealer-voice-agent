@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { listConversations, logIn, logOut, readConversation } from "./api.ts";
+import { listConversations, logIn, logOut, readConversation, setContactHandled } from "./api.ts";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -46,4 +46,13 @@ test("PIN idzie tylko w treści pytania", async () => {
   const [address, options] = fetch.mock.calls[0]!;
   expect(address).toBe("/api/staff/login");
   expect(options).toMatchObject({ method: "POST", body: '{"pin":"7391"}' });
+});
+
+test("zmiana prośby wysyła tylko jej numer i nowy stan", async () => {
+  const fetch = answerWith(204);
+  await setContactHandled(3, false);
+
+  const [address, options] = fetch.mock.calls[0]!;
+  expect(address).toBe("/api/staff/contacts/3/handled");
+  expect(options).toMatchObject({ method: "PUT", body: '{"handled":false}' });
 });

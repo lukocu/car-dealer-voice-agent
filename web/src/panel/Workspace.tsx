@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LIST_ADDRESS, useOpenConversation } from "./address.ts";
-import { type Answer, type ConversationRow, listConversations, logOut } from "./api.ts";
+import { type ContactRow, type ConversationRow, listContacts, listConversations, logOut } from "./api.ts";
+import { ContactList } from "./ContactList.tsx";
 import { ConversationList } from "./ConversationList.tsx";
 import { ConversationPage } from "./ConversationPage.tsx";
 import { StateBox } from "./StateBox.tsx";
@@ -8,37 +9,52 @@ import { StateBox } from "./StateBox.tsx";
 /** Nowa rozmowa pojawia się sama, a po końcu sesji treść znika z ekranu bez klikania. */
 const REFRESH_MS = 10_000;
 
+/** Każda lista ma osobną awarię, więc jedna nie chowa drugiej. */
+interface Shown {
+  rows: ConversationRow[] | null;
+  waiting: ContactRow[] | null;
+  rowsFailed: boolean;
+  contactsFailed: boolean;
+  readAt: Date;
+}
+
 export function Workspace({ onLeave }: { onLeave: (expired: boolean) => void }) {
-  const [list, setList] = useState<{ rows: ConversationRow[]; readAt: Date } | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [shown, setShown] = useState<Shown | null>(null);
+  const [done, setDone] = useState<ContactRow[]>([]);
+  const [changes, setChanges] = useState(0);
   const [logOutFailed, setLogOutFailed] = useState(false);
+  const changeCount = useRef(0);
   const loaded = useRef(false);
   const present = useRef(true);
   const openId = useOpenConversation();
 
-  const refresh = useCallback(() => {
-    const show = (answer: Answer<ConversationRow[]>) => {
-      // Odpowiedź, która przyszła po wylogowaniu, nikogo już nie dotyczy.
-      if (!present.current) return;
-      if ("data" in answer) {
-        loaded.current = true;
-        setList({ rows: answer.data, readAt: new Date() });
-        setFailed(false);
-      } else if (answer.problem === "no-session") {
-        onLeave(loaded.current);
-      } else {
-        setFailed(true);
-      }
-    };
-    void listConversations().then(show);
+  const refresh = useCallback(async () => {
+    const before = changeCount.current;
+    const [rows, contacts] = await Promise.all([listConversations(), listContacts()]);
+    // Odpowiedź, która przyszła po wylogowaniu, nikogo już nie dotyczy.
+    if (!present.current) return;
+    if ([rows, contacts].some((answer) => "problem" in answer && answer.problem === "no-session")) {
+      return onLeave(loaded.current);
+    }
+    if ("data" in rows || "data" in contacts) loaded.current = true;
+    // Lista pobrana przed kliknięciem „Załatwione” albo „Cofnij” pokazałaby stary stan.
+    const fresh = "data" in contacts && before === changeCount.current ? contacts.data : null;
+    if (fresh) setDone((all) => all.filter((row) => !fresh.some(({ id }) => id === row.id)));
+    setShown((old) => ({
+      rows: "data" in rows ? rows.data : (old?.rows ?? null),
+      waiting: fresh ?? old?.waiting ?? null,
+      rowsFailed: "problem" in rows,
+      contactsFailed: "problem" in contacts,
+      readAt: new Date(),
+    }));
   }, [onLeave]);
 
   useEffect(() => {
     present.current = true;
     const refreshVisible = () => {
-      if (!document.hidden) refresh();
+      if (!document.hidden) void refresh();
     };
-    refresh();
+    void refresh();
     const timer = setInterval(refreshVisible, REFRESH_MS);
     document.addEventListener("visibilitychange", refreshVisible);
     // Przeglądarka może przywrócić całą stronę z pamięci po przycisku „wstecz”.
@@ -62,19 +78,23 @@ export function Workspace({ onLeave }: { onLeave: (expired: boolean) => void }) 
     onLeave(false);
   }
 
-  if (!list) {
+  function changeContact(row: ContactRow, handled: boolean) {
+    changeCount.current += 1;
+    setChanges(changeCount.current);
+    const without = (rows: ContactRow[]) => rows.filter(({ id }) => id !== row.id);
+    setDone((rows) => (handled ? [...without(rows), row] : without(rows)));
+    setShown((old) => {
+      if (!old) return old;
+      const others = without(old.waiting ?? []);
+      return { ...old, waiting: handled ? others : [...others, row] };
+    });
+  }
+
+  if (!shown) {
     return (
       <main className="wait">
         <h1 className="sr-only">Rozmowy z klientami</h1>
-        {failed ? (
-          <StateBox
-            title="Nie mogę teraz pokazać rozmów"
-            text="Zapisane rozmowy są bezpieczne. Spróbuj ponownie za chwilę."
-            onRetry={refresh}
-          />
-        ) : (
-          <StateBox title="Wczytuję rozmowy" />
-        )}
+        <StateBox title="Wczytuję rozmowy" />
       </main>
     );
   }
@@ -82,18 +102,29 @@ export function Workspace({ onLeave }: { onLeave: (expired: boolean) => void }) 
   return (
     <main className="workspace" data-open={openId !== null}>
       <ConversationList
-        rows={list.rows}
-        now={list.readAt}
+        rows={shown.rows}
+        now={shown.readAt}
         openId={openId}
-        stale={failed}
+        stale={shown.rowsFailed}
+        contactsStale={shown.contactsFailed}
         logOutFailed={logOutFailed}
         onLogOut={leave}
-      />
+        onRetry={refresh}
+      >
+        <ContactList
+          waiting={shown.waiting ?? []}
+          done={done}
+          now={shown.readAt}
+          onChange={changeContact}
+          onExpired={expire}
+        />
+      </ConversationList>
       <div className="workspace__page">
         {openId !== null ? (
-          <ConversationPage key={openId} id={openId} onExpired={expire} />
+          <ConversationPage key={openId} id={openId} changes={changes} onExpired={expire} />
         ) : (
-          list.rows.length > 0 && (
+          shown.rows &&
+          shown.rows.length > 0 && (
             <StateBox title="Wybierz rozmowę" text="Pokażę tu cały zapis i umówioną jazdę." />
           )
         )}

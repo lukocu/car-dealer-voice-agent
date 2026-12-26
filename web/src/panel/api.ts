@@ -11,6 +11,7 @@ export interface ConversationRow {
   ended_at: string;
   first_words: string;
   drives: DriveTerm[];
+  has_contact: boolean;
   is_example: boolean;
 }
 
@@ -32,7 +33,23 @@ export interface Conversation {
   ended_at: string;
   messages: Message[];
   drives: BookedDrive[];
+  contacts: ContactRequest[];
   is_example: boolean;
+}
+
+/** Prośba o kontakt na liście: bez telefonu. */
+export interface ContactRow {
+  id: number;
+  client_name: string;
+  matter: string;
+  created_at: string;
+  conversation_id: number | null;
+  is_example: boolean;
+}
+
+export interface ContactRequest extends ContactRow {
+  phone: string;
+  handled_at: string | null;
 }
 
 /** `no-session` przy logowaniu oznacza zły PIN. */
@@ -67,13 +84,19 @@ async function ask<T>(path: string, options: RequestInit = {}): Promise<Answer<T
   }
 }
 
-export const logIn = (pin: string) =>
-  ask<void>("/login", {
-    method: "POST",
+const send = (method: "POST" | "PUT", path: string, body: object) =>
+  ask<void>(path, {
+    method,
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ pin }),
+    body: JSON.stringify(body),
   });
+
+export const logIn = (pin: string) => send("POST", "/login", { pin });
 
 export const logOut = () => ask<void>("/logout", { method: "POST" });
 export const listConversations = () => ask<ConversationRow[]>("/conversations");
 export const readConversation = (id: number) => ask<Conversation>(`/conversations/${id}`);
+export const listContacts = () => ask<ContactRow[]>("/contacts");
+export const readContact = (id: number) => ask<ContactRequest>(`/contacts/${id}`);
+export const setContactHandled = (id: number, handled: boolean) =>
+  send("PUT", `/contacts/${id}/handled`, { handled });

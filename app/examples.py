@@ -5,6 +5,7 @@ Auta, ceny, imiona i numery są wymyślone. Terminy liczą się od chwili urucho
 
 import sys
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 
 from app.calendar_rules import TIMEZONE, bookable_range, opening_hours, propose_hours, slot_start
@@ -14,6 +15,7 @@ from app.conversations import (
     ConversationStore,
     ConversationsUnavailable,
     Example,
+    ExampleContact,
     Message,
 )
 from voice_agent.booking import drive_data, saved_text, sentence, summary_text
@@ -24,6 +26,9 @@ from voice_agent.trial_details import TrialDetails
 
 # Oczywisty ciąg, a nie numer z prawdziwej rozmowy.
 PHONE = "500100200"
+CONTACT_NAME = "Marek"
+CONTACT_PHONE = "500200300"
+CONTACT_MATTER = "rozmowa o cenie Volkswagena Passata"
 CAR = "Škoda Octavia"
 HOUR = 10
 PAUSE_S = 2
@@ -35,10 +40,13 @@ TOO_EXPENSIVE = (
     "Szukam kombi z automatem, tak do czterdziestu tysięcy.",
     "Mam Volkswagena Passata z 2013 roku. Kosztuje 44 900 zł, ma 198 000 km i automat.",
     "To trochę za dużo. Da się zejść z ceny?",
-    "Nie mogę zmienić ceny. O cenie można porozmawiać w salonie. Czy pokazać auta z ręczną "
-    "skrzynią do 40 000 zł?",
-    "Nie, zależy mi na automacie. Dziękuję, poszukam dalej.",
-    "Dziękuję za rozmowę. Do usłyszenia.",
+    "Nie mogę zmienić ceny. Mogę przekazać pracownikowi salonu prośbę o kontakt w tej sprawie. "
+    "Czy przekazać?",
+    "Tak, poproszę. Mam na imię Marek, numer 500 200 300.",
+    f"Podsumowuję: prośba o kontakt, sprawa: {CONTACT_MATTER}, imię {CONTACT_NAME}, "
+    "numer telefonu 500 200 300. Czy przekazać tę prośbę?",
+    "Tak, proszę.",
+    "Prośba zapisana. Pracownik salonu ją zobaczy, ale nie wiem, kiedy się odezwie.",
 )
 UNDECIDED = (
     GREETING,
@@ -104,10 +112,12 @@ def make_example(
 
 def make_examples(now: datetime) -> list[Example]:
     texts, drive = booked(now)
+    expensive = make_example(now - timedelta(days=1, hours=2), TOO_EXPENSIVE)
+    contact = ExampleContact(CONTACT_NAME, CONTACT_PHONE, CONTACT_MATTER, expensive.ended_at)
     return [
         make_example(now - timedelta(minutes=25), texts, [drive]),
         make_example(now - timedelta(hours=4), CUT_OFF, cut=True),
-        make_example(now - timedelta(days=1, hours=2), TOO_EXPENSIVE),
+        replace(expensive, contact=contact),
         make_example(now - timedelta(days=2, hours=5), UNDECIDED),
     ]
 

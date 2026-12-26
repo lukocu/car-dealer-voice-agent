@@ -85,7 +85,7 @@ uv run python -m app.staff set-pin
 uv run python -m app.examples
 ```
 
-Polecenie dodaje cztery zmyślone rozmowy z podpisem „Przykład”. Uruchom je ponownie przed pokazem, żeby odświeżyć daty: wymienia tylko przykłady, a prawdziwych rozmów i kalendarza jazd nie dotyka. Przykłady nie znikają po 7 dniach.
+Polecenie dodaje cztery zmyślone rozmowy i jedną prośbę o kontakt, wszystkie z podpisem „Przykład”. Uruchom je ponownie przed pokazem, żeby odświeżyć daty: wymienia tylko przykłady, a prawdziwych rozmów i kalendarza jazd nie dotyka. Przykłady nie znikają po 7 dniach.
 
 Próba całego panelu krok po kroku jest w `probe/conversation-script.md`.
 

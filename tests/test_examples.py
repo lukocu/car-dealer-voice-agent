@@ -1,13 +1,22 @@
 from dataclasses import replace
 from datetime import datetime, timedelta
+from uuid import uuid4
 
 import pytest
 
 from app import examples
 from app.calendar_rules import TIMEZONE, day_problem, opening_hours
 from app.cars import create_pool
+from app.contacts import ContactStore
 from app.conversations import ConversationStore, ConversationsUnavailable, Message
-from app.examples import CAR, PHONE, make_examples
+from app.examples import (
+    CAR,
+    CONTACT_MATTER,
+    CONTACT_NAME,
+    CONTACT_PHONE,
+    PHONE,
+    make_examples,
+)
 from voice_agent.booking import claims_saved
 from voice_agent.config import ConfigError
 
@@ -19,6 +28,11 @@ def store(database, empty_database_url):
     database.commit()
     with create_pool(empty_database_url) as pool:
         yield ConversationStore(pool)
+
+
+@pytest.fixture
+def contacts(store):
+    return ContactStore(store._pool)
 
 
 def test_second_run_gives_one_fresh_set_and_leaves_real_conversations(store):
@@ -33,15 +47,32 @@ def test_second_run_gives_one_fresh_set_and_leaves_real_conversations(store):
     assert store.get(real, NOW) == before
 
 
-def test_failed_run_keeps_the_previous_set(store):
+def test_second_run_gives_one_waiting_request_and_leaves_real_ones(store, contacts):
+    real = contacts.save(uuid4(), "Anna", PHONE, "kredyt na Mazdę 6", NOW)
+    store.replace_examples(make_examples(NOW - timedelta(days=30)))
+    (example,) = [row for row in contacts.waiting(NOW) if row.is_example]
+    contacts.set_handled(example.id, True, NOW)
+
     store.replace_examples(make_examples(NOW))
-    before = store.list(NOW)
+
+    left, shown = contacts.waiting(NOW)
+    assert (shown.is_example, left.id) == (True, real.id)
+    # Prośba otwiera rozmowę, w której padła.
+    (linked,) = store.get(shown.conversation_id, NOW).contacts
+    assert linked == contacts.get(shown.id, NOW)
+    assert (linked.client_name, linked.phone) == (CONTACT_NAME, CONTACT_PHONE)
+    assert [row.id for row in store.list(NOW) if row.has_contact] == [shown.conversation_id]
+
+
+def test_failed_run_keeps_the_previous_set(store, contacts):
+    store.replace_examples(make_examples(NOW))
+    before = store.list(NOW), contacts.waiting(NOW)
     *good, last = make_examples(NOW - timedelta(days=1))
 
     with pytest.raises(ConversationsUnavailable):
         store.replace_examples([*good, replace(last, messages=())])
 
-    assert store.list(NOW) == before
+    assert (store.list(NOW), contacts.waiting(NOW)) == before
 
 
 def test_examples_survive_cleaning_and_are_not_in_the_calendar(store, database):
@@ -76,6 +107,17 @@ def test_conversation_and_booked_drive_say_the_same():
         "numer telefonu 500 100 200. Czy wszystko się zgadza?"
     )
     assert drive.starts_at == datetime(2026, 9, 9, 10, tzinfo=TIMEZONE)
+
+
+def test_conversation_and_request_say_the_same():
+    (one,) = [one for one in make_examples(NOW) if one.contact]
+
+    assert one.messages[-3].text == (
+        f"Podsumowuję: prośba o kontakt, sprawa: {CONTACT_MATTER}, imię Marek, "
+        "numer telefonu 500 200 300. Czy przekazać tę prośbę?"
+    )
+    assert (one.contact.client_name, one.contact.phone) == ("Marek", "500200300")
+    assert one.contact.created_at == one.ended_at
 
 
 def test_drive_fits_the_calendar_on_every_day_of_the_year():

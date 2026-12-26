@@ -1,17 +1,22 @@
-import { useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { conversationAddress } from "./address.ts";
 import type { ConversationRow } from "./api.ts";
 import { dayText, lengthText, shortTermText, timeText } from "./format.ts";
-import { Check } from "./Icons.tsx";
+import { Check, Handset } from "./Icons.tsx";
 import { StateBox } from "./StateBox.tsx";
 
 interface ListProps {
-  rows: ConversationRow[];
+  /** `null`, gdy rozmów nie udało się jeszcze pobrać. */
+  rows: ConversationRow[] | null;
   now: Date;
   openId: number | null;
   stale: boolean;
+  contactsStale: boolean;
   logOutFailed: boolean;
   onLogOut: () => void;
+  onRetry: () => void;
+  /** Prośby o kontakt nad rozmowami. */
+  children: ReactNode;
 }
 
 /** Kolejne rozmowy z tego samego dnia mają jeden nagłówek. */
@@ -25,22 +30,35 @@ function groupByDay(rows: ConversationRow[], now: Date) {
   return groups;
 }
 
-export function ConversationList({ rows, now, openId, stale, logOutFailed, onLogOut }: ListProps) {
+export function ConversationList(props: ListProps) {
+  const { rows, now, openId, stale, contactsStale, logOutFailed, onLogOut, onRetry, children } = props;
   const list = useRef<HTMLElement>(null);
   const previousId = useRef(openId);
+  const clicked = useRef<HTMLElement | null>(null);
 
-  // Po powrocie z rozmowy zaznaczenie wraca na jej wiersz.
+  // Po powrocie z rozmowy zaznaczenie wraca na link, który ją otworzył, albo na jej wiersz.
   useEffect(() => {
     if (openId === null && previousId.current !== null) {
-      list.current
-        ?.querySelector<HTMLElement>(`[href="${conversationAddress(previousId.current)}"]`)
-        ?.focus();
+      const address = conversationAddress(previousId.current);
+      const link = clicked.current;
+      const back =
+        link?.isConnected && link.getAttribute("href") === address
+          ? link
+          : list.current?.querySelector<HTMLElement>(`.row[href="${address}"]`);
+      back?.focus();
     }
     previousId.current = openId;
   }, [openId]);
 
   return (
-    <section ref={list} className="list" aria-labelledby="list-title">
+    <section
+      ref={list}
+      className="list"
+      aria-labelledby="list-title"
+      onClick={(event) => {
+        clicked.current = (event.target as Element).closest("a") ?? clicked.current;
+      }}
+    >
       <header className="list__head">
         <h1 id="list-title">Rozmowy</h1>
         <button type="button" className="quiet-button" onClick={onLogOut}>
@@ -49,15 +67,24 @@ export function ConversationList({ rows, now, openId, stale, logOutFailed, onLog
       </header>
       <div className="list__alerts" role="status">
         {logOutFailed && <p>Nie udało się wylogować. Spróbuj ponownie.</p>}
-        {stale && <p>Nie mogę odświeżyć listy. Próbuję co kilka sekund.</p>}
+        {stale && rows && <p>Nie mogę odświeżyć listy. Próbuję co kilka sekund.</p>}
+        {contactsStale && <p>Nie mogę odświeżyć próśb o kontakt. Próbuję co kilka sekund.</p>}
       </div>
-      {rows.length === 0 && (
+      {children}
+      {!rows && (
+        <StateBox
+          title="Nie mogę teraz pokazać rozmów"
+          text="Zapisane rozmowy są bezpieczne. Spróbuj ponownie za chwilę."
+          onRetry={onRetry}
+        />
+      )}
+      {rows?.length === 0 && (
         <StateBox
           title="Nie ma jeszcze rozmów"
           text="Rozmowa pojawi się tu sama, gdy klient ją zakończy. Zapis znika po 7 dniach."
         />
       )}
-      {groupByDay(rows, now).map((group) => (
+      {groupByDay(rows ?? [], now).map((group) => (
         <section key={group.rows[0]!.id}>
           <h2 className="list__day">{group.day}</h2>
           <ul>
@@ -90,6 +117,12 @@ function Row({ row, open }: { row: ConversationRow; open: boolean }) {
           </span>
         </span>
       ))}
+      {row.has_contact && (
+        <span className="row__drive">
+          <Handset />
+          Prośba o kontakt
+        </span>
+      )}
       {row.drives.length === 0 && <span className="row__no-drive">Bez umówionej jazdy</span>}
     </a>
   );

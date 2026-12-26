@@ -12,6 +12,7 @@ from fastapi.routing import APIRoute
 from psycopg_pool import ConnectionPool
 
 from app.calendar_rules import TIMEZONE
+from app.contacts import ContactRequest, ContactRow, ContactStore, ContactsUnavailable
 from app.conversations import (
     Conversation,
     ConversationRow,
@@ -30,6 +31,7 @@ from voice_agent.config import load_allowed_origins
 PREFIX = "/api/staff"
 COOKIE = "staff_session"
 MAX_LOGIN_BYTES = 4096
+NO_CONTACT = "Nie ma takiej prośby"
 
 
 class PrivateRoute(APIRoute):
@@ -43,7 +45,7 @@ class PrivateRoute(APIRoute):
                 response = await handle(request)
             except RequestValidationError:
                 response = problem(422, "Niepoprawne dane")
-            except (StaffUnavailable, ConversationsUnavailable):
+            except (StaffUnavailable, ConversationsUnavailable, ContactsUnavailable):
                 response = problem(503, "Baza chwilowo nie działa")
             except HTTPException as error:
                 response = problem(error.status_code, error.detail)
@@ -155,3 +157,24 @@ def read_conversation(pool: Pool, number: int) -> Conversation:
     if conversation is None:
         raise HTTPException(404, "Nie ma takiej rozmowy")
     return conversation
+
+
+@router.get("/contacts")
+def list_contacts(pool: Pool) -> list[ContactRow]:
+    return ContactStore(pool).waiting(clock())
+
+
+@router.get("/contacts/{number}")
+def read_contact(pool: Pool, number: int) -> ContactRequest:
+    contact = ContactStore(pool).get(number, clock())
+    if contact is None:
+        raise HTTPException(404, NO_CONTACT)
+    return contact
+
+
+@router.put("/contacts/{number}/handled", status_code=204, dependencies=[Depends(require_our_page)])
+def set_contact_handled(
+    pool: Pool, number: int, handled: Annotated[bool, Body(embed=True, strict=True)]
+) -> None:
+    if not ContactStore(pool).set_handled(number, handled, clock()):
+        raise HTTPException(404, NO_CONTACT)

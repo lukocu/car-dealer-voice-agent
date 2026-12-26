@@ -1,17 +1,38 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page, type Route } from "@playwright/test";
-import type { Conversation, ConversationRow } from "../src/panel/api.ts";
+import type { ContactRequest, Conversation, ConversationRow } from "../src/panel/api.ts";
 
 // Wszystkie rozmowy, imiona i numery są zmyślone.
 const NOW = new Date("2026-01-08T15:00:00+01:00");
 const PHONE = "500100200";
 const DRIVE = { car_name: "Kia Sportage", starts_at: "2026-01-10T10:00:00+01:00" };
+const CREDIT: ContactRequest = {
+  id: 3,
+  client_name: "Marek",
+  matter: "kredyt na Mazdę 6",
+  created_at: "2026-01-08T14:22:00+01:00",
+  conversation_id: null,
+  is_example: false,
+  phone: "500200300",
+  handled_at: null,
+};
+const PRICE: ContactRequest = {
+  id: 2,
+  client_name: "Ola",
+  matter: "rozmowa o cenie Kii Sportage",
+  created_at: "2026-01-07T17:42:00+01:00",
+  conversation_id: 7,
+  is_example: false,
+  phone: "500300400",
+  handled_at: null,
+};
 const TALK: Conversation = {
   id: 7,
   started_at: "2026-01-08T14:20:00+01:00",
   ended_at: "2026-01-08T14:24:10+01:00",
   is_example: false,
   drives: [{ ...DRIVE, client_name: "Anna", phone: PHONE }],
+  contacts: [],
   messages: [
     { role: "assistant", text: "Dzień dobry, tu asystent AI salonu. Jakiego auta Państwo szukają?", at: "2026-01-08T14:20:05+01:00", interrupted: false },
     { role: "client", text: "Szukam rodzinnego SUV-a do 70 tysięcy.", at: "2026-01-08T14:20:15+01:00", interrupted: false },
@@ -23,10 +44,10 @@ const TALK: Conversation = {
   ],
 };
 const ROWS: ConversationRow[] = [
-  { id: 7, started_at: TALK.started_at, ended_at: TALK.ended_at, first_words: TALK.messages[1]!.text, drives: [DRIVE], is_example: false },
-  { id: 6, started_at: "2026-01-08T11:05:00+01:00", ended_at: "2026-01-08T11:05:40+01:00", first_words: "Dzień dobry, czy macie Octavię w kombi z automatem i hakiem, najlepiej z niskim przebiegiem i od pierwszego właściciela?", drives: [], is_example: false },
-  { id: 5, started_at: "2026-01-07T17:40:00+01:00", ended_at: "2026-01-07T17:43:00+01:00", first_words: "Ile kosztuje najtańsze auto z automatem?", drives: [], is_example: true },
-  { id: 4, started_at: "2026-01-05T09:15:00+01:00", ended_at: "2026-01-05T09:20:00+01:00", first_words: "Chciałbym obejrzeć Golfa.", drives: [{ car_name: "Volkswagen Golf", starts_at: "2026-01-09T12:00:00+01:00" }], is_example: false },
+  { id: 7, started_at: TALK.started_at, ended_at: TALK.ended_at, first_words: TALK.messages[1]!.text, drives: [DRIVE], has_contact: false, is_example: false },
+  { id: 6, started_at: "2026-01-08T11:05:00+01:00", ended_at: "2026-01-08T11:05:40+01:00", first_words: "Dzień dobry, czy macie Octavię w kombi z automatem i hakiem, najlepiej z niskim przebiegiem i od pierwszego właściciela?", drives: [], has_contact: false, is_example: false },
+  { id: 5, started_at: "2026-01-07T17:40:00+01:00", ended_at: "2026-01-07T17:43:00+01:00", first_words: "Ile kosztuje najtańsze auto z automatem?", drives: [], has_contact: false, is_example: true },
+  { id: 4, started_at: "2026-01-05T09:15:00+01:00", ended_at: "2026-01-05T09:20:00+01:00", first_words: "Chciałbym obejrzeć Golfa.", drives: [{ car_name: "Volkswagen Golf", starts_at: "2026-01-09T12:00:00+01:00" }], has_contact: false, is_example: false },
 ];
 const MANY = Array.from({ length: 40 }, (_, index) => ({ ...ROWS[1]!, id: 100 - index }));
 
@@ -36,6 +57,9 @@ class Server {
   session = false;
   rows: ConversationRow[] | number = ROWS;
   talk: Conversation | number = TALK;
+  contacts: ContactRequest[] = [];
+  contactsProblem = 0;
+  changeProblem = 0;
   login = 0;
   logout = 204;
   detail = "";
@@ -59,7 +83,24 @@ class Server {
       if (this.logout === 204) this.session = false;
       return send(this.logout);
     }
+    if (path.startsWith("/contacts")) return send(this.answerContact(path, request.postDataJSON()));
     return send(path === "/conversations" ? this.rows : this.talk);
+  }
+
+  answerContact(path: string, body: { handled: boolean } | null): unknown {
+    const contact = this.contacts.find(({ id }) => String(id) === path.split("/")[2]);
+    if (body) {
+      if (this.changeProblem) return this.changeProblem;
+      if (!contact) return 404;
+      contact.handled_at = body.handled ? NOW.toISOString() : null;
+      return 204;
+    }
+    if (this.contactsProblem) return this.contactsProblem;
+    if (path !== "/contacts") return contact ?? 404;
+    // Prawdziwy serwer też nie wysyła numeru na listę.
+    return this.contacts
+      .filter((one) => !one.handled_at)
+      .map((one) => ({ ...one, phone: undefined, handled_at: undefined }));
   }
 }
 
@@ -309,6 +350,8 @@ test("długa rozmowa przewija się, a powrót zostaje pod ręką", async ({ page
   server.rows = MANY;
   await open(page, server, "#/rozmowa/7");
   await expect(page.locator(".message")).toHaveCount(40);
+  // Czcionka doczytana w trakcie przewijania zmienia wysokość rozmowy.
+  await page.evaluate(() => document.fonts.ready);
   await page.getByRole("article").focus();
   await page.keyboard.press("End");
 
@@ -324,6 +367,180 @@ test("przykład jest podpisany i nie dzwoni", async ({ page, server }) => {
   await expect(page.getByText("Ta rozmowa jest zmyślona")).toBeVisible();
   await expect(page.getByRole("article").getByText("Przykład")).toBeVisible();
   await expect(page.locator("[href^=tel]")).toHaveCount(0);
+});
+
+const contact = (page: Page, name: string) => page.getByRole("listitem").filter({ hasText: name });
+const section = (page: Page) => page.getByRole("region", { name: "Do kontaktu" });
+
+test.describe("prośby o kontakt", () => {
+  test.beforeEach(({ server }) => {
+    server.contacts = [{ ...CREDIT }, { ...PRICE }];
+  });
+
+  test("prośby są nad rozmowami, a numer dopiero po rozwinięciu", async ({ page, server }) => {
+    await open(page, server);
+    await expect(section(page).getByRole("heading")).toHaveText("Do kontaktu2");
+    await expect(contact(page, "Marek")).toContainText("kredyt na Mazdę 6");
+    await expect(contact(page, "Marek")).toContainText("Dzisiaj, 14:22");
+    await expect(contact(page, "Ola")).toContainText("Wczoraj, 17:42");
+    const [requests, talk] = [await section(page).boundingBox(), await row(page, "Szukam rodzinnego").boundingBox()];
+    expect(requests!.y + requests!.height).toBeLessThanOrEqual(talk!.y);
+    expect((await page.locator("body").innerText()).replace(/\s/g, "")).not.toMatch(/500[23]00/);
+    await expectGoodScreen(page);
+
+    await contact(page, "Ola").getByRole("button", { name: "rozmowa o cenie" }).click();
+    await expect(page.getByRole("link", { name: "500 300 400" })).toHaveAttribute("href", "tel:+48500300400");
+    await contact(page, "Marek").getByRole("button", { name: "kredyt" }).click();
+    await expect(contact(page, "Marek")).toContainText("Rozmowa jeszcze trwa albo nie została zapisana");
+    await expectGoodScreen(page);
+
+    // Po zakończeniu rozmowy link pojawia się sam, a prośba zostaje rozwinięta.
+    const button = contact(page, "Marek").getByRole("button", { name: "kredyt" });
+    await button.focus();
+    server.contacts[0]!.conversation_id = 6;
+    await page.clock.runFor(10_000);
+    await expect(contact(page, "Marek").getByRole("link", { name: "Otwórz rozmowę" })).toHaveAttribute("href", "#/rozmowa/6");
+    await expect(button).toBeFocused();
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+  });
+
+  test("załatwiona prośba zostaje z „Cofnij” do odświeżenia strony", async ({ page, server }) => {
+    await open(page, server);
+    const change = (name: string) => contact(page, "Marek").getByRole("button", { name });
+    await change("Załatwione: Marek").focus();
+    await page.keyboard.press("Enter");
+    await expect(change("Cofnij: Marek")).toBeFocused();
+    await expect(section(page).getByRole("heading")).toHaveText("Do kontaktu1");
+    await page.clock.runFor(10_000);
+    await expect(contact(page, "Marek")).toContainText("Załatwione");
+    await expectGoodScreen(page);
+
+    await page.keyboard.press("Enter");
+    await expect(change("Załatwione: Marek")).toBeFocused();
+    await expect(section(page).getByRole("heading")).toHaveText("Do kontaktu2");
+    expect(server.contacts[0]!.handled_at).toBeNull();
+
+    for (const name of ["Marek", "Ola"]) await click(page, `Załatwione: ${name}`);
+    await expect(section(page).getByRole("heading")).toHaveText("Do kontaktu");
+    await page.reload();
+    await expect(row(page, "Szukam rodzinnego")).toBeVisible();
+    await expect(section(page)).toHaveCount(0);
+  });
+
+  test("lista pobrana przed kliknięciem nie cofa załatwionej prośby", async ({ page, server }) => {
+    await open(page, server);
+    await expect(section(page)).toBeVisible();
+    let finish = () => {};
+    const late = new Promise<void>((resolve) => (finish = resolve));
+    const old = JSON.stringify(server.answerContact("/contacts", null));
+    await page.route("**/api/staff/contacts", async (route) => {
+      await late;
+      await route.fulfill({ body: old, contentType: "application/json" });
+    }, { times: 1 });
+    await page.clock.runFor(10_000);
+    await click(page, "Załatwione: Marek");
+    await expect(contact(page, "Marek").getByRole("button", { name: "Cofnij" })).toBeVisible();
+    const answered = page.waitForResponse("**/api/staff/contacts");
+    finish();
+    await answered;
+    await page.clock.runFor(100);
+    await expect(contact(page, "Marek").getByRole("button", { name: "Cofnij" })).toBeVisible();
+    await expect(section(page).getByRole("heading")).toHaveText("Do kontaktu1");
+  });
+
+  test("nieudana zmiana zostawia prośbę i mówi o tym", async ({ page, server }) => {
+    server.changeProblem = 503;
+    await open(page, server);
+    await click(page, "Załatwione: Marek");
+    await expect(contact(page, "Marek").getByRole("alert")).toHaveText("Nie udało się zapisać. Spróbuj ponownie.");
+    await expect(section(page).getByRole("heading")).toHaveText("Do kontaktu2");
+    await expectGoodScreen(page);
+
+    server.changeProblem = 0;
+    await click(page, "Załatwione: Marek");
+    await expect(contact(page, "Marek").getByRole("alert")).toHaveText("");
+    server.changeProblem = 404;
+    await click(page, "Załatwione: Ola");
+    await expect(contact(page, "Ola").getByRole("alert")).toContainText("Tej prośby już nie ma.");
+  });
+
+  test("awaria jednej listy nie chowa drugiej", async ({ page, server }) => {
+    server.rows = 503;
+    await open(page, server);
+    await expect(contact(page, "Marek")).toBeVisible();
+    await expect(heading(page, "Nie mogę teraz pokazać rozmów")).toBeVisible();
+    await expectGoodScreen(page);
+
+    server.rows = ROWS;
+    server.contactsProblem = 503;
+    await page.clock.runFor(10_000);
+    await expect(row(page, "Szukam rodzinnego")).toBeVisible();
+    await expect(contact(page, "Marek")).toBeVisible();
+    await expect(page.getByText("Nie mogę odświeżyć próśb o kontakt.")).toBeVisible();
+    await contact(page, "Marek").getByRole("button", { name: "kredyt" }).click();
+    await expect(contact(page, "Marek")).toContainText("Nie mogę teraz pokazać numeru.");
+    server.contactsProblem = 0;
+    await click(page, "Spróbuj ponownie");
+    await expect(page.getByRole("link", { name: "500 200 300" })).toBeVisible();
+  });
+
+  test("prośba działa bez żadnej rozmowy", async ({ page, server }) => {
+    server.rows = [];
+    await open(page, server);
+    await expect(contact(page, "Marek")).toBeVisible();
+    await expect(heading(page, "Nie ma jeszcze rozmów")).toBeVisible();
+    await expectGoodScreen(page);
+  });
+
+  test("koniec sesji przy zmianie zabiera prośby z ekranu", async ({ page, server }) => {
+    await open(page, server);
+    await expect(section(page)).toBeVisible();
+    server.session = false;
+    await click(page, "Załatwione: Marek");
+    await expect(page.getByText("Sesja się skończyła. Zaloguj się ponownie.")).toBeVisible();
+    await expect(page.getByText("Marek")).toHaveCount(0);
+  });
+
+  test("z prośby do rozmowy i z powrotem", async ({ page, server }) => {
+    server.rows = ROWS.map((one) => ({ ...one, has_contact: one.id === 7 }));
+    server.talk = { ...TALK, contacts: [PRICE, { ...CREDIT, handled_at: NOW.toISOString() }] };
+    await open(page, server);
+    await expect(row(page, "Szukam rodzinnego")).toContainText("Prośba o kontakt");
+    await contact(page, "Ola").getByRole("button", { name: "rozmowa o cenie" }).click();
+    const link = contact(page, "Ola").getByRole("link", { name: "Otwórz rozmowę" });
+    await link.focus();
+    await page.keyboard.press("Enter");
+
+    const request = page.getByRole("article").getByRole("region", { name: "Prośba o kontakt: rozmowa o cenie" });
+    await expect(request).toContainText("Czeka");
+    await expect(request.getByRole("link")).toHaveAttribute("href", "tel:+48500300400");
+    await expect(page.getByRole("region", { name: "Prośba o kontakt: kredyt" })).toContainText("Załatwiona");
+    await expectGoodScreen(page);
+
+    if (isWide()) {
+      // Otwarta rozmowa pokazuje zmianę zrobioną na liście obok.
+      server.talk = { ...TALK, contacts: [{ ...PRICE, handled_at: NOW.toISOString() }] };
+      await click(page, "Załatwione: Ola");
+      await expect(request).toContainText("Załatwiona");
+    }
+    await page.goBack();
+    await expect(link).toBeFocused();
+  });
+
+  test("przykład jest podpisany i nie dzwoni", async ({ page, server }) => {
+    server.contacts = [{ ...PRICE, is_example: true }];
+    await open(page, server);
+    await contact(page, "Ola").getByRole("button", { name: "Przykład" }).click();
+    await expect(contact(page, "Ola")).toContainText("500 300 400");
+    await expect(page.locator("[href^=tel]")).toHaveCount(0);
+  });
+
+  test("długa sprawa i wiele próśb mieszczą się na ekranie", async ({ page, server }) => {
+    server.contacts = Array.from({ length: 12 }, (_, id) => ({ ...CREDIT, id, matter: "bardzodługiesłowo".repeat(7) }));
+    await open(page, server);
+    await expect(contact(page, "Marek")).toHaveCount(12);
+    await expectGoodScreen(page);
+  });
 });
 
 test.describe("telefon w innej strefie", () => {

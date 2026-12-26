@@ -1,6 +1,7 @@
 import logging
 import re
 from datetime import datetime, timedelta
+from uuid import uuid4
 
 import pytest
 from fastapi.routing import iter_route_contexts
@@ -9,6 +10,7 @@ from fastapi.testclient import TestClient
 from app import staff, staff_api
 from app.calendar_rules import TIMEZONE
 from app.cars import create_pool
+from app.contacts import ContactStore
 from app.conversations import BookedDrive, ConversationStore, Message
 from app.main import app
 from app.staff import StaffStore
@@ -20,6 +22,7 @@ OUR_PAGE = {"Origin": "http://localhost:5173"}
 LOGIN = "/api/staff/login"
 LOGOUT = "/api/staff/logout"
 LIST = "/api/staff/conversations"
+CONTACTS = "/api/staff/contacts"
 
 
 @pytest.fixture
@@ -51,6 +54,10 @@ def save_conversation(pool):
     return ConversationStore(pool).save(start, NOW, messages, [drive])
 
 
+def save_contact(pool, now=NOW):
+    return ContactStore(pool).save(uuid4(), "Anna", PHONE, "kredyt na Mazdę 6", now).id
+
+
 def staff_addresses():
     """Wszystkie adresy panelu, także te dodane w przyszłości."""
     return [
@@ -63,6 +70,7 @@ def staff_addresses():
 
 def test_every_staff_address_except_login_needs_a_session(client, pool):
     save_conversation(pool)
+    contact = save_contact(pool)
     addresses = staff_addresses()
     assert {("GET", LIST), ("GET", f"{LIST}/1"), ("POST", LOGOUT)} <= set(addresses)
 
@@ -74,6 +82,10 @@ def test_every_staff_address_except_login_needs_a_session(client, pool):
             response = client.request(method, path, headers=headers)
             assert (response.status_code, response.json()) == (401, {"detail": "Zaloguj się"}), path
         assert client.request(method, path, headers=OUR_PAGE).status_code == 401, path
+    handled = {"handled": True}
+    address = f"{CONTACTS}/{contact}/handled"
+    assert client.put(address, json=handled, headers=OUR_PAGE).status_code == 401
+    assert ContactStore(pool).get(contact, NOW).handled_at is None
 
 
 def test_session_ends_after_logout_time_and_pin_change(client, pool, monkeypatch):
@@ -149,6 +161,83 @@ def test_list_has_no_contact_data_and_opened_conversation_has(client, pool):
     assert opened.json()["messages"][0]["text"] == "Szukam Kii"
 
 
+def test_contact_list_has_no_number_and_opened_request_has(client, pool):
+    number = save_contact(pool)
+    log_in(client)
+
+    rows = client.get(CONTACTS)
+
+    assert [(row["id"], row["client_name"]) for row in rows.json()] == [(number, "Anna")]
+    assert rows.json()[0]["conversation_id"] is None
+    assert PHONE not in rows.text
+    assert client.get(f"{CONTACTS}/{number}").json()["phone"] == PHONE
+
+
+def test_conversation_keeps_its_request_after_it_is_handled(client, pool):
+    contact = save_contact(pool)
+    other = save_conversation(pool)
+    number = ConversationStore(pool).save(
+        NOW, NOW, [Message("client", "Chcę kredyt", NOW)], contact_ids=[contact]
+    )
+    log_in(client)
+    client.put(f"{CONTACTS}/{contact}/handled", json={"handled": True}, headers=OUR_PAGE)
+
+    (request,) = client.get(f"{LIST}/{number}").json()["contacts"]
+    rows = client.get(LIST)
+
+    assert (request["client_name"], request["phone"]) == ("Anna", PHONE)
+    assert request["matter"] == "kredyt na Mazdę 6"
+    assert request["handled_at"] is not None
+    assert {row["id"]: row["has_contact"] for row in rows.json()} == {number: True, other: False}
+    assert "Anna" not in rows.text
+    assert PHONE not in rows.text
+
+
+def test_handled_request_leaves_the_list_and_can_come_back(client, pool):
+    number = save_contact(pool)
+    log_in(client)
+
+    for handled, waiting in ((True, []), (True, []), (False, [number])):
+        answer = client.put(
+            f"{CONTACTS}/{number}/handled", json={"handled": handled}, headers=OUR_PAGE
+        )
+        assert (answer.status_code, answer.headers["cache-control"]) == (204, "no-store")
+        assert [row["id"] for row in client.get(CONTACTS).json()] == waiting
+
+
+@pytest.mark.parametrize("headers", [{}, {"Origin": "https://obca.example"}])
+def test_foreign_page_cannot_change_a_request(client, pool, headers):
+    number = save_contact(pool)
+    log_in(client)
+
+    answer = client.put(f"{CONTACTS}/{number}/handled", json={"handled": True}, headers=headers)
+
+    assert answer.status_code == 403
+    assert len(client.get(CONTACTS).json()) == 1
+
+
+@pytest.mark.parametrize("body", [{}, {"handled": None}, {"handled": "tak"}, {"handled": 1}])
+def test_unclear_change_is_refused(client, pool, body):
+    number = save_contact(pool)
+    log_in(client)
+
+    answer = client.put(f"{CONTACTS}/{number}/handled", json=body, headers=OUR_PAGE)
+
+    assert (answer.status_code, answer.json()) == (422, {"detail": "Niepoprawne dane"})
+    assert len(client.get(CONTACTS).json()) == 1
+
+
+def test_missing_and_expired_request_is_not_found(client, pool):
+    expired = save_contact(pool, NOW - timedelta(days=7, seconds=1))
+    log_in(client)
+
+    assert client.get(CONTACTS).json() == []
+    for number in (expired, 999, 0, -1, 2**63, "9" * 60):
+        address = f"{CONTACTS}/{number}"
+        change = client.put(f"{address}/handled", json={"handled": True}, headers=OUR_PAGE)
+        assert client.get(address).status_code == change.status_code == 404
+
+
 @pytest.mark.parametrize("number", ["999", "0", "-1", str(2**31), str(2**63), "9" * 60])
 def test_unknown_conversation_is_not_found(client, number):
     log_in(client)
@@ -190,13 +279,16 @@ def test_panel_without_a_pin_is_closed(client, database):
     assert (response.status_code, response.json()["detail"]) == (503, "Panel nie ma jeszcze PIN-u")
 
 
-@pytest.mark.parametrize("table", ["staff_sessions", "conversations"])
-def test_failed_database_gives_a_short_answer(client, database, table):
+@pytest.mark.parametrize(
+    ("table", "address"),
+    [("staff_sessions", LIST), ("conversations", LIST), ("contact_requests", CONTACTS)],
+)
+def test_failed_database_gives_a_short_answer(client, database, table, address):
     log_in(client)
     database.execute(f"DROP TABLE {table} CASCADE")
     database.commit()
 
-    response = client.get(LIST)
+    response = client.get(address)
 
     assert (response.status_code, response.json()["detail"]) == (503, "Baza chwilowo nie działa")
     assert response.headers["cache-control"] == "no-store"

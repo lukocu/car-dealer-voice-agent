@@ -339,25 +339,25 @@ Agent proponuje kontakt, zbiera dane, pyta o zgodę i zapisuje prośbę. Klient 
 
 #### Automated
 
-- [x] 1.1 Migracja działa na nowej i na istniejącej bazie: `uv run python -m app.db migrate`
-- [x] 1.2 Prośba zapisuje się raz także po powtórzeniu, a złe dane są odrzucane: `uv run pytest tests/test_contacts.py`
-- [x] 1.3 Prośba łączy się z rozmową i zostaje, gdy rozmowa się nie zapisze lub zniknie: `uv run pytest tests/test_conversations.py tests/test_transcript.py`
-- [x] 1.4 Prośby starsze niż 7 dni znikają, a przykłady i nowsze zostają: `uv run pytest tests/test_cleanup.py`
-- [x] 1.5 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .`
+- [x] 1.1 Migracja działa na nowej i na istniejącej bazie: `uv run python -m app.db migrate` — fe53200
+- [x] 1.2 Prośba zapisuje się raz także po powtórzeniu, a złe dane są odrzucane: `uv run pytest tests/test_contacts.py` — fe53200
+- [x] 1.3 Prośba łączy się z rozmową i zostaje, gdy rozmowa się nie zapisze lub zniknie: `uv run pytest tests/test_conversations.py tests/test_transcript.py` — fe53200
+- [x] 1.4 Prośby starsze niż 7 dni znikają, a przykłady i nowsze zostają: `uv run pytest tests/test_cleanup.py` — fe53200
+- [x] 1.5 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .` — fe53200
 
 #### Manual
 
-- [x] 1.6 Po migracji panel nadal pokazuje dotychczasowe rozmowy
+- [x] 1.6 Po migracji panel nadal pokazuje dotychczasowe rozmowy — fe53200
 
 ### Phase 2: Panel pracownika
 
 #### Automated
 
-- [ ] 2.1 Prośby wymagają sesji, a zmiana także naszej strony, i lista nie zawiera numeru: `uv run pytest tests/test_staff_api.py`
-- [ ] 2.2 Dwukrotne uruchomienie przykładów daje jeden zestaw i nie zmienia innych danych: `uv run pytest tests/test_examples.py`
-- [ ] 2.3 Typy, styl, testy i budowanie obu stron przechodzą: `npm run check` w `web/`
-- [ ] 2.4 Panel przechodzi testy na komputerze i telefonie, z klawiaturą i dostępnością: `npm run e2e` w `web/`
-- [ ] 2.5 Wszystkie testy Pythona i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .`
+- [x] 2.1 Prośby wymagają sesji, a zmiana także naszej strony, i lista nie zawiera numeru: `uv run pytest tests/test_staff_api.py`
+- [x] 2.2 Dwukrotne uruchomienie przykładów daje jeden zestaw i nie zmienia innych danych: `uv run pytest tests/test_examples.py`
+- [x] 2.3 Typy, styl, testy i budowanie obu stron przechodzą: `npm run check` w `web/`
+- [x] 2.4 Panel przechodzi testy na komputerze i telefonie, z klawiaturą i dostępnością: `npm run e2e` w `web/`
+- [x] 2.5 Wszystkie testy Pythona i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .`
 
 #### Manual
 

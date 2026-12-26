@@ -8,10 +8,12 @@ from datetime import datetime, timedelta
 from typing import Any, Literal
 
 import psycopg
-from psycopg.rows import dict_row
+from psycopg.rows import class_row, dict_row
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
+from app.contacts import CONTACT_FIELDS, ContactRequest
+from app.contacts import VISIBLE as CONTACT_VISIBLE
 from app.db import private_transaction
 
 KEEP_FOR = timedelta(days=7)
@@ -52,7 +54,16 @@ class Conversation:
     ended_at: datetime
     messages: tuple[Message, ...]
     drives: tuple[BookedDrive, ...]
+    contacts: tuple[ContactRequest, ...]
     is_example: bool
+
+
+@dataclass(frozen=True)
+class ExampleContact:
+    client_name: str
+    phone: str
+    matter: str
+    created_at: datetime
 
 
 @dataclass(frozen=True)
@@ -63,6 +74,7 @@ class Example:
     ended_at: datetime
     messages: tuple[Message, ...]
     drives: tuple[BookedDrive, ...] = ()
+    contact: ExampleContact | None = None
 
 
 @dataclass(frozen=True)
@@ -80,6 +92,7 @@ class ConversationRow:
     ended_at: datetime
     first_words: str = field(repr=False)
     drives: tuple[DriveTerm, ...]
+    has_contact: bool
     is_example: bool
 
 
@@ -121,20 +134,31 @@ class ConversationStore:
     def replace_examples(self, examples: Sequence[Example]) -> None:
         """Wymienia cały zestaw naraz. Prawdziwych rozmów nie dotyka."""
         with self._transaction() as connection:
+            connection.execute("DELETE FROM contact_requests WHERE is_example")
             connection.execute("DELETE FROM conversations WHERE is_example")
             for one in examples:
-                connection.execute(
+                (number,) = connection.execute(
                     "INSERT INTO conversations (started_at, ended_at, messages, drives, is_example)"
-                    " VALUES (%s, %s, %s, %s, true)",
+                    " VALUES (%s, %s, %s, %s, true) RETURNING id",
                     [one.started_at, one.ended_at, to_json(one.messages), to_json(one.drives)],
-                )
+                ).fetchone()
+                if one.contact:
+                    connection.execute(
+                        "INSERT INTO contact_requests (request_key, client_name, phone, matter,"
+                        " created_at, conversation_id, is_example)"
+                        " VALUES (gen_random_uuid(), %(client_name)s, %(phone)s, %(matter)s,"
+                        " %(created_at)s, %(conversation_id)s, true)",
+                        vars(one.contact) | {"conversation_id": number},
+                    )
 
     def list(self, now: datetime) -> list[ConversationRow]:
         """Od ostatnio zakończonej. Starsze niż 7 dni pomija, nawet gdy jeszcze są w bazie."""
         with self._transaction() as connection, connection.cursor(row_factory=dict_row) as cursor:
             rows = cursor.execute(
                 "SELECT id, started_at, ended_at, is_example, drives, jsonb_path_query_first("
-                """messages, '$[*] ? (@.role == "client").text') #>> '{}' AS first_words"""
+                """messages, '$[*] ? (@.role == "client").text') #>> '{}' AS first_words,"""
+                " EXISTS (SELECT 1 FROM contact_requests"
+                f" WHERE conversation_id = conversations.id AND {CONTACT_VISIBLE}) AS has_contact"
                 f" FROM conversations WHERE {VISIBLE} ORDER BY ended_at DESC, id DESC",
                 {"oldest": now - KEEP_FOR},
             ).fetchall()
@@ -159,11 +183,19 @@ class ConversationStore:
                 f" FROM conversations WHERE id = %(id)s AND {VISIBLE}",
                 {"id": number, "oldest": now - KEEP_FOR},
             ).fetchone()
-        if row is None:
-            return None
+            if row is None:
+                return None
+            cursor.row_factory = class_row(ContactRequest)
+            contacts = cursor.execute(
+                f"SELECT {CONTACT_FIELDS} FROM contact_requests"
+                f" WHERE conversation_id = %(id)s AND {CONTACT_VISIBLE} ORDER BY id",
+                {"id": number, "oldest": now - KEEP_FOR},
+            ).fetchall()
         messages = tuple(Message(**from_json(message, "at")) for message in row["messages"])
         drives = tuple(BookedDrive(**from_json(drive, "starts_at")) for drive in row["drives"])
-        return Conversation(**row | {"messages": messages, "drives": drives})
+        return Conversation(
+            **row | {"messages": messages, "drives": drives, "contacts": tuple(contacts)}
+        )
 
     def delete_old(self, now: datetime) -> int:
         """Usuwa rozmowy, od których końca minęło ponad 7 dni. Zwraca ich liczbę."""
