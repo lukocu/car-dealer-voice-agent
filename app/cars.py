@@ -45,26 +45,42 @@ GIVE_UP = (
 )
 NAMES = ("models", "brands")
 MAX_NEAREST = 2
-# „Zamiast” łączy się z dopełniaczem: „diesel zamiast benzyny”. Pozostałe wartości są nieodmienne.
+# „Zamiast” łączy się z dopełniaczem: „diesel zamiast benzyny”. Test pilnuje, żeby była tu każda
+# wartość z oferty, także nieodmienna.
 INSTEAD_OF = {
     "benzyna": "benzyny",
     "benzyna+LPG": "benzyny z LPG",
     "diesel": "diesla",
-    "elektryczny": "elektrycznego",
+    "elektryczny": "auta elektrycznego",
     "hybryda": "hybrydy",
     "SUV": "SUV-a",
+    "kombi": "kombi",
     "kompakt": "kompaktu",
-    "miejskie": "miejskiego",
+    "miejskie": "auta miejskiego",
     "minivan": "minivana",
     "sedan": "sedana",
     "automatyczna": "automatycznej",
     "manualna": "manualnej",
+    "4x4": "4x4",
     "przedni": "przedniego",
     "tylny": "tylnego",
+    "beżowy": "beżowego",
     "biały": "białego",
+    "brązowy": "brązowego",
     "czarny": "czarnego",
+    "czerwony": "czerwonego",
+    "niebieski": "niebieskiego",
     "srebrny": "srebrnego",
     "szary": "szarego",
+    "zielony": "zielonego",
+    "złoty": "złotego",
+    "żółty": "żółtego",
+}
+# Paliwo i nadwozie agent mówi bez nazwy pola: „to diesel zamiast hybrydy”.
+SAID_AS = {
+    "benzyna+LPG": "benzyna z LPG",
+    "elektryczny": "auto elektryczne",
+    "miejskie": "auto miejskie",
 }
 
 
@@ -253,7 +269,13 @@ def describe_unmet(near: NearCar, criteria: SearchCriteria) -> str:
 
     def instead(label: str, value: str, wanted: Sequence[str]) -> str:
         names = " lub ".join(INSTEAD_OF.get(name, name) for name in wanted)
-        return f"{label} {value} zamiast {names}"
+        return f"{label} {SAID_AS.get(value, value)} zamiast {names}"
+
+    fuel = instead("to", car.fuel, criteria.fuels)
+    if car.fuel == "benzyna" and list(criteria.fuels) == ["benzyna+LPG"]:
+        fuel = "to benzyna bez LPG"
+    elif car.fuel == "benzyna+LPG" and list(criteria.fuels) == ["benzyna"]:
+        fuel = "to benzyna z LPG"
 
     texts = {
         "min_price": "cena poniżej dolnej kwoty klienta",
@@ -264,8 +286,8 @@ def describe_unmet(near: NearCar, criteria: SearchCriteria) -> str:
         "min_power": f"mniejsza moc {car.power_hp} koni mechanicznych",
         "drives": instead("napęd", car.drive, criteria.drives),
         "transmissions": instead("skrzynia", car.transmission, criteria.transmissions),
-        "fuels": instead("silnik", car.fuel, criteria.fuels),
-        "body_types": instead("typ auta", car.body_type, criteria.body_types),
+        "fuels": fuel,
+        "body_types": instead("to", car.body_type, criteria.body_types),
         "max_price": "cena powyżej budżetu",
         "models": "inny model tej marki",
         "brands": "inna marka",

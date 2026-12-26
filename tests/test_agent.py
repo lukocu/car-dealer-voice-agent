@@ -13,6 +13,7 @@ from livekit.agents.llm import ToolError
 from app.calendar_rules import TIMEZONE
 from app.cars import (
     CHOICES,
+    INSTEAD_OF,
     Car,
     InvalidCriteria,
     NearCar,
@@ -297,6 +298,11 @@ def test_model_can_choose_exactly_the_values_from_the_offer():
     assert {(brand, model) for brand, models in OFFER_MODELS.items() for model in models} == {
         (car["brand"], car["model"]) for car in stock
     }
+
+
+def test_every_value_from_the_offer_can_follow_instead_of():
+    for name in ("BodyType", "Fuel", "Transmission", "Drive", "Colour"):
+        assert set(get_args(getattr(agent_module, name))) <= INSTEAD_OF.keys(), name
 
 
 def test_greeting_and_instructions_fit_the_offer():

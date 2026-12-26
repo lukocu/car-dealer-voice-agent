@@ -1,7 +1,7 @@
 ---
 change_id: no-match-guidance
 title: Rozmowa, gdy żadne auto nie pasuje
-status: implementing
+status: impl_reviewed
 created: 2026-12-26
 updated: 2026-12-26
 archived_at: null

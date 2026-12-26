@@ -227,6 +227,15 @@ DIALOGS = (
         ],
     ),
     Dialog(
+        "Brak auta: inne paliwo i nadwozie",
+        [
+            Turn("Szukam miejskiego auta, diesel, do 40 tysięcy.",
+                 {"body_types": ["miejskie"], "fuels": ["diesel"], "max_price": 40_000},
+                 hears=r"(?s)(?=.*to benzyna zamiast diesla)(?=.*to kombi zamiast)",
+                 never="(?i)silnik benzyna|typ auta", cards=["Opel Corsa", "Citroën C5"]),
+        ],
+    ),
+    Dialog(
         "Brak auta: pokaż inne",
         [
             Turn("Szukam SUV-a do 15 tysięcy.", {"body_types": ["SUV"], "max_price": 15_000},

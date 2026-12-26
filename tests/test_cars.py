@@ -380,8 +380,16 @@ def test_difference_is_ready_to_say(offer):
     electric = replace(first.car, fuel="elektryczny", body_type="miejskie")
     diesel_estate = SearchCriteria(["kombi", "sedan"], fuels=["diesel"])
     assert describe_unmet(NearCar(electric, ("fuels", "body_types")), diesel_estate) == (
-        "silnik elektryczny zamiast diesla, typ auta miejskie zamiast kombi lub sedana"
+        "to auto elektryczne zamiast diesla, to auto miejskie zamiast kombi lub sedana"
     )
+    petrol, gas = (replace(first.car, fuel=fuel) for fuel in ("benzyna", "benzyna+LPG"))
+    for car, wanted, text in (
+        (petrol, ["benzyna+LPG"], "to benzyna bez LPG"),
+        (gas, ["benzyna"], "to benzyna z LPG"),
+        (petrol, ["hybryda", "elektryczny"], "to benzyna zamiast hybrydy lub auta elektrycznego"),
+        (gas, ["diesel"], "to benzyna z LPG zamiast diesla"),
+    ):
+        assert describe_unmet(NearCar(car, ("fuels",)), SearchCriteria(fuels=wanted)) == text
     # Każde wymaganie ma opis, także kilka naraz.
     everything = SearchCriteria(
         *(["kombi"], ["BMW"], ["i3"], ["diesel"], ["manualna"], ["4x4"], ["biały"], ["hak"]),
