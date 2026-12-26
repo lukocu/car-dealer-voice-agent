@@ -70,6 +70,17 @@ Kolejność: zdjęcie, marka i model, rok, przebieg i kolor, paliwo, moc i skrzy
 - Po zapisie i po końcu rozmowy numer znika też z napisów. Zapisana jazda zostaje na ekranie do nowej rozmowy, a niezapisane dane znikają.
 - Na telefonie dane do sprawdzenia zastępują napisy, żeby auta i przyciski zostały widoczne. W pionie zapisana jazda jest krótsza, bez nazw pól.
 
+## Panel pracownika
+
+Osobna strona `/panel/`, z tymi samymi kolorami i czcionką. Kod: `web/src/panel/`, wygląd: `web/src/styles/panel.css`.
+
+- Od 900 px szerokości lista jest po lewej (25 rem), a rozmowa po prawej. Na mniejszym ekranie widać jedno albo drugie, a link „Rozmowy” zostaje na górze.
+- Lista ma dni, godzinę, długość, pierwsze słowa klienta i umówioną jazdę. Imię i numer są dopiero po otwarciu rozmowy.
+- Rozmowa zaczyna się od umówionej jazdy. Wypowiedzi klienta są w białych polach po prawej, a agenta zwykłym tekstem po lewej. Każda jest podpisana.
+- Urwana wypowiedź ma dopisek „przerwane”. Zmyślona rozmowa ma napis „Przykład”, a jej numeru nie da się kliknąć.
+- Wczytywanie, pusta lista, brak rozmowy i awaria mają osobne napisy. Awaria nigdy nie wygląda jak pusta lista.
+- Po powrocie z rozmowy zaznaczenie wraca na jej wiersz.
+
 ## Ruch
 
 - Porusza się tylko znak głosu, nowa karta, wysuwana karta i pojawiające się słowa.

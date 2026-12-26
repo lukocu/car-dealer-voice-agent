@@ -1,6 +1,9 @@
-import pytest
+import re
 
-from app.main import WEB_DIR
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import WEB_DIR, app
 from voice_agent.config import read_env
 
 SECRETS = (
@@ -14,7 +17,44 @@ SECRETS = (
 )
 
 
-@pytest.mark.skipif(not WEB_DIR.is_dir(), reason="strona nie jest zbudowana")
+needs_build = pytest.mark.skipif(not WEB_DIR.is_dir(), reason="strona nie jest zbudowana")
+
+
+def scripts_of(page):
+    """Treść wszystkich skryptów strony, także tych, które wczytują inne skrypty."""
+    found, waiting = {}, [(WEB_DIR / page).read_text(encoding="utf-8")]
+    while waiting:
+        for name in re.findall(r"[\w-]+\.js\b", waiting.pop()):
+            path = WEB_DIR / "assets" / name
+            if name not in found and path.is_file():
+                found[name] = path.read_text(encoding="utf-8")
+                waiting.append(found[name])
+    assert found
+    return "".join(found.values())
+
+
+@needs_build
+def test_each_page_loads_only_its_own_code():
+    client, panel = scripts_of("index.html"), scripts_of("panel/index.html")
+
+    assert "livekit" in client.lower()
+    assert "livekit" not in panel.lower()
+    assert "/api/staff" in panel
+    assert "/api/staff" not in client
+
+
+@needs_build
+def test_server_gives_both_pages():
+    client = TestClient(app)
+
+    assert "Asystent salonu" in client.get("/").text
+    panel = client.get("/panel/")
+    assert "Rozmowy z klientami" in panel.text
+    for address in re.findall(r"/assets/[\w.-]+", panel.text):
+        assert client.get(address).status_code == 200
+
+
+@needs_build
 def test_built_page_has_no_secrets():
     env = read_env()
     pages = b"".join(path.read_bytes() for path in WEB_DIR.rglob("*") if path.is_file())

@@ -12,6 +12,7 @@ import type { Conversation } from "./conversation/conversation.ts";
 import { findCurrentCar } from "./conversation/currentCar.ts";
 import { AUDIO_BLOCKED, describeDrive, describeScreen } from "./conversation/screen.ts";
 import "./styles/tokens.css";
+import "./styles/base.css";
 import "./styles/screen.css";
 import "./styles/card.css";
 

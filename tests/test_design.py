@@ -238,7 +238,7 @@ def test_website_uses_approved_tokens_and_fonts_unchanged():
 
 
 def test_website_takes_colours_and_type_sizes_from_tokens():
-    for file in ("screen.css", "card.css"):
+    for file in ("base.css", "screen.css", "card.css", "panel.css"):
         css = (WEB / "styles" / file).read_text(encoding="utf-8")
         assert re.findall(r"(?:font-size|letter-spacing): *-?[\d.]+\w*", css) == []
         assert re.findall(r"#[0-9a-fA-F]{3,8}\b|\brgb|\bhsl", css) == []
