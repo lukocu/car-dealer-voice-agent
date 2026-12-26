@@ -404,7 +404,7 @@ Zdania o terminach i podsumowanie układa program, więc odpowiedź po narzędzi
 
 #### Manual
 
-- [x] 2.9 Próbka głosu z podsumowaniem, datą i numerem z grupą „045” brzmi naturalnie dla użytkownika
+- [x] 2.9 Próbka głosu z podsumowaniem, datą i numerem z grupą „045” brzmi naturalnie dla użytkownika — 5d85554
 
 ### Phase 3: Ekran umawiania
 
@@ -430,9 +430,9 @@ Zdania o terminach i podsumowanie układa program, więc odpowiedź po narzędzi
 
 #### Manual
 
-- [x] 4.3 Co najmniej 9 z 10 rozmów kończy się poprawnym wynikiem
-- [x] 4.4 Każdy zapisany numer i termin jest dokładnie taki, jak potwierdził użytkownik
-- [x] 4.5 Ani razu nie pada zmyślony termin i nic nie zapisuje się bez zgody
+- [x] 4.3 Co najmniej 9 z 10 rozmów kończy się poprawnym wynikiem — 5d85554
+- [x] 4.4 Każdy zapisany numer i termin jest dokładnie taki, jak potwierdził użytkownik — 5d85554
+- [x] 4.5 Ani razu nie pada zmyślony termin i nic nie zapisuje się bez zgody — 5d85554
 - [ ] 4.6 Agent odpowiada zwykle w 1,5 s, a w 95% przypadków w 2,5 s
 - [ ] 4.7 Umawianie działa na telefonie, od przycisku do „Jazda umówiona”
-- [x] 4.8 Numer, data i godzina brzmią naturalnie
+- [x] 4.8 Numer, data i godzina brzmią naturalnie — 5d85554

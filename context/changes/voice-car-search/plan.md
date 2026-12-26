@@ -602,7 +602,7 @@ Prawdziwe rozmowy na komputerze i telefonie pokazują, czy S-01 spełnia wymagan
 #### Manual
 
 - [ ] 5.5 Użytkownik zaakceptował wygląd na komputerze i w rozmiarze telefonu
-- [x] 5.6 W prawdziwej rozmowie „Teraz omawiane” wskazuje właściwe auto
+- [x] 5.6 W prawdziwej rozmowie „Teraz omawiane” wskazuje właściwe auto — 5d85554
 
 ### Phase 6: Zdjęcia 50 aut
 
@@ -620,15 +620,15 @@ Prawdziwe rozmowy na komputerze i telefonie pokazują, czy S-01 spełnia wymagan
 
 #### Automated
 
-- [x] 7.1 Wszystkie testy przechodzą: `uv run pytest` oraz `npm run check` i `npm run e2e` w `web/`
-- [x] 7.2 Kontrola stylu przechodzi: `uv run ruff check .` i `uv run ruff format --check .`
-- [x] 7.3 Podsumowanie obejmuje co najmniej 40 odpowiedzi z przeglądarki: `uv run python -m probe.summarize`
+- [x] 7.1 Wszystkie testy przechodzą: `uv run pytest` oraz `npm run check` i `npm run e2e` w `web/` — 5d85554
+- [x] 7.2 Kontrola stylu przechodzi: `uv run ruff check .` i `uv run ruff format --check .` — 5d85554
+- [x] 7.3 Podsumowanie obejmuje co najmniej 40 odpowiedzi z przeglądarki: `uv run python -m probe.summarize` — 5d85554
 
 #### Manual
 
-- [x] 7.4 Co najmniej 9 z 10 rozmów kończy się poprawnie, a żadna cena nie jest spoza oferty
+- [x] 7.4 Co najmniej 9 z 10 rozmów kończy się poprawnie, a żadna cena nie jest spoza oferty — 5d85554
 - [ ] 7.5 Mediana odpowiedzi wynosi najwyżej 1,5 s, a 95% najwyżej 2,5 s
-- [x] 7.6 Prognoza kosztu 100 rozmów po 5 minut nie przekracza 10 USD miesięcznie albo użytkownik zaakceptował opisane ograniczenie
+- [x] 7.6 Prognoza kosztu 100 rozmów po 5 minut nie przekracza 10 USD miesięcznie albo użytkownik zaakceptował opisane ograniczenie — 5d85554
 - [ ] 7.7 Rozmowa i karty działają na telefonie użytkownika
 - [ ] 7.8 Przerywanie działa w słuchawkach i na głośniku
 - [ ] 7.9 Czytnik ekranu nie zagłusza agenta albo ogłasza tylko łączenie, wyłączony mikrofon, problemy i koniec
