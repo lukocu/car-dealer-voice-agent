@@ -222,11 +222,11 @@ Baza się nie zmienia. Wycofanie to cofnięcie commitów.
 
 #### Automated
 
-- [x] 2.1 Testy agenta, instrukcji i blokady cen przechodzą: `uv run pytest tests/test_agent.py tests/test_price_guard.py`
-- [x] 2.2 Pisane rozmowy: każda nowa co najmniej 9 z 10 przebiegów poprawnie, a cały zestaw co najmniej 90%, bez cen spoza oferty i zapisów bez zgody: `uv run python -m probe.check_dialogs`
-- [x] 2.3 Zdanie o braku auta nie jest zastępowane przez blokadę cen w żadnym przebiegu nowych rozmów
-- [x] 2.4 Próba celowego zepsucia wskazówki, różnicy i kart zapala testy
-- [x] 2.5 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .`
+- [x] 2.1 Testy agenta, instrukcji i blokady cen przechodzą: `uv run pytest tests/test_agent.py tests/test_price_guard.py` — bbb7e01
+- [x] 2.2 Pisane rozmowy: każda nowa co najmniej 9 z 10 przebiegów poprawnie, a cały zestaw co najmniej 90%, bez cen spoza oferty i zapisów bez zgody: `uv run python -m probe.check_dialogs` — bbb7e01
+- [x] 2.3 Zdanie o braku auta nie jest zastępowane przez blokadę cen w żadnym przebiegu nowych rozmów — bbb7e01
+- [x] 2.4 Próba celowego zepsucia wskazówki, różnicy i kart zapala testy — bbb7e01
+- [x] 2.5 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .` — bbb7e01
 
 #### Manual
 
