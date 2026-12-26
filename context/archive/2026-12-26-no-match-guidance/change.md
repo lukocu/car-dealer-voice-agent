@@ -1,10 +1,10 @@
 ---
 change_id: no-match-guidance
 title: Rozmowa, gdy żadne auto nie pasuje
-status: impl_reviewed
+status: archived
 created: 2026-12-26
 updated: 2026-12-26
-archived_at: null
+archived_at: 2026-12-26T19:53:34Z
 ---
 
 ## Notes
