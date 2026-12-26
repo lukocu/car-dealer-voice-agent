@@ -1,14 +1,16 @@
-"""Zapis rozmowy dla pracownika: wypowiedzi i umówione jazdy, zbierane w pamięci do końca."""
+"""Zapis rozmowy dla pracownika: wypowiedzi, jazdy i prośby, zbierane w pamięci do końca."""
 
 import asyncio
 import logging
 from collections.abc import Callable
 from datetime import date, datetime
+from uuid import UUID
 
 from livekit.agents import AgentSession, ConversationItemAddedEvent
 from livekit.agents.llm import ChatMessage
 
 from app.calendar_rules import TIMEZONE, TakenSlot
+from app.contacts import ContactRequest, ContactStore
 from app.conversations import BookedDrive, ConversationStore, ConversationsUnavailable, Message
 from app.drives import Drive
 from voice_agent.booking import Drives
@@ -28,6 +30,8 @@ class Transcript:
         self._messages: list[Message] = []
         # Powtórzony zapis zwraca tę samą jazdę, więc liczy się jej numer.
         self._drives: dict[int, BookedDrive] = {}
+        # Prośba jest już w bazie. Po rozmowie trzeba ją tylko z nią połączyć.
+        self._contact_ids: set[int] = set()
         self._saved = False
 
     def attach(self, session: AgentSession) -> None:
@@ -47,6 +51,9 @@ class Transcript:
             drive.car_name, drive.starts_at, drive.client_name, drive.phone
         )
 
+    def add_contact(self, contact: ContactRequest) -> None:
+        self._contact_ids.add(contact.id)
+
     async def finish(self, session: AgentSession) -> None:
         """Zapisuje rozmowę po jej końcu. Awaria bazy nie zatrzymuje zamykania."""
         ended_at = max(self._clock(), self._started_at)
@@ -60,6 +67,7 @@ class Transcript:
             await asyncio.to_thread(
                 self._store.save,
                 *(self._started_at, ended_at, tuple(self._messages), tuple(self._drives.values())),
+                tuple(self._contact_ids),
             )
         except ConversationsUnavailable:
             logger.error("Rozmowa nie trafiła do panelu, bo baza nie działa")
@@ -81,3 +89,18 @@ class RecordedDrives:
         drive = self._drives.save(car_id, day, hour, client_name, phone, now)
         self._transcript.add_drive(drive)
         return drive
+
+
+class RecordedContacts:
+    """Prośby w bazie, a każda zapisana łączy się potem z zapisem rozmowy."""
+
+    def __init__(self, contacts: ContactStore, transcript: Transcript) -> None:
+        self._contacts = contacts
+        self._transcript = transcript
+
+    def save(
+        self, key: UUID, client_name: str, phone: str, matter: str, now: datetime
+    ) -> ContactRequest:
+        contact = self._contacts.save(key, client_name, phone, matter, now)
+        self._transcript.add_contact(contact)
+        return contact

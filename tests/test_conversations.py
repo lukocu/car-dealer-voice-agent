@@ -1,11 +1,13 @@
 import logging
 from datetime import datetime, timedelta
+from uuid import uuid4
 
 import psycopg
 import pytest
 
 from app.calendar_rules import TIMEZONE
 from app.cars import create_pool
+from app.contacts import ContactStore
 from app.conversations import (
     HIDDEN_NUMBER,
     BookedDrive,
@@ -38,6 +40,18 @@ def save(store, ended_at=NOW, messages=MESSAGES, drives=()):
     return store.save(ended_at - timedelta(minutes=3), ended_at, messages, drives)
 
 
+def ask_for_contact(database_url):
+    with create_pool(database_url) as pool:
+        return ContactStore(pool).save(uuid4(), "Anna", PHONE, "kredyt", NOW).id
+
+
+def linked(database):
+    query = "SELECT id, conversation_id FROM contact_requests ORDER BY id"
+    found = database.execute(query).fetchall()
+    database.commit()
+    return found
+
+
 def make_example(database, number):
     database.execute("UPDATE conversations SET is_example = true WHERE id = %s", [number])
     database.commit()
@@ -51,6 +65,38 @@ def test_opened_conversation_matches_what_was_saved(store):
     assert (conversation.started_at, conversation.ended_at) == (NOW - timedelta(minutes=3), NOW)
     assert not conversation.is_example
     assert store.get(999, NOW) is None
+
+
+def test_requests_from_the_conversation_lead_to_it(store, database, empty_database_url):
+    first, other, second = (ask_for_contact(empty_database_url) for _ in range(3))
+
+    number = store.save(NOW, NOW, MESSAGES, (), [first, second])
+
+    assert linked(database) == [(first, number), (other, None), (second, number)]
+
+
+def test_request_stays_without_the_conversation(store, database, empty_database_url):
+    contact = ask_for_contact(empty_database_url)
+    # Rozmowa nie zapisuje się, bo nie ma w niej żadnej wypowiedzi.
+    with pytest.raises(ConversationsUnavailable):
+        store.save(NOW, NOW, (), (), [contact])
+    assert linked(database) == [(contact, None)]
+
+    store.save(NOW, NOW, MESSAGES, (), [contact])
+    store.delete_old(NOW + timedelta(days=8))
+    assert linked(database) == [(contact, None)]
+
+
+def test_failed_link_does_not_leave_half_a_save(store, database, empty_database_url):
+    contact = ask_for_contact(empty_database_url)
+    database.execute("ALTER TABLE contact_requests ADD CHECK (conversation_id IS NULL)")
+    database.commit()
+
+    with pytest.raises(ConversationsUnavailable):
+        store.save(NOW, NOW, MESSAGES, (), [contact])
+
+    assert store.list(NOW) == []
+    assert linked(database) == [(contact, None)]
 
 
 def test_list_has_client_words_and_drive_but_no_contact_data(store):

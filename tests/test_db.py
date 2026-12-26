@@ -88,6 +88,7 @@ def test_migrations_run_once(empty_database_url):
             "002_trial_drives.sql",
             "003_conversations.sql",
             "004_staff.sql",
+            "005_contact_requests.sql",
         ]
         assert migrate(connection) == []
 

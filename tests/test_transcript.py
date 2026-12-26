@@ -2,6 +2,7 @@ import asyncio
 import logging
 from datetime import date, datetime
 from types import SimpleNamespace
+from uuid import UUID
 
 import pytest
 from livekit import rtc
@@ -11,10 +12,11 @@ from livekit.agents.voice.io import AudioOutput, AudioOutputCapabilities
 
 from app.calendar_rules import TIMEZONE
 from app.cars import create_pool
+from app.contacts import ContactRequest, ContactsUnavailable
 from app.conversations import ConversationStore, ConversationsUnavailable
 from probe.memory_drives import MemoryDrives
 from voice_agent import transcript as transcript_module
-from voice_agent.transcript import RecordedDrives, Transcript
+from voice_agent.transcript import RecordedContacts, RecordedDrives, Transcript
 
 NOW = datetime(2026, 9, 7, 12, tzinfo=TIMEZONE)
 
@@ -24,8 +26,8 @@ class FakeStore:
         self.saved = []
         self.failure = failure
 
-    def save(self, started_at, ended_at, messages, drives):
-        self.saved.append((started_at, ended_at, messages, drives))
+    def save(self, started_at, ended_at, messages, drives, contact_ids):
+        self.saved.append((started_at, ended_at, messages, drives, contact_ids))
         if self.failure:
             raise self.failure
 
@@ -70,12 +72,12 @@ def test_only_what_was_really_said_is_saved():
 
     finish(transcript)
 
-    ((_, _, messages, drives),) = store.saved
+    ((_, _, messages, drives, contact_ids),) = store.saved
     assert [(m.role, m.text, m.at, m.interrupted) for m in messages] == [
         ("assistant", "Dzień dobry", NOW, True),
         ("client", "Szukam kombi", NOW, False),
     ]
-    assert drives == ()
+    assert (drives, contact_ids) == ((), ())
 
 
 def test_silent_client_leaves_no_conversation():
@@ -106,11 +108,39 @@ def test_repeated_drive_is_in_the_conversation_once():
     save(car_id=2, hour=11)
     finish(transcript)
 
-    ((*_, drives),) = store.saved
+    ((*_, drives, _),) = store.saved
     assert [(d.car_name, d.starts_at.hour, d.client_name, d.phone) for d in drives] == [
         ("Kia Ceed", 10, "Anna", "512345678"),
         ("Seat Leon", 11, "Anna", "512345678"),
     ]
+
+
+class FakeContacts:
+    """Ten sam klucz daje tę samą prośbę, jak w bazie."""
+
+    def __init__(self):
+        self.saved = {}
+
+    def save(self, key, client_name, phone, matter, now):
+        if key.int == 0:
+            raise ContactsUnavailable
+        number = self.saved.setdefault(key, len(self.saved) + 7)
+        return ContactRequest(number, client_name, matter, now, None, False, phone, None)
+
+
+def test_only_saved_requests_are_linked_to_the_conversation():
+    transcript, store = make()
+    say(transcript, "user", "Tak")
+    contacts = RecordedContacts(FakeContacts(), transcript)
+
+    for key in (1, 1, 2):
+        contacts.save(UUID(int=key), "Anna", "512345678", "kredyt", NOW)
+    with pytest.raises(ContactsUnavailable):
+        contacts.save(UUID(int=0), "Anna", "512345678", "kredyt", NOW)
+    finish(transcript)
+
+    ((*_, contact_ids),) = store.saved
+    assert sorted(contact_ids) == [7, 8]
 
 
 def test_clock_set_back_does_not_lose_the_conversation():
@@ -203,7 +233,7 @@ def test_real_session_keeps_the_sentence_cut_by_leaving(library_closes_too):
 
     asyncio.run(run())
 
-    ((_, _, messages, _),) = store.saved
+    ((_, _, messages, *_),) = store.saved
     assert [(m.role, m.text, m.interrupted) for m in messages] == [
         ("client", "Szukam kombi", False),
         ("assistant", "Mamy dwa", True),

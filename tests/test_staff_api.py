@@ -193,7 +193,7 @@ def test_panel_without_a_pin_is_closed(client, database):
 @pytest.mark.parametrize("table", ["staff_sessions", "conversations"])
 def test_failed_database_gives_a_short_answer(client, database, table):
     log_in(client)
-    database.execute(f"DROP TABLE {table}")
+    database.execute(f"DROP TABLE {table} CASCADE")
     database.commit()
 
     response = client.get(LIST)

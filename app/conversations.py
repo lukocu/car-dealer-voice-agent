@@ -102,14 +102,20 @@ class ConversationStore:
         ended_at: datetime,
         messages: Sequence[Message],
         drives: Sequence[BookedDrive] = (),
+        contact_ids: Sequence[int] = (),
     ) -> int:
-        """Zapisuje całą rozmowę naraz i zwraca jej numer."""
+        """Zapisuje całą rozmowę naraz, łączy z nią prośby o kontakt i zwraca jej numer."""
         with self._transaction() as connection:
             (number,) = connection.execute(
                 "INSERT INTO conversations (started_at, ended_at, messages, drives)"
                 " VALUES (%s, %s, %s, %s) RETURNING id",
                 [started_at, ended_at, to_json(messages), to_json(drives)],
             ).fetchone()
+            if contact_ids:
+                connection.execute(
+                    "UPDATE contact_requests SET conversation_id = %s WHERE id = ANY(%s)",
+                    [number, list(contact_ids)],
+                )
             return number
 
     def replace_examples(self, examples: Sequence[Example]) -> None:

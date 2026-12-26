@@ -153,8 +153,9 @@ def test_entrypoint_never_records_audio_and_saves_text_unless_disabled(
         def __init__(self, pool):
             assert pool == "pula"
 
-        def save(self, started_at, ended_at, messages, drives):
+        def save(self, started_at, ended_at, messages, drives, contact_ids):
             assert [message.text for message in messages] == ["Dzień dobry"]
+            assert contact_ids == ()
             events.append("zapis")
 
     monkeypatch.setattr(main, "SESSIONS_DIR", tmp_path)

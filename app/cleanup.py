@@ -1,4 +1,7 @@
-"""Usuwanie danych klientów po 7 dniach: rozmów i umówionych jazd. Także wygasłych sesji panelu."""
+"""Usuwanie danych klientów po 7 dniach: rozmów, jazd i próśb o kontakt.
+
+Usuwa też wygasłe sesje panelu.
+"""
 
 import json
 import logging
@@ -9,6 +12,7 @@ from pathlib import Path
 from psycopg_pool import ConnectionPool
 
 from app.calendar_rules import TIMEZONE
+from app.contacts import ContactStore, ContactsUnavailable
 from app.conversations import ConversationStore, ConversationsUnavailable
 from app.drives import DriveStore, DrivesUnavailable
 from app.staff import StaffStore, StaffUnavailable
@@ -35,6 +39,10 @@ def clean_up(pool: ConnectionPool, sessions_dir: Path) -> None:
         DriveStore(pool).delete_old(now)
     except DrivesUnavailable:
         logger.error("Stare jazdy nie zostały usunięte, następna próba później")
+    try:
+        ContactStore(pool).delete_old(now)
+    except ContactsUnavailable:
+        logger.error("Stare prośby o kontakt nie zostały usunięte, następna próba później")
     try:
         StaffStore(pool).delete_expired(now)
     except StaffUnavailable:
