@@ -1,4 +1,4 @@
-"""Usuwanie danych klientów po 7 dniach: tekstów rozmów i umówionych jazd."""
+"""Usuwanie danych klientów po 7 dniach: rozmów i umówionych jazd."""
 
 import json
 import logging
@@ -9,6 +9,7 @@ from pathlib import Path
 from psycopg_pool import ConnectionPool
 
 from app.calendar_rules import TIMEZONE
+from app.conversations import ConversationStore, ConversationsUnavailable
 from app.drives import DriveStore, DrivesUnavailable
 
 TEXT_DAYS = 7
@@ -24,8 +25,13 @@ def clean_up(pool: ConnectionPool, sessions_dir: Path) -> None:
         forget_old_texts(sessions_dir)
     except OSError as error:
         logger.error("Usuwanie tekstów rozmów: %s", type(error).__name__)
+    now = datetime.now(TIMEZONE)
     try:
-        DriveStore(pool).delete_old(datetime.now(TIMEZONE))
+        ConversationStore(pool).delete_old(now)
+    except ConversationsUnavailable:
+        logger.error("Stare rozmowy nie zostały usunięte, następna próba później")
+    try:
+        DriveStore(pool).delete_old(now)
     except DrivesUnavailable:
         logger.error("Stare jazdy nie zostały usunięte, następna próba później")
 

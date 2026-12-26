@@ -47,7 +47,7 @@ Gdy klient chce zapytać o auto po godzinach pracy salonu, nikt nie odbiera. Age
 | S-02 | access-link | klient zaczyna rozmowę z linku z kodem dostępu | S-01 | US-01, FR-001 | proposed |
 | S-03 | no-match-guidance | klient słyszy, że nic nie pasuje, i ustala, z czego może zrezygnować | S-01 | US-02, FR-002 | proposed |
 | S-04 | test-drive-booking | klient wybiera auto i wolny termin, potwierdza dane i zapisuje jazdę | S-01 | US-01, FR-004, FR-005 | in-progress |
-| S-05 | staff-conversation-view | pracownik loguje się do panelu i czyta zapis rozmowy | S-01 | US-04, FR-007, FR-008 | proposed |
+| S-05 | staff-conversation-view | pracownik loguje się do panelu i czyta zapis rozmowy | S-01 | US-04, FR-007, FR-008 | in-progress |
 | S-06 | contact-request | klient zostawia prośbę o kontakt, a pracownik widzi ją w panelu | S-05 | US-03, FR-006 | proposed |
 | S-07 | sales-chance-summary | pracownik widzi szansę na sprzedaż z uzasadnieniem i powód braku rezerwacji | S-04, S-05 | US-04, FR-008 | proposed |
 | S-08 | staff-calendar | pracownik widzi umówione jazdy w swoim kalendarzu | S-04 | US-01, FR-009 | proposed |
@@ -167,7 +167,7 @@ Stan kodu na `2026-12-25`, sprawdzony w plikach i potwierdzony przez użytkownik
 - **Blockers:** —
 - **Unknowns:** —
 - **Risk:** Zapisy zawierają dane klientów, więc logowanie i usuwanie danych powstają razem z panelem, a nie po nim.
-- **Status:** proposed
+- **Status:** in-progress
 
 ### S-06: Prośba o kontakt
 

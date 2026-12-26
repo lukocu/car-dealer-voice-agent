@@ -97,6 +97,7 @@ def test_entrypoint_never_records_audio_and_saves_text_unless_disabled(
     value, saved, in_console, monkeypatch, tmp_path
 ):
     started, recorders, shutdown, offers = {}, [], [], []
+    events, handlers = [], []
     if value is None:
         monkeypatch.delenv("PROBE_SAVE_TRANSCRIPT", raising=False)
     else:
@@ -107,8 +108,11 @@ def test_entrypoint_never_records_audio_and_saves_text_unless_disabled(
             recorders.append(self)
 
     class FakeSession:
-        def on(self, *_):
-            pass
+        def on(self, _, handler):
+            handlers.append(handler)
+
+        async def aclose(self):
+            events.append("koniec sesji")
 
         def shutdown(self):
             pass
@@ -142,21 +146,35 @@ def test_entrypoint_never_records_audio_and_saves_text_unless_disabled(
 
         def close(self):
             self.is_open = False
+            events.append("zamknięcie bazy")
+
+    class FakeConversations:
+        def __init__(self, pool):
+            assert pool == "pula"
+
+        def save(self, started_at, ended_at, messages, drives):
+            assert [message.text for message in messages] == ["Dzień dobry"]
+            events.append("zapis")
 
     monkeypatch.setattr(main, "SESSIONS_DIR", tmp_path)
     monkeypatch.setattr(main, "SessionRecorder", SpyRecorder)
     monkeypatch.setattr(main, "load_settings", lambda: SETTINGS)
     monkeypatch.setattr(main, "load_database_url", lambda: "adres")
     monkeypatch.setattr(main, "Offer", FakeOffer)
+    monkeypatch.setattr(main, "ConversationStore", FakeConversations)
     cleaned = []
     monkeypatch.setattr(main, "clean_up", lambda *arguments: cleaned.append(arguments))
     monkeypatch.setattr(main, "build_session", lambda *_: FakeSession())
     context = FakeContext()
     opened = []
+    message = ChatMessage(role="user", content=["Dzień dobry"])
+    said = ConversationItemAddedEvent(item=message)
 
     async def run():
         await main.entrypoint(context)
         opened.append(offers[0].is_open)
+        for handler in handlers:
+            handler(said)
         await shutdown[0]()
 
     asyncio.run(run())
@@ -171,7 +189,9 @@ def test_entrypoint_never_records_audio_and_saves_text_unless_disabled(
     assert opened == [True]
     assert not offers[0].is_open
     assert cleaned == [("pula", tmp_path)]
-    message = ChatMessage(role="user", content=["Dzień dobry"])
-    recorders[0].on_item(ConversationItemAddedEvent(item=message))
+    # Do panelu trafiają tylko rozmowy z przeglądarki, przed zamknięciem bazy.
+    in_panel = saved and not in_console
+    assert events == [*(["koniec sesji", "zapis"] if in_panel else []), "zamknięcie bazy"]
+    recorders[0].on_item(said)
     (path,) = tmp_path.iterdir()
     assert ("Dzień dobry" in path.read_text(encoding="utf-8")) is saved

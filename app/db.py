@@ -2,14 +2,17 @@
 
 import argparse
 import csv
+import logging
 import sys
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 import psycopg
 from psycopg import sql
 from psycopg.types.json import Jsonb
+from psycopg_pool import ConnectionPool
 
 from voice_agent.config import PROJECT_ROOT, ConfigError, load_database_url
 
@@ -39,6 +42,8 @@ NUMBER_COLUMNS = (
 )
 CAR_COLUMNS = (*NUMBER_COLUMNS, *TEXT_COLUMNS, "engine_cm3", "features", "status")
 
+logger = logging.getLogger(__name__)
+
 
 class OfferError(Exception):
     """Plik z ofertą jest niepoprawny. Komunikat mówi, co poprawić."""
@@ -46,6 +51,19 @@ class OfferError(Exception):
 
 def connect(url: str) -> psycopg.Connection:
     return psycopg.connect(url, connect_timeout=CONNECT_TIMEOUT_S)
+
+
+@contextmanager
+def private_transaction(
+    pool: ConnectionPool, name: str, failure: type[Exception]
+) -> Iterator[psycopg.Connection]:
+    """Jedna transakcja. Komunikat bazy może zawierać dane klienta, więc go nie podajemy."""
+    try:
+        with pool.connection() as connection:
+            yield connection
+    except psycopg.Error as error:
+        logger.error("%s: %s", name, type(error).__name__)
+        raise failure from None
 
 
 def migrate(connection: psycopg.Connection, directory: Path = MIGRATIONS_DIR) -> list[str]:

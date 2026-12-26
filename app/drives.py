@@ -1,8 +1,6 @@
 """Zajęte terminy i zapis jazd próbnych w bazie."""
 
-import logging
-from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
@@ -11,6 +9,7 @@ from psycopg.rows import class_row
 from psycopg_pool import ConnectionPool
 
 from app.calendar_rules import DRIVES_AT_ONCE, TIMEZONE, TakenSlot, free_hours, slot_start
+from app.db import private_transaction
 
 # Dowolna stała liczba, inna niż przy zmianach tabel: zapisy jazd czekają na siebie.
 BOOKING_LOCK = 20261226
@@ -18,8 +17,6 @@ MAX_UPCOMING_DRIVES = 2
 KEEP_DAYS = 7
 
 DRIVE_FIELDS = "id, car_id, car_name, starts_at, client_name, phone"
-
-logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -63,15 +60,8 @@ class DriveStore:
     def __init__(self, pool: ConnectionPool) -> None:
         self._pool = pool
 
-    @contextmanager
-    def _connection(self) -> Iterator[psycopg.Connection]:
-        """Jedna transakcja. Komunikat bazy może zawierać numer telefonu, więc go nie podajemy."""
-        try:
-            with self._pool.connection() as connection:
-                yield connection
-        except psycopg.Error as error:
-            logger.error("Baza jazd: %s", type(error).__name__)
-            raise DrivesUnavailable from None
+    def _connection(self) -> AbstractContextManager[psycopg.Connection]:
+        return private_transaction(self._pool, "Baza jazd", DrivesUnavailable)
 
     def taken(self, first: date, last: date) -> list[TakenSlot]:
         """Zajęte terminy od pierwszego do ostatniego dnia włącznie."""

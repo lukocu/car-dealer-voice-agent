@@ -425,8 +425,8 @@ Zdania o terminach i podsumowanie układa program, więc odpowiedź po narzędzi
 
 #### Automated
 
-- [x] 4.1 Testy podsumowania przechodzą: `uv run pytest tests/test_summarize.py`
-- [x] 4.2 Raport nie zawiera numerów telefonu ani treści rozmów
+- [x] 4.1 Testy podsumowania przechodzą: `uv run pytest tests/test_summarize.py` — 713d227
+- [x] 4.2 Raport nie zawiera numerów telefonu ani treści rozmów — 713d227
 
 #### Manual
 

@@ -1,0 +1,170 @@
+"""Zakończone rozmowy w bazie. Znikają po 7 dniach, a zmyślone przykłady zostają."""
+
+import re
+from collections.abc import Sequence
+from contextlib import AbstractContextManager
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from typing import Any, Literal
+
+import psycopg
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+from psycopg_pool import ConnectionPool
+
+from app.db import private_transaction
+
+KEEP_FOR = timedelta(days=7)
+FIRST_WORDS_LENGTH = 160
+HIDDEN_NUMBER = "[numer]"
+
+# Dziewięć cyfr z odstępami lub kreskami albo trzy trójki po przecinku, także z „+48”.
+# Kolejna trójka oznacza dwie kwoty obok siebie, np. „100 000, 120 000”, a nie telefon.
+PHONE = re.compile(
+    r"(?<!\d)(?:\+?48[\s–-]*)?"
+    r"(?:[1-9](?:[\s–-]*\d){8}|[1-9]\d{2}[\s.,–-]+\d{3}[\s.,–-]+\d{3})"
+    r"(?!\d|\s\d{3}(?!\d))"
+)
+VISIBLE = "(is_example OR ended_at >= %(oldest)s)"
+
+
+@dataclass(frozen=True)
+class Message:
+    role: Literal["client", "assistant"]
+    # Treści i danych klienta nie widać, gdy ktoś wypisze rozmowę w logu.
+    text: str = field(repr=False)
+    at: datetime
+    interrupted: bool = False
+
+
+@dataclass(frozen=True)
+class BookedDrive:
+    car_name: str
+    starts_at: datetime
+    client_name: str = field(repr=False)
+    phone: str = field(repr=False)
+
+
+@dataclass(frozen=True)
+class Conversation:
+    id: int
+    started_at: datetime
+    ended_at: datetime
+    messages: tuple[Message, ...]
+    drives: tuple[BookedDrive, ...]
+    is_example: bool
+
+
+@dataclass(frozen=True)
+class DriveTerm:
+    car_name: str
+    starts_at: datetime
+
+
+@dataclass(frozen=True)
+class ConversationRow:
+    """Rozmowa na liście: bez imienia, telefonu i pełnej treści."""
+
+    id: int
+    started_at: datetime
+    ended_at: datetime
+    first_words: str = field(repr=False)
+    drives: tuple[DriveTerm, ...]
+    is_example: bool
+
+
+class ConversationsUnavailable(Exception):
+    """Baza nie odpowiada. To nie znaczy, że nie ma rozmów."""
+
+
+class ConversationStore:
+    """Rozmowy w bazie. Korzysta z otwartej puli, np. `offer.pool`."""
+
+    def __init__(self, pool: ConnectionPool) -> None:
+        self._pool = pool
+
+    def _transaction(self) -> AbstractContextManager[psycopg.Connection]:
+        return private_transaction(self._pool, "Baza rozmów", ConversationsUnavailable)
+
+    def save(
+        self,
+        started_at: datetime,
+        ended_at: datetime,
+        messages: Sequence[Message],
+        drives: Sequence[BookedDrive] = (),
+    ) -> int:
+        """Zapisuje całą rozmowę naraz i zwraca jej numer."""
+        with self._transaction() as connection:
+            (number,) = connection.execute(
+                "INSERT INTO conversations (started_at, ended_at, messages, drives)"
+                " VALUES (%s, %s, %s, %s) RETURNING id",
+                [started_at, ended_at, to_json(messages), to_json(drives)],
+            ).fetchone()
+            return number
+
+    def list(self, now: datetime) -> list[ConversationRow]:
+        """Od ostatnio zakończonej. Starsze niż 7 dni pomija, nawet gdy jeszcze są w bazie."""
+        with self._transaction() as connection, connection.cursor(row_factory=dict_row) as cursor:
+            rows = cursor.execute(
+                "SELECT id, started_at, ended_at, is_example, drives, jsonb_path_query_first("
+                """messages, '$[*] ? (@.role == "client").text') #>> '{}' AS first_words"""
+                f" FROM conversations WHERE {VISIBLE} ORDER BY ended_at DESC, id DESC",
+                {"oldest": now - KEEP_FOR},
+            ).fetchall()
+        return [
+            ConversationRow(
+                **row
+                | {
+                    "first_words": first_words(row["first_words"] or ""),
+                    "drives": tuple(
+                        DriveTerm(drive["car_name"], datetime.fromisoformat(drive["starts_at"]))
+                        for drive in row["drives"]
+                    ),
+                }
+            )
+            for row in rows
+        ]
+
+    def get(self, number: int, now: datetime) -> Conversation | None:
+        with self._transaction() as connection, connection.cursor(row_factory=dict_row) as cursor:
+            row = cursor.execute(
+                "SELECT id, started_at, ended_at, messages, drives, is_example"
+                f" FROM conversations WHERE id = %(id)s AND {VISIBLE}",
+                {"id": number, "oldest": now - KEEP_FOR},
+            ).fetchone()
+        if row is None:
+            return None
+        messages = tuple(Message(**from_json(message, "at")) for message in row["messages"])
+        drives = tuple(BookedDrive(**from_json(drive, "starts_at")) for drive in row["drives"])
+        return Conversation(**row | {"messages": messages, "drives": drives})
+
+    def delete_old(self, now: datetime) -> int:
+        """Usuwa rozmowy, od których końca minęło ponad 7 dni. Zwraca ich liczbę."""
+        with self._transaction() as connection:
+            return connection.execute(
+                f"DELETE FROM conversations WHERE NOT {VISIBLE}", {"oldest": now - KEEP_FOR}
+            ).rowcount
+
+
+def to_json(items: Sequence[Message | BookedDrive]) -> Jsonb:
+    return Jsonb(
+        [
+            {
+                name: value.isoformat() if isinstance(value, datetime) else value
+                for name, value in vars(item).items()
+            }
+            for item in items
+        ]
+    )
+
+
+def from_json(item: dict[str, Any], time_name: str) -> dict[str, Any]:
+    return item | {time_name: datetime.fromisoformat(item[time_name])}
+
+
+def first_words(text: str) -> str:
+    """Początek rozmowy na listę. Numer telefonu widać dopiero po otwarciu rozmowy."""
+    hidden = PHONE.sub(HIDDEN_NUMBER, text)
+    if len(hidden) <= FIRST_WORDS_LENGTH:
+        return hidden
+    return hidden[:FIRST_WORDS_LENGTH].rstrip() + "…"

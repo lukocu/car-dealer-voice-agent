@@ -15,8 +15,10 @@ from livekit import rtc
 from livekit.agents import AgentServer, AgentSession, JobContext, cli, inference
 from livekit.agents.voice.room_io import RoomOptions
 
+from app.calendar_rules import TIMEZONE
 from app.cars import Car, Offer, format_price
 from app.cleanup import clean_up
+from app.conversations import ConversationStore
 from app.drives import DriveStore
 from voice_agent.agent import DealerAgent
 from voice_agent.booking import DriveView
@@ -35,6 +37,7 @@ from voice_agent.metrics import SessionRecorder
 from voice_agent.private_logs import hide_client_data
 from voice_agent.services import build_llm, build_stt, build_tts
 from voice_agent.speech import speak_naturally
+from voice_agent.transcript import RecordedDrives, Transcript
 
 PHOTOS_FILE = PROJECT_ROOT / "design" / "photos.json"
 CLIENT_ABSENCE_LIMIT_S = 60.0
@@ -105,19 +108,30 @@ async def entrypoint(ctx: JobContext) -> None:
     hide_client_data()
     session = build_session(load_settings())
     path = SESSIONS_DIR / f"{datetime.now():%Y%m%d-%H%M%S}.jsonl"
-    recorder = SessionRecorder(path, os.environ.get("PROBE_SAVE_TRANSCRIPT") != "0")
+    save_text = os.environ.get("PROBE_SAVE_TRANSCRIPT") != "0"
+    recorder = SessionRecorder(path, save_text)
     recorder.attach(session)
     offer = Offer(load_database_url())
     offer.open()
     # W tle, żeby klient nie czekał na powitanie.
     cleaning = asyncio.create_task(asyncio.to_thread(clean_up, offer.pool, SESSIONS_DIR))
 
-    async def close_offer() -> None:
+    in_browser = not ctx.is_fake_job()
+    drives, transcript = DriveStore(offer.pool), None
+    # Próby w terminalu nie trafiają do panelu pracownika.
+    if in_browser and save_text:
+        transcript = Transcript(ConversationStore(offer.pool), lambda: datetime.now(TIMEZONE))
+        transcript.attach(session)
+        drives = RecordedDrives(drives, transcript)
+
+    async def finish() -> None:
+        # Najpierw zapis, bo na całe zamknięcie jest 10 sekund.
+        if transcript:
+            await transcript.finish(session)
         await cleaning
         await asyncio.to_thread(offer.close)
 
-    ctx.add_shutdown_callback(close_offer)
-    in_browser = not ctx.is_fake_job()
+    ctx.add_shutdown_callback(finish)
     if in_browser:
         await ctx.connect()
         on_cards = CardSender(ctx.room, load_photos(PHOTOS_FILE)).show
@@ -126,7 +140,7 @@ async def entrypoint(ctx: JobContext) -> None:
     else:
         on_cards, on_drive = print_cards, print_drive
     agent = DealerAgent(
-        *(offer, DriveStore(offer.pool), on_cards, on_drive),
+        *(offer, drives, on_cards, on_drive),
         *(recorder.on_price_blocked, recorder.on_term_blocked),
     )
     # Biblioteka domyślnie może nagrywać rozmowę, dlatego wyłączamy to wprost.

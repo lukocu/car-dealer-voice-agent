@@ -72,9 +72,21 @@ def test_line_cut_by_a_crash_disappears_too(tmp_path):
     assert path.read_text(encoding="utf-8") == '{"type": "message"}\n'
 
 
-def test_cleaning_removes_old_drives_and_texts(database, empty_database_url, tmp_path):
+def insert_conversation(database, days_ago, is_example=False):
+    ended_at = datetime.now(TIMEZONE) - timedelta(days=days_ago)
+    database.execute(
+        "INSERT INTO conversations (started_at, ended_at, messages, is_example)"
+        """ VALUES (%s, %s, '[{"role": "client", "text": "Kia"}]', %s)""",
+        [ended_at, ended_at, is_example],
+    )
+
+
+def test_cleaning_removes_old_data_of_every_kind(database, empty_database_url, tmp_path):
     insert_drive(database, days_ago=7, car_id=1)
     insert_drive(database, days_ago=8, car_id=2)
+    insert_conversation(database, days_ago=6)
+    insert_conversation(database, days_ago=8)
+    insert_conversation(database, days_ago=8, is_example=True)
     database.commit()
     path = old_conversation(tmp_path)
 
@@ -82,6 +94,7 @@ def test_cleaning_removes_old_drives_and_texts(database, empty_database_url, tmp
         clean_up(pool, tmp_path)
 
     assert database.execute("SELECT car_id FROM trial_drives").fetchall() == [(1,)]
+    assert database.execute("SELECT id FROM conversations ORDER BY id").fetchall() == [(1,), (3,)]
     assert "Kia" not in path.read_text(encoding="utf-8")
 
 
@@ -94,6 +107,21 @@ def test_stopped_database_does_not_keep_old_texts(monkeypatch, tmp_path, caplog)
 
     assert "Kia" not in path.read_text(encoding="utf-8")
     assert "Stare jazdy nie zostały usunięte" in caplog.text
+    assert "Stare rozmowy nie zostały usunięte" in caplog.text
+
+
+@pytest.mark.parametrize("missing", ["trial_drives", "conversations"])
+def test_one_failed_step_does_not_stop_the_other(database, empty_database_url, tmp_path, missing):
+    insert_drive(database, days_ago=8, car_id=1)
+    insert_conversation(database, days_ago=8)
+    database.execute(f"DROP TABLE {missing}")
+    database.commit()
+
+    with create_pool(empty_database_url) as pool:
+        clean_up(pool, tmp_path)
+
+    (other,) = {"trial_drives", "conversations"} - {missing}
+    assert database.execute(f"SELECT count(*) FROM {other}").fetchone() == (0,)
 
 
 def test_server_cleans_at_start_and_repeats(monkeypatch):

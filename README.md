@@ -56,7 +56,14 @@ Klient prosi o jazdę głosem albo wybiera „Umów jazdę” na karcie auta. Ag
 - **Zmiana lub odwołanie:** tylko w salonie, agent tego nie robi.
 - **Dane klienta:** imię i numer są w bazie na tym komputerze. Znikają, gdy od dnia jazdy minie ponad 7 dni: przy starcie strony, potem raz na dobę i na początku każdej rozmowy.
 
-Po aktualizacji ze starszej wersji uruchom `uv run python -m app.db migrate`, a potem ponownie stronę i agenta. Ponowne wczytanie oferty nie usuwa jazd.
+## Zapis rozmów
+
+Rozmowa z przeglądarki trafia po zakończeniu do bazy na tym komputerze: wypowiedzi z godzinami oraz umówione jazdy z imieniem i numerem. Zapisuje się tylko wtedy, gdy klient coś powiedział. Dźwięk nie jest nagrywany.
+
+- **Usuwanie:** rozmowa znika, gdy od jej końca minie ponad 7 dni, razem z danymi klienta.
+- **Wyłączenie:** zmienna środowiskowa `PROBE_SAVE_TRANSCRIPT=0`, ustawiona przed uruchomieniem agenta, wyłącza zapis treści do bazy i do plików.
+
+Po aktualizacji ze starszej wersji uruchom `uv run python -m app.db migrate`, a potem ponownie stronę i agenta. Ponowne wczytanie oferty nie usuwa jazd ani rozmów.
 
 ## Usługi głosu
 
