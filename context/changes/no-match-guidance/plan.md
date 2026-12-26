@@ -209,14 +209,14 @@ Baza się nie zmienia. Wycofanie to cofnięcie commitów.
 
 #### Automated
 
-- [x] 1.1 Testy reguł wyboru przechodzą na bazie: `uv run pytest tests/test_cars.py`
-- [x] 1.2 Na wielu zestawach wymagań każda propozycja jest dostępna i nie spełnia dokładnie podanych wymagań, także na pełnej ofercie
-- [x] 1.3 Próba celowego zepsucia kolejności, budżetu i pomijania pokazanych aut zapala testy
-- [x] 1.4 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .`
+- [x] 1.1 Testy reguł wyboru przechodzą na bazie: `uv run pytest tests/test_cars.py` — 92778f2
+- [x] 1.2 Na wielu zestawach wymagań każda propozycja jest dostępna i nie spełnia dokładnie podanych wymagań, także na pełnej ofercie — 92778f2
+- [x] 1.3 Próba celowego zepsucia kolejności, budżetu i pomijania pokazanych aut zapala testy — 92778f2
+- [x] 1.4 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .` — 92778f2
 
 #### Manual
 
-- [x] 1.5 Propozycje w `uv run python -m app.cars` mają sens dla sprzedawcy
+- [x] 1.5 Propozycje w `uv run python -m app.cars` mają sens dla sprzedawcy — 92778f2
 
 ### Phase 2: Rozmowa o tym, z czego zrezygnować
 
