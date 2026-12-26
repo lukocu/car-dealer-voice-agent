@@ -75,6 +75,8 @@ Kolejność: zdjęcie, marka i model, rok, przebieg i kolor, paliwo, moc i skrzy
 - Proporcje 16:10, bez reklam, twarzy i czytelnych tablic. Kolor auta zgodny z ofertą, jeśli się da; prawdziwy kolor jest zawsze napisany na karcie.
 - Zdjęcie innego egzemplarza ma napis „zdjęcie poglądowe”.
 - Autor, licencja i lista zmian są w [`photos.json`](photos.json), a podpis z linkami na karcie.
+- Plik ma najwyżej 1200 px szerokości i 200 KB. Auto bez zdjęcia trafia z powodem do [`photos-missing.json`](photos-missing.json).
+- Podgląd wszystkich: `uv run python -m probe.photo_gallery`, potem otwórz `probe-results/photos.html`.
 
 ## Testy w S-01
 

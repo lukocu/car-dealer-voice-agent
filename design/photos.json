@@ -7,7 +7,7 @@
     "license": "CC BY-SA 3.0",
     "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
     "source_url": "https://commons.wikimedia.org/wiki/File:Nissan_Qashqai_1.6_dCi_ALL-MODE_4x4i_Tekna_Qab-Pearl-White-Metallic_Vorderansicht_Bahndamm.jpg",
-    "changes": "Przycięte do 16:10, rozjaśnione, zakryta tablica rejestracyjna, zamazana naklejka na szybie."
+    "changes": "Przycięte do 16:10, zmniejszone, rozjaśnione, zakryta tablica rejestracyjna, zamazana naklejka na szybie."
   },
   {
     "file": "photos/mitsubishi-outlander.jpg",
@@ -17,7 +17,7 @@
     "license": "CC BY 2.0",
     "license_url": "https://creativecommons.org/licenses/by/2.0/",
     "source_url": "https://commons.wikimedia.org/wiki/File:Mitsubishi_Outlander_-_PHEV_-_Free_Car_Picture_-_Give_Credit_Via_Link.jpg",
-    "changes": "Przycięte do 16:10, zakryta tablica rejestracyjna."
+    "changes": "Przycięte do 16:10, zmniejszone, zakryta tablica rejestracyjna."
   },
   {
     "file": "photos/kia-sportage.jpg",
@@ -28,5 +28,475 @@
     "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
     "source_url": "https://commons.wikimedia.org/wiki/File:Kia_Sportage_diesel_registered_December_2013_1995cc.jpg",
     "changes": "Przycięte do 16:10, zmniejszone, usunięta osoba w tle."
+  },
+  {
+    "file": "photos/audi-a3.jpg",
+    "car_id": 4,
+    "title": "Audi A3 SEDAN 1.4 TFSI (DBA-8VCXSL) front",
+    "author": "Tokumeigakarinoaoshima",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Audi_A3_SEDAN_1.4_TFSI_(DBA-8VCXSL)_front.JPG",
+    "changes": "Przycięte do 16:10, zmniejszone."
+  },
+  {
+    "file": "photos/audi-a6.jpg",
+    "car_id": 8,
+    "title": "2019 Audi A6 Avant S Line 40 TDi S-A 2.0 Front",
+    "author": "Vauxford",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:2019_Audi_A6_Avant_S_Line_40_TDi_S-A_2.0_Front.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo, zakryta tablica auta w tle."
+  },
+  {
+    "file": "photos/audi-q5.jpg",
+    "car_id": 13,
+    "title": "2018 Audi Q5 S Line TDi Quattro S-A 2.0 Front",
+    "author": "Vauxford",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:2018_Audi_Q5_S_Line_TDi_Quattro_S-A_2.0_Front.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo, usunięty szyld w tle."
+  },
+  {
+    "file": "photos/audi-s3.jpg",
+    "car_id": 15,
+    "title": "Audi S3 (32665809847)",
+    "author": "Jason Lawrence from New York",
+    "license": "CC BY 2.0",
+    "license_url": "https://creativecommons.org/licenses/by/2.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Audi_S3_(32665809847).jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, zamazana osoba za szybą."
+  },
+  {
+    "file": "photos/bmw-seria-3.jpg",
+    "car_id": 19,
+    "title": "BMW 320d Touring (F31) – Frontansicht, 11. Februar 2013, Düsseldorf",
+    "author": "M 93",
+    "license": "CC BY-SA 3.0 de",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
+    "source_url": "https://commons.wikimedia.org/wiki/File:BMW_320d_Touring_(F31)_%E2%80%93_Frontansicht,_11._Februar_2013,_D%C3%BCsseldorf.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo, zakryta tablica rejestracyjna."
+  },
+  {
+    "file": "photos/bmw-seria-5.jpg",
+    "car_id": 21,
+    "title": "BMW 523d Touring M Sport (G31) front",
+    "author": "Tokumeigakarinoaoshima",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:BMW_523d_Touring_M_Sport_(G31)_front.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła po bokach dorysowany komputerowo, zamazany szyld w tle."
+  },
+  {
+    "file": "photos/bmw-seria-7.jpg",
+    "car_id": 24,
+    "title": "BMW G11 730d xDrive Black Sapphire Metallic (1)",
+    "author": "Damian B Oh",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:BMW_G11_730d_xDrive_Black_Sapphire_Metallic_(1).jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, usunięte osoby w tle."
+  },
+  {
+    "file": "photos/bmw-x5.jpg",
+    "car_id": 28,
+    "title": "2016 BMW X5 xDrive40d M Sport Automatic 3.0 Front",
+    "author": "Vauxford",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:2016_BMW_X5_xDrive40d_M_Sport_Automatic_3.0_Front.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo."
+  },
+  {
+    "file": "photos/bmw-i3.jpg",
+    "car_id": 29,
+    "title": "BMW I01 i3 eDrive Capparis White (12)",
+    "author": "Damian B Oh",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:BMW_I01_i3_eDrive_Capparis_White_(12).jpg",
+    "changes": "Przycięte do 16:10, zmniejszone."
+  },
+  {
+    "file": "photos/citroen-c5.jpg",
+    "car_id": 38,
+    "title": "Citroën C5 II Tourer front-1",
+    "author": "M 93",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Citro%C3%ABn_C5_II_Tourer_front-1.JPG",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo."
+  },
+  {
+    "file": "photos/fiat-freemont.jpg",
+    "car_id": 43,
+    "title": "Fiat Freemont 2.0 16V Multijet Urban – Frontansicht, 25. Februar 2012, Düsseldorf",
+    "author": "M 93",
+    "license": "CC BY-SA 3.0 de",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Fiat_Freemont_2.0_16V_Multijet_Urban_%E2%80%93_Frontansicht,_25._Februar_2012,_D%C3%BCsseldorf.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, usunięte kartka na szybie, napis pod grillem i szyld w tle."
+  },
+  {
+    "file": "photos/ford-fiesta.jpg",
+    "car_id": 48,
+    "title": "2015 Ford Fiesta Zetec 1.2 Front",
+    "author": "Vauxford",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:2015_Ford_Fiesta_Zetec_1.2_Front.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo, zakryta tablica auta w tle."
+  },
+  {
+    "file": "photos/ford-focus.jpg",
+    "car_id": 49,
+    "title": "Ford Focus estate diesel registered May 2017 1499cc",
+    "author": "Charles01",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Ford_Focus_estate_diesel_registered_May_2017_1499cc.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo, zakryta tablica rejestracyjna."
+  },
+  {
+    "file": "photos/ford-kuga.jpg",
+    "car_id": 50,
+    "title": "Ford Kuga II facelift 01 China 2017-04-06",
+    "author": "Navigator84",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Ford_Kuga_II_facelift_01_China_2017-04-06.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone."
+  },
+  {
+    "file": "photos/ford-mondeo.jpg",
+    "car_id": 51,
+    "title": "2017 Ford Mondeo Titanium ECOnetic 1.5 Front",
+    "author": "Vauxford",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:2017_Ford_Mondeo_Titanium_ECOnetic_1.5_Front.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo."
+  },
+  {
+    "file": "photos/ford-s-max.jpg",
+    "car_id": 53,
+    "title": "Ford S-Max Titanium (II) – Frontansicht, 8. November 2015, Düsseldorf",
+    "author": "M 93",
+    "license": "CC BY-SA 3.0 de",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Ford_S-Max_Titanium_(II)_%E2%80%93_Frontansicht,_8._November_2015,_D%C3%BCsseldorf.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo, zakryta tablica rejestracyjna, zamazane szyldy, usunięty napis pod tablicą."
+  },
+  {
+    "file": "photos/honda-accord.jpg",
+    "car_id": 54,
+    "title": "Honda Accord (2008) front",
+    "author": "M 93",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Honda_Accord_(2008)_front.JPG",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo."
+  },
+  {
+    "file": "photos/honda-civic.jpg",
+    "car_id": 56,
+    "title": "Honda Civic (VIII) – Frontansicht, 13. Juni 2011, Wuppertal",
+    "author": "M 93",
+    "license": "CC BY-SA 3.0 de",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Honda_Civic_(VIII)_%E2%80%93_Frontansicht,_13._Juni_2011,_Wuppertal.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo, usunięte osoby i reklamy w tle, usunięty napis pod tablicą."
+  },
+  {
+    "file": "photos/hyundai-i30.jpg",
+    "car_id": 57,
+    "title": "2012 Hyundai i30 (GD) Tourer (2012-10-26) 01",
+    "author": "OSX",
+    "license": "domena publiczna",
+    "license_url": "https://pl.wikipedia.org/wiki/Domena_publiczna",
+    "source_url": "https://commons.wikimedia.org/wiki/File:2012_Hyundai_i30_(GD)_Tourer_(2012-10-26)_01.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, usunięte osoby i napisy w tle."
+  },
+  {
+    "file": "photos/hyundai-tucson.jpg",
+    "car_id": 58,
+    "title": "Hyundai Tucson 1.7 CRDi 2WD Trend (III) – Frontansicht, 28. Februar 2016, Düsseldorf",
+    "author": "M 93",
+    "license": "CC BY-SA 3.0 de",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Hyundai_Tucson_1.7_CRDi_2WD_Trend_(III)_%E2%80%93_Frontansicht,_28._Februar_2016,_D%C3%BCsseldorf.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo, usunięte odbicie napisu na szybie."
+  },
+  {
+    "file": "photos/kia-ceed.jpg",
+    "car_id": 66,
+    "title": "Kia Ceed (2021) IMG 7650",
+    "author": "Alexander-93",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Kia_Ceed_(2021)_IMG_7650.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo, zakryta tablica rejestracyjna."
+  },
+  {
+    "file": "photos/mazda-3.jpg",
+    "car_id": 73,
+    "title": "2009 Mazda3 (BL) Neo sedan (2009-07-15)",
+    "author": "OSX",
+    "license": "domena publiczna",
+    "license_url": "https://pl.wikipedia.org/wiki/Domena_publiczna",
+    "source_url": "https://commons.wikimedia.org/wiki/File:2009_Mazda3_(BL)_Neo_sedan_(2009-07-15).jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo, zakryta tablica rejestracyjna."
+  },
+  {
+    "file": "photos/mazda-6.jpg",
+    "car_id": 74,
+    "title": "2018 Mazda6 facelift",
+    "author": "Vauxford",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:2018_Mazda6_facelift.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo, usunięte szyldy w tle."
+  },
+  {
+    "file": "photos/mazda-cx-5.jpg",
+    "car_id": 76,
+    "title": "2017 Mazda CX-5 (KF) Maxx 2WD wagon (2018-11-02) 01",
+    "author": "EurovisionNim",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:2017_Mazda_CX-5_(KF)_Maxx_2WD_wagon_(2018-11-02)_01.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo, zakryta tablica rejestracyjna, zakryta tablica auta w tle, usunięty napis pod tablicą i na szybie."
+  },
+  {
+    "file": "photos/mercedes-benz-klasa-s.jpg",
+    "car_id": 87,
+    "title": "Mercedes-Benz W222 S 500 Black (2)",
+    "author": "Damian B Oh",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Mercedes-Benz_W222_S_500_Black_(2).jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, zakryta tablica auta w tle."
+  },
+  {
+    "file": "photos/opel-astra.jpg",
+    "car_id": 97,
+    "title": "Opel Astra K 2019",
+    "author": "Upwinxp",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Opel_Astra_K_2019.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo, usunięte reklamy w tle i napis pod tablicą."
+  },
+  {
+    "file": "photos/opel-corsa.jpg",
+    "car_id": 99,
+    "title": "2016 Opel Corsa EcoFlex 5-door (CH), front right",
+    "author": "Mr.choppers",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:2016_Opel_Corsa_EcoFlex_5-door_(CH),_front_right.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo, zakryta tablica rejestracyjna."
+  },
+  {
+    "file": "photos/opel-insignia.jpg",
+    "car_id": 100,
+    "title": "Opel Insignia Grand Sport 1.6 Diesel Business Innovation (B) – Frontansicht, 5. Mai 2017, Düsseldorf",
+    "author": "M 93",
+    "license": "CC BY-SA 3.0 de",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Opel_Insignia_Grand_Sport_1.6_Diesel_Business_Innovation_(B)_%E2%80%93_Frontansicht,_5._Mai_2017,_D%C3%BCsseldorf.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo."
+  },
+  {
+    "file": "photos/opel-meriva.jpg",
+    "car_id": 101,
+    "title": "Opel Meriva1",
+    "author": "ГП",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Opel_Meriva1.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone."
+  },
+  {
+    "file": "photos/opel-zafira.jpg",
+    "car_id": 103,
+    "title": "OPEL ZAFIRA TOURER C China (2)",
+    "author": "Dinkun Chen",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:OPEL_ZAFIRA_TOURER_C_China_(2).jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, zakryta tablica rejestracyjna, zamazana szyba przednia."
+  },
+  {
+    "file": "photos/peugeot-2008.jpg",
+    "car_id": 104,
+    "title": "Peugeot 2008 82 VTi Allure – Frontansicht (1), 18. Mai 2013, Münster",
+    "author": "M 93",
+    "license": "CC BY-SA 3.0 de",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Peugeot_2008_82_VTi_Allure_%E2%80%93_Frontansicht_(1),_18._Mai_2013,_M%C3%BCnster.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo, usunięty napis pod tablicą."
+  },
+  {
+    "file": "photos/peugeot-208.jpg",
+    "car_id": 105,
+    "title": "2017 Peugeot 208 GTi 1.6 Front",
+    "author": "Vauxford",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:2017_Peugeot_208_GTi_1.6_Front.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo, zakryta tablica auta w tle."
+  },
+  {
+    "file": "photos/peugeot-3008.jpg",
+    "car_id": 106,
+    "title": "Peugeot 3008 Business-Line (Facelift) – Frontansicht, 30. November 2014, Düsseldorf",
+    "author": "M 93",
+    "license": "CC BY-SA 3.0 de",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Peugeot_3008_Business-Line_(Facelift)_%E2%80%93_Frontansicht,_30._November_2014,_D%C3%BCsseldorf.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo, usunięte szyldy w tle i napis pod tablicą."
+  },
+  {
+    "file": "photos/peugeot-308.jpg",
+    "car_id": 107,
+    "title": "2018 Peugeot 308 Active 1.2 Front",
+    "author": "Vauxford",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:2018_Peugeot_308_Active_1.2_Front.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo, usunięte napisy na witrynie."
+  },
+  {
+    "file": "photos/renault-captur.jpg",
+    "car_id": 110,
+    "title": "Renault Captur Luxe TCe 120 EDC – Frontansicht, 25. Mai 2013, Ratingen",
+    "author": "M 93",
+    "license": "CC BY-SA 3.0 de",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Renault_Captur_Luxe_TCe_120_EDC_%E2%80%93_Frontansicht,_25._Mai_2013,_Ratingen.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo, usunięte napisy na aucie w tle i pod tablicą."
+  },
+  {
+    "file": "photos/renault-scenic.jpg",
+    "car_id": 116,
+    "title": "Renault Scénic Paris Deluxe 110 (III, 2. Facelift) – Frontansicht, 5. Oktober 2013, Münster",
+    "author": "M 93",
+    "license": "CC BY-SA 3.0 de",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Renault_Sc%C3%A9nic_Paris_Deluxe_110_(III,_2._Facelift)_%E2%80%93_Frontansicht,_5._Oktober_2013,_M%C3%BCnster.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo, zakryta tablica rejestracyjna, usunięty napis pod tablicą."
+  },
+  {
+    "file": "photos/seat-leon.jpg",
+    "car_id": 119,
+    "title": "Seat Leon ST 1.4 TSI FR (III) – Frontansicht, 29. Mai 2014, Düsseldorf",
+    "author": "M 93",
+    "license": "CC BY-SA 3.0 de",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Seat_Leon_ST_1.4_TSI_FR_(III)_%E2%80%93_Frontansicht,_29._Mai_2014,_D%C3%BCsseldorf.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo, zakryta tablica rejestracyjna, usunięte szyldy w tle."
+  },
+  {
+    "file": "photos/toyota-auris.jpg",
+    "car_id": 123,
+    "title": "Toyota Auris 1.33 Dual-VVT-i Start Edition (II) – Frontansicht, 11. Februar 2013, Düsseldorf",
+    "author": "M 93",
+    "license": "CC BY-SA 3.0 de",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Toyota_Auris_1.33_Dual-VVT-i_Start_Edition_(II)_%E2%80%93_Frontansicht,_11._Februar_2013,_D%C3%BCsseldorf.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo, usunięte kartki z ceną i napis pod tablicą, zamazany szyld."
+  },
+  {
+    "file": "photos/toyota-yaris.jpg",
+    "car_id": 129,
+    "title": "2018 Toyota Yaris LE in Classic Silver Metallic, Front Right, 04-03-2022",
+    "author": "Elise240SX",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:2018_Toyota_Yaris_LE_in_Classic_Silver_Metallic,_Front_Right,_04-03-2022.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, zakryta tablica rejestracyjna."
+  },
+  {
+    "file": "photos/volkswagen-golf.jpg",
+    "car_id": 132,
+    "title": "2018 Volkswagen Golf SE Navigation TDi S-A 1.0 Front",
+    "author": "Vauxford",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:2018_Volkswagen_Golf_SE_Navigation_TDi_S-A_1.0_Front.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo, zakryta tablica auta w tle, usunięty szyld w tle."
+  },
+  {
+    "file": "photos/volkswagen-passat.jpg",
+    "car_id": 134,
+    "title": "VW Passat Variant Comfortline (B8) – Frontansicht, 3. April 2015, Düsseldorf",
+    "author": "M 93",
+    "license": "CC BY-SA 3.0 de",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
+    "source_url": "https://commons.wikimedia.org/wiki/File:VW_Passat_Variant_Comfortline_(B8)_%E2%80%93_Frontansicht,_3._April_2015,_D%C3%BCsseldorf.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo, zakryta tablica rejestracyjna, zakryta tablica auta w tle."
+  },
+  {
+    "file": "photos/volkswagen-tiguan.jpg",
+    "car_id": 136,
+    "title": "2017 Volkswagen Tiguan SE TDi 4MOTION 2.0",
+    "author": "Vauxford",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:2017_Volkswagen_Tiguan_SE_TDi_4MOTION_2.0.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone."
+  },
+  {
+    "file": "photos/volkswagen-touran.jpg",
+    "car_id": 137,
+    "title": "VW Touran Facelift II 2.0 TDI DSG Highline Deepblack",
+    "author": "Thomas doerfer",
+    "license": "CC BY 3.0",
+    "license_url": "https://creativecommons.org/licenses/by/3.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:VW_Touran_Facelift_II_2.0_TDI_DSG_Highline_Deepblack.JPG",
+    "changes": "Przycięte do 16:10, zmniejszone, usunięte napisy pod tablicą i na szybie."
+  },
+  {
+    "file": "photos/volvo-xc-60.jpg",
+    "car_id": 143,
+    "title": "2017-12-20 (222) Bahnhof Absdorf-Hippersdorf",
+    "author": "GT1976",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:2017-12-20_(222)_Bahnhof_Absdorf-Hippersdorf.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, zamazany szyld w tle."
+  },
+  {
+    "file": "photos/skoda-fabia.jpg",
+    "car_id": 145,
+    "title": "2015 Skoda Fabia (NP MY16) 81TSI station wagon (2018-10-19) 01",
+    "author": "EurovisionNim",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:2015_Skoda_Fabia_(NP_MY16)_81TSI_station_wagon_(2018-10-19)_01.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, zakryta tablica rejestracyjna, zakryta tablica auta w tle, usunięte napisy na ramce tablicy."
+  },
+  {
+    "file": "photos/skoda-scala.jpg",
+    "car_id": 149,
+    "title": "Skoda Scala IMG 2462",
+    "author": "Alexander Migl",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Skoda_Scala_IMG_2462.jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo, zakryta tablica rejestracyjna."
+  },
+  {
+    "file": "photos/skoda-superb.jpg",
+    "car_id": 150,
+    "title": "2022 Škoda Superb SE L 2.0 TDI (Front)",
+    "author": "DieselFordMondeo",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source_url": "https://commons.wikimedia.org/wiki/File:2022_%C5%A0koda_Superb_SE_L_2.0_TDI_(Front).jpg",
+    "changes": "Przycięte do 16:10, zmniejszone, fragment tła u góry i u dołu dorysowany komputerowo, zakryta tablica rejestracyjna."
   }
 ]

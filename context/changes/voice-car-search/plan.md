@@ -593,10 +593,10 @@ Prawdziwe rozmowy na komputerze i telefonie pokazują, czy S-01 spełnia wymagan
 
 #### Automated
 
-- [x] 5.1 Typy, linter, testy i budowanie strony przechodzą: `npm run check` w `web/`
-- [x] 5.2 Testy w przeglądarce przechodzą: `npm run e2e` w `web/`
-- [x] 5.3 Żaden badany rozmiar ekranu nie przewija się w bok poza rzędem kart na telefonie
-- [x] 5.4 Test potwierdza, że przycisku „Umów jazdę” nie ma na stronie
+- [x] 5.1 Typy, linter, testy i budowanie strony przechodzą: `npm run check` w `web/` — 6563adb
+- [x] 5.2 Testy w przeglądarce przechodzą: `npm run e2e` w `web/` — 6563adb
+- [x] 5.3 Żaden badany rozmiar ekranu nie przewija się w bok poza rzędem kart na telefonie — 6563adb
+- [x] 5.4 Test potwierdza, że przycisku „Umów jazdę” nie ma na stronie — 6563adb
 
 #### Manual
 
@@ -607,13 +607,13 @@ Prawdziwe rozmowy na komputerze i telefonie pokazują, czy S-01 spełnia wymagan
 
 #### Automated
 
-- [ ] 6.1 Każde z 50 aut ma zdjęcie albo wpis na liście braków z powodem: `uv run pytest tests/test_design.py`
-- [ ] 6.2 Każde zdjęcie ma autora, dozwoloną licencję, źródło i opis zmian
-- [ ] 6.3 Wszystkie zdjęcia wczytują się na karcie: `npm run e2e` w `web/`
+- [x] 6.1 Każde z 50 aut ma zdjęcie albo wpis na liście braków z powodem: `uv run pytest tests/test_design.py`
+- [x] 6.2 Każde zdjęcie ma autora, dozwoloną licencję, źródło i opis zmian
+- [x] 6.3 Wszystkie zdjęcia wczytują się na karcie: `npm run e2e` w `web/`
 
 #### Manual
 
-- [ ] 6.4 Użytkownik obejrzał galerię i zaakceptował zdjęcia
+- [x] 6.4 Użytkownik obejrzał galerię i zaakceptował zdjęcia
 
 ### Phase 7: Próba całości
 

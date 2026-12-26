@@ -5,6 +5,9 @@ import type { Caption, Car, ConversationState, ConversationView } from "../src/c
 import { CAR } from "../src/conversation/testData.ts";
 
 const PHOTOS = new URL("../../design/photos/", import.meta.url);
+const PHOTO_LIST: { file: string; car_id: number }[] = JSON.parse(
+  await readFile(new URL("../photos.json", PHOTOS), "utf-8"),
+);
 const NISSAN = CAR;
 const MITSUBISHI: Car = {
   ...CAR,
@@ -192,6 +195,24 @@ test("brak zdjęcia i zepsuty plik wyglądają tak samo", async ({ page, show })
     .evaluateAll((photos) => photos.map((element) => (element as HTMLElement).offsetHeight));
   expect(heights[0]).toBe(heights[1]);
   await expectGoodScreen(page);
+});
+
+test("każde zdjęcie z listy wczytuje się na karcie", async ({ page, show }) => {
+  const cars = PHOTO_LIST.map(({ file, car_id }) => ({
+    ...CAR,
+    id: car_id,
+    photo: { ...CAR.photo!, url: `/${file}` },
+  }));
+  expect(cars.length).toBeGreaterThan(0);
+  for (let start = 0; start < cars.length; start += 5) {
+    const part = cars.slice(start, start + 5);
+    await show({ state: "listening", cars: part });
+    for (const { photo } of part) {
+      const image = page.locator(`img[src="${photo.url}"]`);
+      await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
+    }
+  }
+  await expect(page.getByText("Brak zdjęcia")).toHaveCount(0);
 });
 
 test("wczytywane zdjęcie nie zmienia rozmiaru karty", async ({ page, show }) => {

@@ -65,7 +65,7 @@ window.DEMO_DATA = {
         "license": "CC BY-SA 3.0",
         "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
         "source_url": "https://commons.wikimedia.org/wiki/File:Nissan_Qashqai_1.6_dCi_ALL-MODE_4x4i_Tekna_Qab-Pearl-White-Metallic_Vorderansicht_Bahndamm.jpg",
-        "changes": "Przycięte do 16:10, rozjaśnione, zakryta tablica rejestracyjna, zamazana naklejka na szybie."
+        "changes": "Przycięte do 16:10, zmniejszone, rozjaśnione, zakryta tablica rejestracyjna, zamazana naklejka na szybie."
       }
     },
     {
@@ -102,7 +102,7 @@ window.DEMO_DATA = {
         "license": "CC BY 2.0",
         "license_url": "https://creativecommons.org/licenses/by/2.0/",
         "source_url": "https://commons.wikimedia.org/wiki/File:Mitsubishi_Outlander_-_PHEV_-_Free_Car_Picture_-_Give_Credit_Via_Link.jpg",
-        "changes": "Przycięte do 16:10, zakryta tablica rejestracyjna."
+        "changes": "Przycięte do 16:10, zmniejszone, zakryta tablica rejestracyjna."
       }
     },
     {

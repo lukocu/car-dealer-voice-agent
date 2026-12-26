@@ -1,6 +1,8 @@
+import csv
 import json
 import re
 import struct
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -15,6 +17,10 @@ TOKENS = dict(
     )
 )
 PHOTOS = json.loads((DESIGN / "photos.json").read_text(encoding="utf-8"))
+MISSING = json.loads((DESIGN / "photos-missing.json").read_text(encoding="utf-8"))
+CARS_CSV = DESIGN.parent / "db" / "local" / "cars_50.csv"
+MAX_PHOTO_WIDTH = 1200
+MAX_PHOTO_BYTES = 200_000
 PHOTO_FIELDS = {
     "file",
     "car_id",
@@ -27,11 +33,67 @@ PHOTO_FIELDS = {
 }
 # Licencje pozwalające na użycie komercyjne i przeróbki.
 LICENSES = {
+    "domena publiczna": "https://pl.wikipedia.org/wiki/Domena_publiczna",
     "CC BY 2.0": "https://creativecommons.org/licenses/by/2.0/",
+    "CC BY 3.0": "https://creativecommons.org/licenses/by/3.0/",
     "CC BY-SA 3.0": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "CC BY-SA 3.0 de": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
     "CC BY-SA 4.0": "https://creativecommons.org/licenses/by-sa/4.0/",
 }
-# Przepisane z cars_50.csv, który leży poza projektem.
+# Numery i nazwy aut z cars_50.csv, który leży poza projektem.
+OFFER = {
+    4: "Audi A3",
+    8: "Audi A6",
+    13: "Audi Q5",
+    15: "Audi S3",
+    19: "BMW Seria 3",
+    21: "BMW Seria 5",
+    24: "BMW Seria 7",
+    28: "BMW X5",
+    29: "BMW i3",
+    38: "Citroën C5",
+    43: "Fiat Freemont",
+    48: "Ford Fiesta",
+    49: "Ford Focus",
+    50: "Ford Kuga",
+    51: "Ford Mondeo",
+    53: "Ford S-Max",
+    54: "Honda Accord",
+    56: "Honda Civic",
+    57: "Hyundai I30",
+    58: "Hyundai Tucson",
+    66: "Kia Ceed",
+    70: "Kia Sportage",
+    73: "Mazda 3",
+    74: "Mazda 6",
+    76: "Mazda CX-5",
+    87: "Mercedes-Benz Klasa S",
+    90: "Mitsubishi Outlander",
+    95: "Nissan Qashqai",
+    97: "Opel Astra",
+    99: "Opel Corsa",
+    100: "Opel Insignia",
+    101: "Opel Meriva",
+    103: "Opel Zafira",
+    104: "Peugeot 2008",
+    105: "Peugeot 208",
+    106: "Peugeot 3008",
+    107: "Peugeot 308",
+    110: "Renault Captur",
+    116: "Renault Scenic",
+    119: "Seat Leon",
+    123: "Toyota Auris",
+    129: "Toyota Yaris",
+    132: "Volkswagen Golf",
+    134: "Volkswagen Passat",
+    136: "Volkswagen Tiguan",
+    137: "Volkswagen Touran",
+    143: "Volvo XC 60",
+    145: "Škoda Fabia",
+    149: "Škoda Scala",
+    150: "Škoda Superb",
+}
+# Trzy auta z makiety, przepisane z tego samego pliku.
 CARS = {
     95: ("Nissan", "Qashqai", 2015, 52000, 70403, 115, "benzyna", "manualna", "SUV", "biały"),
     90: (
@@ -192,18 +254,42 @@ def test_chosen_screen_takes_type_sizes_from_tokens():
         assert re.findall(r"(?:font-size|letter-spacing): *-?[\d.]+\w*", css) == []
 
 
-def test_every_demo_car_has_one_photo():
-    assert sorted(photo["car_id"] for photo in PHOTOS) == sorted(CARS)
+def file_name(car: str) -> str:
+    plain = unicodedata.normalize("NFKD", car).encode("ascii", "ignore").decode().lower()
+    return f"photos/{plain.replace(' ', '-')}.jpg"
+
+
+def test_every_car_has_one_photo_or_reason_why_not():
+    numbers = [item["car_id"] for item in PHOTOS + MISSING]
+    assert len(OFFER) == 50
+    assert sorted(numbers) == sorted(OFFER)
+    assert all(set(item) == {"car_id", "reason"} and item["reason"].strip() for item in MISSING)
+
+
+@pytest.mark.skipif(not CARS_CSV.exists(), reason="Brak db/local/cars_50.csv")
+def test_offer_list_matches_source_data():
+    with CARS_CSV.open(encoding="utf-8-sig", newline="") as file:
+        cars = {int(row["id"]): f"{row['brand']} {row['model']}" for row in csv.DictReader(file)}
+    assert cars == OFFER
+
+
+def test_folder_has_only_listed_photos():
+    files = {f"photos/{file.name}" for file in (DESIGN / "photos").iterdir()}
+    assert files == {photo["file"] for photo in PHOTOS}
 
 
 @pytest.mark.parametrize("photo", PHOTOS, ids=lambda photo: photo["file"])
-def test_photo_is_signed_and_has_fixed_ratio(photo: dict):
+def test_photo_is_signed_and_has_fixed_size(photo: dict):
     assert set(photo) == PHOTO_FIELDS
     assert all(str(value).strip() for value in photo.values())
+    assert photo["file"] == file_name(OFFER[photo["car_id"]])
     assert LICENSES[photo["license"]] == photo["license_url"]
-    assert photo["source_url"].startswith("https://")
-    width, height = jpeg_size(DESIGN / photo["file"])
+    assert photo["source_url"].startswith("https://commons.wikimedia.org/wiki/File:")
+    path = DESIGN / photo["file"]
+    width, height = jpeg_size(path)
     assert width / height == pytest.approx(16 / 10, abs=0.01)
+    assert width <= MAX_PHOTO_WIDTH
+    assert path.stat().st_size <= MAX_PHOTO_BYTES
 
 
 def test_photos_carry_no_exif():
@@ -218,7 +304,8 @@ def test_demo_cars_match_source_data():
 
 def test_demo_photo_credits_match_photos_json():
     credits = [{"car_id": car["id"], **car["photo"]} for car in demo_data()["cars"]]
-    assert credits == PHOTOS
+    photos = {photo["car_id"]: photo for photo in PHOTOS}
+    assert credits == [photos[number] for number in CARS]
 
 
 def test_demo_conversation_shows_every_car_within_budget():
