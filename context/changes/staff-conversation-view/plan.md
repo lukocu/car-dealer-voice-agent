@@ -343,30 +343,30 @@ Dwie nowe migracje tylko dodają tabele. Wcześniejsze rozmowy zostają w plikac
 
 #### Automated
 
-- [x] 1.1 Migracja działa na nowej i na istniejącej bazie: `uv run python -m app.db migrate`
-- [x] 1.2 Zapisana rozmowa ma ostatnią wypowiedź także wtedy, gdy klient rozłączył się w trakcie zdania agenta
-- [x] 1.3 Rozmowa bez słowa klienta nie powstaje, a urwana po jednym zdaniu powstaje
-- [x] 1.4 Jazda umówiona w rozmowie jest w jej zapisie dokładnie raz
-- [x] 1.5 Rozmowa sprzed 6 dni jest widoczna, a sprzed 8 dni nie jest widoczna i znika z bazy; przykład zostaje
-- [x] 1.6 Wyłączona baza nie zatrzymuje końca rozmowy, a log nie zawiera treści, imienia ani numeru
-- [x] 1.7 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .`
+- [x] 1.1 Migracja działa na nowej i na istniejącej bazie: `uv run python -m app.db migrate` — 6271553
+- [x] 1.2 Zapisana rozmowa ma ostatnią wypowiedź także wtedy, gdy klient rozłączył się w trakcie zdania agenta — 6271553
+- [x] 1.3 Rozmowa bez słowa klienta nie powstaje, a urwana po jednym zdaniu powstaje — 6271553
+- [x] 1.4 Jazda umówiona w rozmowie jest w jej zapisie dokładnie raz — 6271553
+- [x] 1.5 Rozmowa sprzed 6 dni jest widoczna, a sprzed 8 dni nie jest widoczna i znika z bazy; przykład zostaje — 6271553
+- [x] 1.6 Wyłączona baza nie zatrzymuje końca rozmowy, a log nie zawiera treści, imienia ani numeru — 6271553
+- [x] 1.7 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .` — 6271553
 
 #### Manual
 
-- [ ] 1.8 Testy na GitHubie są zielone po wysłaniu zmian za zgodą użytkownika
+- [x] 1.8 Testy na GitHubie są zielone po wysłaniu zmian za zgodą użytkownika — 6271553
 
 ### Phase 2: Logowanie i dostęp do danych
 
 #### Automated
 
-- [ ] 2.1 Bez ciasteczka, ze zmyślonym, wygasłym i wylogowanym ciasteczkiem każdy adres z rozmowami zwraca 401
-- [ ] 2.2 Test przechodzi po wszystkich adresach `/api/staff` i pilnuje, że nowy adres bez sesji też zwraca 401
-- [ ] 2.3 Logowanie z obcej strony jest odrzucone, a po 5 błędnych próbach szósta dostaje 429 także z dobrym hasłem
-- [ ] 2.4 Sesja działa 11 godzin i 59 minut, a po 12 godzinach już nie
-- [ ] 2.5 Zmiana hasła kończy wszystkie sesje
-- [ ] 2.6 W bazie, logach i odpowiedziach nie ma hasła ani tokenu
-- [ ] 2.7 Lista nie zawiera imienia ani numeru z rezerwacji
-- [ ] 2.8 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .`
+- [x] 2.1 Bez ciasteczka, ze zmyślonym, wygasłym i wylogowanym ciasteczkiem każdy adres z rozmowami zwraca 401
+- [x] 2.2 Test przechodzi po wszystkich adresach `/api/staff` i pilnuje, że nowy adres bez sesji też zwraca 401
+- [x] 2.3 Logowanie z obcej strony jest odrzucone, a po 5 błędnych próbach szósta dostaje 429 także z dobrym hasłem
+- [x] 2.4 Sesja działa 11 godzin i 59 minut, a po 12 godzinach już nie
+- [x] 2.5 Zmiana hasła kończy wszystkie sesje
+- [x] 2.6 W bazie, logach i odpowiedziach nie ma hasła ani tokenu
+- [x] 2.7 Lista nie zawiera imienia ani numeru z rezerwacji
+- [x] 2.8 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .`
 
 #### Manual
 

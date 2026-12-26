@@ -6,10 +6,12 @@ from typing import Annotated
 
 from fastapi import FastAPI, Header, HTTPException, Response
 from fastapi.staticfiles import StaticFiles
+from psycopg_pool import ConnectionPool
 
 from app.cars import create_pool
 from app.cleanup import clean_up
 from app.session import create_session
+from app.staff_api import login_router, router
 from voice_agent.config import (
     PROJECT_ROOT,
     SESSIONS_DIR,
@@ -36,6 +38,17 @@ def clean_old_data() -> None:
         clean_up(pool, SESSIONS_DIR)
 
 
+def open_pool() -> ConnectionPool | None:
+    """Połączenia dla panelu. Bez ustawień bazy reszta strony działa dalej."""
+    try:
+        pool = create_pool(load_database_url())
+    except ConfigError as error:
+        logger.error("Ustawienia: %s", error)
+        return None
+    pool.open()
+    return pool
+
+
 async def clean_every_day() -> None:
     while True:
         await asyncio.to_thread(clean_old_data)
@@ -43,13 +56,16 @@ async def clean_every_day() -> None:
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+async def lifespan(server: FastAPI) -> AsyncIterator[None]:
     """Dane znikają na czas także wtedy, gdy nikt nie rozmawia. Strona nie czeka na bazę."""
+    server.state.pool = pool = open_pool()
     cleaning = asyncio.create_task(clean_every_day())
     yield
     cleaning.cancel()
     with suppress(asyncio.CancelledError):
         await cleaning
+    if pool:
+        await asyncio.to_thread(pool.close)
 
 
 app = FastAPI(title="Car Dealer Voice Agent", lifespan=lifespan)
@@ -77,6 +93,8 @@ def start_session(
     return create_session(settings)
 
 
+app.include_router(login_router)
+app.include_router(router)
 app.mount("/photos", StaticFiles(directory=PHOTOS_DIR))
 # Folder powstaje dopiero po zbudowaniu strony. Musi być ostatni, bo obejmuje wszystkie adresy.
 if WEB_DIR.is_dir():

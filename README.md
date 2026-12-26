@@ -65,6 +65,18 @@ Rozmowa z przeglądarki trafia po zakończeniu do bazy na tym komputerze: wypowi
 
 Po aktualizacji ze starszej wersji uruchom `uv run python -m app.db migrate`, a potem ponownie stronę i agenta. Ponowne wczytanie oferty nie usuwa jazd ani rozmów.
 
+### Hasło do panelu pracownika
+
+Rozmowy może czytać tylko osoba, która zna hasło. Ustaw je w PowerShell na tym komputerze:
+
+```
+uv run python -m app.staff set-password
+```
+
+- Hasło ma co najmniej 12 znaków. Nie widać go podczas wpisywania i nie zapisuje się w żadnym pliku, a w bazie jest tylko jego skrót.
+- To samo polecenie zmienia hasło i wylogowuje wszystkich.
+- Po zalogowaniu dostęp trwa 12 godzin. Po 5 błędnych próbach z jednego urządzenia trzeba odczekać 15 minut.
+
 ## Usługi głosu
 
 1. Skopiuj `.env.example` do `.env`, jeśli jeszcze go nie masz.

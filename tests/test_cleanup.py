@@ -87,6 +87,10 @@ def test_cleaning_removes_old_data_of_every_kind(database, empty_database_url, t
     insert_conversation(database, days_ago=6)
     insert_conversation(database, days_ago=8)
     insert_conversation(database, days_ago=8, is_example=True)
+    database.execute(
+        "INSERT INTO staff_sessions (token_hash, expires_at) VALUES"
+        " (sha256('a'), now() - interval '1 minute'), (sha256('b'), now() + interval '1 hour')"
+    )
     database.commit()
     path = old_conversation(tmp_path)
 
@@ -95,6 +99,9 @@ def test_cleaning_removes_old_data_of_every_kind(database, empty_database_url, t
 
     assert database.execute("SELECT car_id FROM trial_drives").fetchall() == [(1,)]
     assert database.execute("SELECT id FROM conversations ORDER BY id").fetchall() == [(1,), (3,)]
+    assert database.execute("SELECT token_hash = sha256('b') FROM staff_sessions").fetchall() == [
+        (True,)
+    ]
     assert "Kia" not in path.read_text(encoding="utf-8")
 
 
@@ -145,8 +152,24 @@ def test_server_works_without_database_settings(monkeypatch, caplog):
     monkeypatch.setattr(main, "load_database_url", fail)
 
     main.clean_old_data()
-
     assert "DATABASE_URL" in caplog.text
+
+    with TestClient(main.app) as client:
+        assert client.get("/health").status_code == 200
+        assert client.get("/api/staff/conversations").status_code == 503
+
+
+def test_server_opens_the_panel_database_and_closes_it(database, empty_database_url, monkeypatch):
+    database.commit()
+    monkeypatch.setattr(main, "load_database_url", lambda: empty_database_url)
+    monkeypatch.setattr(main, "clean_old_data", lambda: None)
+
+    with TestClient(main.app) as client:
+        assert client.get("/api/staff/conversations").status_code == 401
+        pool = main.app.state.pool
+        assert not pool.closed
+
+    assert pool.closed
 
 
 def test_server_does_not_load_agent_libraries():

@@ -1,0 +1,157 @@
+"""Adresy panelu pracownika. Poza logowaniem każdy wymaga sesji."""
+
+import asyncio
+from collections.abc import Callable, Coroutine
+from datetime import datetime
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Body, Cookie, Depends, Header, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
+from psycopg_pool import ConnectionPool
+
+from app.calendar_rules import TIMEZONE
+from app.conversations import (
+    Conversation,
+    ConversationRow,
+    ConversationStore,
+    ConversationsUnavailable,
+)
+from app.staff import (
+    SESSION_LIFETIME,
+    FailedLogins,
+    PasswordNotSet,
+    StaffStore,
+    StaffUnavailable,
+)
+from voice_agent.config import load_allowed_origins
+
+PREFIX = "/api/staff"
+COOKIE = "staff_session"
+MAX_LOGIN_BYTES = 4096
+
+
+class PrivateRoute(APIRoute):
+    """Przeglądarka nie zapamiętuje odpowiedzi, a błędy nie powtarzają wysłanych danych."""
+
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        handle = super().get_route_handler()
+
+        async def run(request: Request) -> Response:
+            try:
+                response = await handle(request)
+            except RequestValidationError:
+                response = problem(422, "Niepoprawne dane")
+            except (StaffUnavailable, ConversationsUnavailable):
+                response = problem(503, "Baza chwilowo nie działa")
+            except HTTPException as error:
+                response = problem(error.status_code, error.detail)
+            response.headers["Cache-Control"] = "no-store"
+            return response
+
+        return run
+
+
+def problem(status: int, detail: str) -> JSONResponse:
+    return JSONResponse({"detail": detail}, status)
+
+
+def clock() -> datetime:
+    return datetime.now(TIMEZONE)
+
+
+def get_pool(request: Request) -> ConnectionPool:
+    """Pulę otwiera start serwera. Bez ustawień bazy jej nie ma."""
+    pool = getattr(request.app.state, "pool", None)
+    if pool is None:
+        raise HTTPException(503, "Baza chwilowo nie działa")
+    return pool
+
+
+Pool = Annotated[ConnectionPool, Depends(get_pool)]
+
+
+def require_our_page(origin: Annotated[str | None, Header()] = None) -> None:
+    if origin not in load_allowed_origins():
+        raise HTTPException(403, "Niedozwolona strona")
+
+
+def require_session(pool: Pool, token: Annotated[str | None, Cookie(alias=COOKIE)] = None) -> str:
+    if not token or not StaffStore(pool).is_logged_in(token, clock()):
+        raise HTTPException(401, "Zaloguj się")
+    return token
+
+
+Token = Annotated[str, Depends(require_session)]
+
+
+class LoginDesk:
+    """Skróty liczą się po jednym, bo każdy zajmuje ponad 100 MB pamięci."""
+
+    def __init__(self) -> None:
+        self.failed = FailedLogins()
+        self.turn = asyncio.Lock()
+
+
+desk = LoginDesk()
+
+login_router = APIRouter(prefix=PREFIX, route_class=PrivateRoute)
+# Nowy adres panelu dodawaj tutaj, wtedy sam wymaga sesji.
+router = APIRouter(prefix=PREFIX, route_class=PrivateRoute, dependencies=[Depends(require_session)])
+
+
+@login_router.post(
+    "/login",
+    status_code=204,
+    dependencies=[Depends(require_our_page)],
+    max_body_size=MAX_LOGIN_BYTES,
+)
+async def log_in(
+    request: Request,
+    response: Response,
+    pool: Pool,
+    password: Annotated[str, Body(embed=True)],
+) -> None:
+    address = request.client.host if request.client else ""
+    async with desk.turn:
+        now = clock()
+        if desk.failed.is_blocked(address, now):
+            raise HTTPException(429, "Za dużo prób. Spróbuj za 15 minut")
+        try:
+            token = await asyncio.to_thread(StaffStore(pool).log_in, password, now)
+        except PasswordNotSet:
+            raise HTTPException(503, "Panel nie ma jeszcze hasła") from None
+        if token is None:
+            desk.failed.add(address, now)
+            raise HTTPException(401, "Złe hasło")
+        desk.failed.forget(address)
+    response.set_cookie(
+        COOKIE,
+        token,
+        max_age=int(SESSION_LIFETIME.total_seconds()),
+        path=PREFIX,
+        httponly=True,
+        samesite="strict",
+        # Na zwykłym http część przeglądarek odrzuciłaby takie ciasteczko.
+        secure=request.url.scheme == "https",
+    )
+
+
+@router.post("/logout", status_code=204, dependencies=[Depends(require_our_page)])
+def log_out(response: Response, pool: Pool, token: Token) -> None:
+    StaffStore(pool).log_out(token)
+    response.delete_cookie(COOKIE, path=PREFIX, httponly=True, samesite="strict")
+
+
+@router.get("/conversations")
+def list_conversations(pool: Pool) -> list[ConversationRow]:
+    return ConversationStore(pool).list(clock())
+
+
+@router.get("/conversations/{number}")
+def read_conversation(pool: Pool, number: int) -> Conversation:
+    conversation = ConversationStore(pool).get(number, clock())
+    if conversation is None:
+        raise HTTPException(404, "Nie ma takiej rozmowy")
+    return conversation
