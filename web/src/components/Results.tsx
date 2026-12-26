@@ -16,10 +16,21 @@ function reveal(list: HTMLElement, card: HTMLElement) {
   });
 }
 
-function Cards({ cars, currentId }: { cars: readonly Car[]; currentId: number | null }) {
+interface CardsProps {
+  cars: readonly Car[];
+  currentId: number | null;
+  /** Auta, którymi można teraz umówić jazdę. */
+  bookableIds: readonly number[];
+  waiting: boolean;
+  onBook: (carId: number) => void;
+}
+
+function Cards({ cars, currentId, bookableIds, waiting, onBook }: CardsProps) {
   const list = useRef<HTMLDivElement>(null);
   const [broken, setBroken] = useState<readonly string[]>([]);
-  const hasLinks = cars.some(({ photo }) => photo && !broken.includes(photo.url));
+  const hasFocus = cars.some(
+    ({ id, photo }) => bookableIds.includes(id) || (photo && !broken.includes(photo.url)),
+  );
   const ids = cars.map(({ id }) => id).join();
 
   // Nowy wynik zaczyna się od pierwszej karty, potem lista idzie za agentem.
@@ -33,8 +44,8 @@ function Cards({ cars, currentId }: { cars: readonly Car[]; currentId: number | 
     <div
       ref={list}
       className="cards"
-      // Bez linków do zdjęć klawiatura nie miałaby jak przewinąć kart.
-      {...(!hasLinks && { tabIndex: 0, role: "group", "aria-label": "Karty" })}
+      // Bez przycisków i linków klawiatura nie miałaby jak przewinąć kart.
+      {...(!hasFocus && { tabIndex: 0, role: "group", "aria-label": "Karty" })}
     >
       {cars.map((car) => (
         <CarCard
@@ -42,26 +53,26 @@ function Cards({ cars, currentId }: { cars: readonly Car[]; currentId: number | 
           car={car}
           current={car.id === currentId}
           onBrokenPhoto={(url) => setBroken((urls) => [...urls, url])}
+          onBook={bookableIds.includes(car.id) ? onBook : undefined}
+          waiting={waiting}
         />
       ))}
     </div>
   );
 }
 
-interface ResultsProps {
-  cars: readonly Car[];
-  currentId: number | null;
+interface ResultsProps extends CardsProps {
   screen: Screen;
   started: boolean;
 }
 
-export function Results({ cars, currentId, screen, started }: ResultsProps) {
+export function Results({ screen, started, ...cards }: ResultsProps) {
   return (
     <section className="results" aria-label="Pasujące auta">
-      {cars.length ? (
+      {cards.cars.length ? (
         <>
           <h2 className="results__title">Pasujące auta</h2>
-          <Cards cars={cars} currentId={currentId} />
+          <Cards {...cards} />
         </>
       ) : (
         <div className="hero">

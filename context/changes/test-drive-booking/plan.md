@@ -393,14 +393,14 @@ Zdania o terminach i podsumowanie układa program, więc odpowiedź po narzędzi
 
 #### Automated
 
-- [x] 2.1 Testy agenta przechodzą: `uv run pytest`
-- [x] 2.2 Zapis bez pełnego podsumowania, bez nowej wypowiedzi klienta albo po „tak, ale o jedenastej” jest niemożliwy
-- [x] 2.3 Poprawka numeru lub godziny wymaga nowego podsumowania i zgody
-- [x] 2.4 Zdanie z terminem spoza kalendarza nie trafia ani do głosu, ani do napisów
-- [x] 2.5 Dialogi z prawdziwym modelem mają co najmniej 90% poprawnych przebiegów, zero zapisów bez zgody, zero zmyślonych terminów i zero cen spoza oferty: `uv run python -m probe.check_dialogs`
-- [x] 2.6 Dialogi szukania aut z S-01 nie pogorszyły się
-- [x] 2.7 Imię i numer nie pojawiają się w logach na poziomie `info`
-- [x] 2.8 Kontrola stylu przechodzi: `uv run ruff check .` i `uv run ruff format --check .`
+- [x] 2.1 Testy agenta przechodzą: `uv run pytest` — 2a957a1
+- [x] 2.2 Zapis bez pełnego podsumowania, bez nowej wypowiedzi klienta albo po „tak, ale o jedenastej” jest niemożliwy — 2a957a1
+- [x] 2.3 Poprawka numeru lub godziny wymaga nowego podsumowania i zgody — 2a957a1
+- [x] 2.4 Zdanie z terminem spoza kalendarza nie trafia ani do głosu, ani do napisów — 2a957a1
+- [x] 2.5 Dialogi z prawdziwym modelem mają co najmniej 90% poprawnych przebiegów, zero zapisów bez zgody, zero zmyślonych terminów i zero cen spoza oferty: `uv run python -m probe.check_dialogs` — 2a957a1
+- [x] 2.6 Dialogi szukania aut z S-01 nie pogorszyły się — 2a957a1
+- [x] 2.7 Imię i numer nie pojawiają się w logach na poziomie `info` — 2a957a1
+- [x] 2.8 Kontrola stylu przechodzi: `uv run ruff check .` i `uv run ruff format --check .` — 2a957a1
 
 #### Manual
 
@@ -410,16 +410,16 @@ Zdania o terminach i podsumowanie układa program, więc odpowiedź po narzędzi
 
 #### Automated
 
-- [ ] 3.1 Typy, styl, testy i budowanie strony przechodzą: `npm run check` w `web/`
-- [ ] 3.2 Ekran przechodzi testy na komputerze i telefonie, z klawiaturą i dostępnością: `npm run e2e` w `web/`
-- [ ] 3.3 Przycisk wysyła numer właściwego auta i nie działa poza trwającą rozmową
-- [ ] 3.4 Agent odrzuca auto, którego nie było w rozmowie: `uv run pytest`
-- [ ] 3.5 Powrót połączenia przywraca aktualne podsumowanie, a starsze dane go nie nadpisują
-- [ ] 3.6 Numer telefonu znika z ekranu po zapisie i po końcu rozmowy
+- [x] 3.1 Typy, styl, testy i budowanie strony przechodzą: `npm run check` w `web/`
+- [x] 3.2 Ekran przechodzi testy na komputerze i telefonie, z klawiaturą i dostępnością: `npm run e2e` w `web/`
+- [x] 3.3 Przycisk wysyła numer właściwego auta i nie działa poza trwającą rozmową
+- [x] 3.4 Agent odrzuca auto, którego nie było w rozmowie: `uv run pytest`
+- [x] 3.5 Powrót połączenia przywraca aktualne podsumowanie, a starsze dane go nie nadpisują
+- [x] 3.6 Numer telefonu znika z ekranu po zapisie i po końcu rozmowy
 
 #### Manual
 
-- [ ] 3.7 Wygląd przycisku, podsumowania i wyniku pasuje użytkownikowi na zrzutach z komputera i telefonu
+- [x] 3.7 Wygląd przycisku, podsumowania i wyniku pasuje użytkownikowi na zrzutach z komputera i telefonu
 
 ### Phase 4: Próba głosem
 

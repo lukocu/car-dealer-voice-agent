@@ -134,6 +134,19 @@
   margin-top: var(--space-3);
 }
 
+.car-card__book {
+  width: 100%;
+  /* Cofnięta karta jest mniejsza, a przycisk ma mieć na niej nadal 44 px. */
+  min-height: 3rem;
+  margin-top: var(--space-4);
+}
+
+.car-card__book[aria-disabled="true"] {
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
 .car-card__credit {
   margin-top: var(--space-3);
   font-size: var(--font-size-caption);
@@ -176,7 +189,8 @@
     font-size: var(--font-size-caption);
   }
 
-  .car-card__price {
+  .car-card__price,
+  .car-card__book {
     margin-top: var(--space-2);
   }
 }
@@ -208,10 +222,12 @@
   }
 
   .car-card__fact,
+  .car-card__book,
   .car-card__credit {
     grid-column: 1 / -1;
   }
 
+  .car-card__book,
   .car-card__credit {
     margin-top: var(--space-2);
   }

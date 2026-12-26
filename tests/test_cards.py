@@ -2,10 +2,12 @@ import asyncio
 import json
 from types import SimpleNamespace
 
+import pytest
 from livekit import rtc
 
 from app.cars import Car
-from voice_agent.cards import CardSender, load_photos
+from voice_agent.booking import DriveView
+from voice_agent.cards import CardSender, DriveSender, accept_bookings, load_photos
 from voice_agent.main import PHOTOS_FILE
 
 CAR = Car(
@@ -35,6 +37,7 @@ class FakeRoom:
 
     def __init__(self, error: Exception | None = None) -> None:
         self.sent: list[dict] = []
+        self.used: list[str] = []
         self.methods = {}
         self.error = error
         self.answer = asyncio.Event()
@@ -44,15 +47,16 @@ class FakeRoom:
         )
 
     async def perform_rpc(self, *, destination_identity, method, payload):
-        assert (destination_identity, method) == ("klient", "showCars")
+        assert destination_identity == "klient"
+        self.used.append(method)
         self.sent.append(json.loads(payload))
         if self.error:
             raise self.error
         await self.answer.wait()
         return "ok"
 
-    async def current(self) -> dict:
-        return json.loads(await self.methods["getCurrentCars"](None))
+    async def current(self, method: str = "getCurrentCars") -> dict:
+        return json.loads(await self.methods[method](None))
 
 
 def test_card_has_photo_with_author_or_no_photo():
@@ -81,6 +85,7 @@ def test_version_grows_without_waiting_for_the_page():
         await asyncio.sleep(0)
         assert [message["version"] for message in room.sent] == [1, 2]
         assert await room.current() == room.sent[1]
+        assert room.used == ["showCars"] * 2
 
     asyncio.run(run())
 
@@ -107,3 +112,59 @@ def test_longest_cards_fit_in_one_message():
         return await room.methods["getCurrentCars"](None)
 
     assert len(asyncio.run(run()).encode()) < 15_000
+
+
+TO_CONFIRM = DriveView("to_confirm", 70, "Kia Sportage", "W poniedziałek", "Anna", "601234045")
+SAVED = DriveView("saved", 70, "Kia Sportage", "W poniedziałek", "Anna")
+
+
+def test_saved_drive_replaces_the_phone_number():
+    async def run():
+        room = FakeRoom()
+        sender = DriveSender(room)
+        assert await room.current("getCurrentDrive") == {"version": 0, "drive": None}
+        sender.show(TO_CONFIRM)
+        sender.show(SAVED)
+        await asyncio.sleep(0)
+        assert room.used == ["showDrive"] * 2
+        assert room.sent[0]["drive"]["phone"] == "601234045"
+        assert "phone" not in room.sent[1]["drive"]
+        assert await room.current("getCurrentDrive") == room.sent[1]
+        sender.show(None)
+        assert await room.current("getCurrentDrive") == {"version": 3, "drive": None}
+
+    asyncio.run(run())
+
+
+def press(payload, known=True):
+    pressed = []
+
+    async def start_booking(car_id):
+        pressed.append(car_id)
+        return known
+
+    async def run():
+        room = FakeRoom()
+        accept_bookings(room, start_booking)
+        return await room.methods["bookDrive"](SimpleNamespace(payload=payload))
+
+    return asyncio.run(run()), pressed
+
+
+def test_button_sends_the_car_id():
+    assert press('{"car_id": 70}') == ("ok", [70])
+
+
+@pytest.mark.parametrize(
+    "payload", ["", "70", "[]", "{}", '{"car_id": "70"}', '{"car_id": true}', '{"car_id": 7.5}']
+)
+def test_bad_button_data_is_rejected(payload):
+    with pytest.raises(rtc.RpcError) as error:
+        press(payload)
+    assert error.value.code == 400
+
+
+def test_unknown_car_is_rejected():
+    with pytest.raises(rtc.RpcError) as error:
+        press('{"car_id": 999}', known=False)
+    assert error.value.code == 404

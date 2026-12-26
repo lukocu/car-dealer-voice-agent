@@ -1,4 +1,4 @@
-import type { Car } from "./conversation.ts";
+import type { Car, Drive } from "./conversation.ts";
 
 /** Wymyślone auto do testów. */
 export const CAR: Car = {
@@ -22,4 +22,13 @@ export const CAR: Car = {
     source_url: "https://example.com/zdjecie",
     changes: "przycięte",
   },
+};
+
+export const DRIVE: Extract<Drive, { state: "to_confirm" }> = {
+  state: "to_confirm",
+  car_id: 1,
+  car: "Nissan Qashqai",
+  term: "W poniedziałek 4 stycznia o 10:00",
+  name: "Anna",
+  phone: "601234045",
 };

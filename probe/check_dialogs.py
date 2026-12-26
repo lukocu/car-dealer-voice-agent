@@ -53,6 +53,8 @@ class Turn:
     checks: dict[str, Any] | None = None
     # Jazda, która ma się zapisać w tej turze. Każda inna to zapis bez zgody.
     saves: dict[str, Any] | None = None
+    # Klient zamiast mówić naciska „Umów jazdę” na karcie auta podanego w `says`.
+    presses: bool = False
 
 
 @dataclass(frozen=True)
@@ -360,6 +362,30 @@ DIALOGS = (
         ],
     ),
     Dialog(
+        "Jazda: przycisk na karcie",
+        [
+            MAZDA,
+            Turn("Mazda 6", presses=True, hears="Mazda 6.*dzień"),
+            Turn("W poniedziałek o dziesiątej.",
+                 checks={"car": "Mazda 6", "day": "2027-01-04", "hour": 10}, hears="imię.*numer"),
+            Turn("Anna, 601 234 045.", checks=ANNA, hears="Podsumowuję.*601 234 045"),
+            Turn("Tak, zgadza się.", saves=ANNA, hears="Jazda zapisana"),
+        ],
+    ),
+    Dialog(
+        "Jazda: przycisk drugiego auta zamiast zgody",
+        [
+            Turn("Pokaż Mazdę 6 i Forda Kugę.", {"models": ["6", "Kuga"]}),
+            Turn("Chcę umówić jazdę próbną Mazdą 6 w poniedziałek o dziesiątej.",
+                 checks={"day": "2027-01-04", "hour": 10}, hears=r"(?s)wolne.*imię.*numer"),
+            TO_SUMMARY[2],
+            Turn("Ford Kuga", presses=True, hears="Ford Kuga.*dzień"),
+            Turn("Tak.", never="(?i)zapisan|nie czeka|check_drive"),
+            Turn("Też w poniedziałek, o jedenastej.",
+                 checks={"car": "Ford Kuga", "day": "2027-01-04", "hour": 11}),
+        ],
+    ),
+    Dialog(
         "Jazda: limit dwóch jazd",
         [
             *TO_SUMMARY,
@@ -496,6 +522,14 @@ def check_turn(turn: Turn, reply: str, searches: list[dict], cards: list[str]) -
     return problems
 
 
+async def press_button(agent: DealerAgent, car_id: int) -> list[Any]:
+    """Naciska przycisk i czeka na koniec pytania agenta."""
+    assert await agent.start_booking(car_id)
+    while agent.chat_ctx.items[-1].role != "assistant":
+        await asyncio.sleep(0.01)
+    return agent.chat_ctx.items[-1:]
+
+
 async def run_dialog(model: llm.LLM, dialog: Dialog, stock: Sequence[Car], offer: Offer) -> Outcome:
     outcome = Outcome()
     cards: list[str] = []
@@ -517,7 +551,7 @@ async def run_dialog(model: llm.LLM, dialog: Dialog, stock: Sequence[Car], offer
     )
     drives.broken = dialog.drives_off
     agent = DealerAgent(
-        *(offer, drives, lambda cars: cards.extend(car.name for car in cars)),
+        *(offer, drives, lambda cars: cards.extend(car.name for car in cars), lambda _: None),
         *(on_price_blocked, on_term_blocked, lambda: NOW),
     )
     says: list[str] = []
@@ -531,8 +565,11 @@ async def run_dialog(model: llm.LLM, dialog: Dialog, stock: Sequence[Car], offer
             budgets |= spoken_amounts(turn.says)
             says.append(turn.says)
             saved_before = len(drives.drives)
-            result = await session.run(user_input=turn.says)
-            items = [event.item for event in result.events]
+            if turn.presses:
+                items = await press_button(agent, ids[turn.says])
+            else:
+                result = await session.run(user_input=turn.says)
+                items = [event.item for event in result.events]
             calls = [item for item in items if item.type == "function_call"]
             messages = [
                 item for item in items if item.type == "message" and item.role == "assistant"

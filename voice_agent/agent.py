@@ -12,6 +12,7 @@ from livekit.agents import (
     llm,
 )
 from livekit.agents.llm import ToolError
+from livekit.agents.voice import SpeechHandle
 
 from app.calendar_rules import TIMEZONE
 from app.cars import (
@@ -23,11 +24,11 @@ from app.cars import (
     format_number,
     format_price,
 )
-from voice_agent.booking import SAY, Booking, Drives, Said
+from voice_agent.booking import SAY, TERM_QUESTION, Booking, Drives, DriveView, Said
 from voice_agent.price_guard import guard_prices, last_car, spoken_amounts
 from voice_agent.prompt import FILLER, GREETING, build_instructions
 from voice_agent.services import OFFER_MODELS
-from voice_agent.term_guard import TERM_QUESTION, guard_terms, known_terms
+from voice_agent.term_guard import guard_terms, known_terms
 
 # Zamknięte listy z oferty: model AI nie może wymyślić wartości.
 Brand = Literal[tuple(OFFER_MODELS)]
@@ -76,6 +77,8 @@ OFFER_ERROR = (
 
 # Po tych narzędziach model odpowiada własnymi słowami, więc cisza trwałaby ponad 1,5 s.
 SLOW_TOOLS = frozenset({"search_cars", "show_car", "find_drive_times"})
+# Tyle czekamy, aż przerwana wypowiedź trafi do historii rozmowy.
+INTERRUPTION_LIMIT_S = 1.0
 UNKNOWN_CAR = "Tego auta nie było w rozmowie. Znajdź je przez search_cars."
 
 
@@ -128,16 +131,22 @@ class DealerAgent(Agent):
         offer: Offer,
         drives: Drives,
         on_cards: Callable[[list[Car]], None],
+        on_drive: Callable[[DriveView | None], None],
         on_price_blocked: Callable[[], None],
         on_term_blocked: Callable[[], None],
         clock: Callable[[], datetime] = current_time,
     ) -> None:
         self._offer = offer
         self._on_cards = on_cards
+        self._on_drive = on_drive
         self._on_price_blocked = on_price_blocked
         self._on_term_blocked = on_term_blocked
         self._clock = clock
         self._booking = Booking(drives, clock)
+        self._visible_drive: DriveView | None = None
+        # Każde naciśnięcie „Umów jazdę” zaczyna umawianie od nowa.
+        self._booking_round = 0
+        self._asking_about: int | None = None
         # Auta, które agent dostał w tej rozmowie. Tylko ich ceny może podać.
         self._cars: dict[int, Car] = {}
         self._visible: list[Car] = []
@@ -150,6 +159,36 @@ class DealerAgent(Agent):
 
     async def on_enter(self) -> None:
         self.session.say(GREETING)
+
+    async def start_booking(self, car_id: int) -> bool:
+        """Przycisk „Umów jazdę”: agent przerywa i pyta o dzień. Fałsz, gdy nie zna tego auta."""
+        car = self._cars.get(car_id)
+        if car is None:
+            return False
+        if self._asking_about == car_id:
+            return True
+        self._asking_about = car_id
+        self._booking_round += 1
+        this_round = self._booking_round
+        self._booking.cancel()
+        self._show_drive()
+        await asyncio.wait({self.session.interrupt()}, timeout=INTERRUPTION_LIMIT_S)
+        # W tym czasie klient mógł wybrać inne auto.
+        if self._booking_round != this_round:
+            return True
+        # Bez tego model AI nie wiedziałby, o którym aucie mowa.
+        history = self.chat_ctx.copy()
+        pressed = f"(Przycisk „Umów jazdę” na karcie: {car.name}, id {car.id})"
+        history.add_message(role="user", content=pressed)
+        await self.update_chat_ctx(history)
+        question = self.session.say(f"Umawiamy jazdę próbną: {car.name}. {TERM_QUESTION}")
+
+        def finish(_: SpeechHandle) -> None:
+            if self._booking_round == this_round:
+                self._asking_about = None
+
+        question.add_done_callback(finish)
+        return True
 
     async def llm_node(
         self,
@@ -322,7 +361,7 @@ class DealerAgent(Agent):
             hour: Pełna godzina od 0 do 23, tylko gdy klient ją podał.
         """
         car = self._car_to_drive(car_id)
-        return to_json(await asyncio.to_thread(self._booking.find_times, car, day, hour))
+        return await self._run_booking(self._booking.find_times, car, day, hour)
 
     @function_tool
     async def check_drive(self, car_id: int, day: str, hour: int, name: str, phone: str) -> str:
@@ -336,17 +375,24 @@ class DealerAgent(Agent):
             phone: Cały numer telefonu, dziewięć cyfr.
         """
         car = self._car_to_drive(car_id)
-        return to_json(
-            await asyncio.to_thread(
-                self._booking.check, car, day, hour, name, phone, len(self._said())
-            )
+        return await self._run_booking(
+            self._booking.check, car, day, hour, name, phone, len(self._said())
         )
 
     @function_tool
     async def save_drive(self) -> str:
         """Zapisuje jazdę z ostatniego podsumowania, gdy klient potwierdził, że się zgadza."""
         # Zgodę czytamy z zapisanej rozmowy, bo odpowiedź bywa przygotowana przed końcem zdania.
-        return to_json(await asyncio.to_thread(self._booking.save, self._said()))
+        return await self._run_booking(self._booking.save, self._said())
+
+    async def _run_booking(self, step: Callable[..., dict[str, Any]], *arguments: Any) -> str:
+        this_round = self._booking_round
+        answer = await asyncio.to_thread(step, *arguments)
+        # Przycisk naciśnięty w czasie sprawdzania unieważnia także to podsumowanie.
+        if self._booking_round != this_round:
+            self._booking.cancel()
+        self._show_drive()
+        return to_json(answer)
 
     def _car_to_drive(self, car_id: int) -> Car:
         if car_id not in self._cars:
@@ -359,6 +405,12 @@ class DealerAgent(Agent):
             for message in self.chat_ctx.messages()
             if message.role in ("user", "assistant")
         ]
+
+    def _show_drive(self) -> None:
+        drive = self._booking.view
+        if drive != self._visible_drive:
+            self._visible_drive = drive
+            self._on_drive(drive)
 
     def _show_cards(self, cars: list[Car]) -> None:
         self._cars |= {car.id: car for car in cars}

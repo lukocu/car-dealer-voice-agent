@@ -9,7 +9,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import Enum
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 from app.calendar_rules import (
     DayProblem,
@@ -45,6 +45,7 @@ from voice_agent.trial_details import TrialDetails, parse_day, parse_details
 SAY = "powiedz_dokładnie"
 HINT = "wskazówka"
 ALL_HOURS = "wszystkie_wolne_godziny"
+TERM_QUESTION = "Który dzień Państwu pasuje?"
 CONFIRM_QUESTION = "Czy zapisać tę jazdę?"
 
 DAY_PROBLEMS = {
@@ -186,6 +187,18 @@ class Pending:
         return f"Podsumowuję: {self.data} Czy wszystko się zgadza?"
 
 
+@dataclass(frozen=True)
+class DriveView:
+    """Jazda na ekranie klienta. Telefon jest tylko przed zapisem, żeby klient go sprawdził."""
+
+    state: Literal["to_confirm", "saved"]
+    car_id: int
+    car: str
+    term: str
+    name: str = field(repr=False)
+    phone: str | None = field(default=None, repr=False)
+
+
 class Booking:
     """Stan umawiania w jednej rozmowie."""
 
@@ -195,7 +208,11 @@ class Booking:
         self._pending: Pending | None = None
         self._contact_known = False
         self._taken: list[TakenSlot] = []
-        self._saved = False
+        self._saved: DriveView | None = None
+        # Klient odrzucił podsumowanie, więc znika z ekranu do następnego.
+        self._rejected = False
+        # Przycisk na karcie zaczął umawianie, a klient nie podał jeszcze dnia.
+        self._waiting_for_day = False
         # Terminy, które agent może podać: wolne godziny dnia, a osobno te już umawiane.
         self.free: dict[date, frozenset[int]] = {}
         self.agreed: set[tuple[date, int]] = set()
@@ -205,15 +222,33 @@ class Booking:
     @property
     def can_say_saved(self) -> bool:
         """Czy ostatnio umawiana jazda naprawdę jest zapisana."""
-        return self._saved and self._pending is None
+        return self._saved is not None and self._pending is None
 
     @property
     def question(self) -> str | None:
         """Pytanie, które pasuje, gdy dane czekają na zgodę."""
         return CONFIRM_QUESTION if self._pending else None
 
+    @property
+    def view(self) -> DriveView | None:
+        """Dane do sprawdzenia, a bez nich ostatnia zapisana jazda."""
+        pending = self._pending
+        if pending is None or self._rejected:
+            return self._saved
+        details = pending.details
+        term = sentence(term_text(details.day, details.hour))
+        return DriveView(
+            *("to_confirm", pending.car.id, pending.car.name, term, details.name, details.phone)
+        )
+
+    def cancel(self) -> None:
+        """Klient zaczyna od nowa. Wcześniejsze podsumowanie przestaje obowiązywać."""
+        self._pending = None
+        self._waiting_for_day = True
+
     def find_times(self, car: Car, day: str, hour: int | None) -> dict[str, Any]:
         """Wolne godziny auta w podanym dniu."""
+        self._waiting_for_day = False
         try:
             wanted = parse_day(day)
         except ValueError as error:
@@ -245,6 +280,8 @@ class Booking:
     ) -> dict[str, Any]:
         """Sprawdza komplet danych i układa podsumowanie. Wcześniejsza zgoda przestaje działać."""
         self._pending = None
+        self._rejected = False
+        self._waiting_for_day = False
         try:
             details = parse_details(car.id, name, phone, day, hour)
         except ValueError as error:
@@ -263,6 +300,8 @@ class Booking:
     def save(self, said: Sequence[Said]) -> dict[str, Any]:
         """Zapisuje jazdę tylko po wyraźnej zgodzie na pełne podsumowanie."""
         pending = self._pending
+        if pending is None and self._waiting_for_day:
+            return {SAY: TERM_QUESTION}
         if pending is None:
             return hint(
                 "Nic nie czeka na zapis. Jeśli klient umawia nową jazdę lub coś zmienia przed "
@@ -272,6 +311,7 @@ class Booking:
         if answer is Answer.NOT_HEARD:
             return {SAY: pending.summary}
         if answer is Answer.CHANGE:
+            self._rejected = True
             return hint(
                 "Nic nie zostało zapisane, bo klient coś zmienia albo odmawia. Gdy podał poprawkę, "
                 "użyj check_drive z poprawionymi danymi. W innym razie zapytaj, co poprawić."
@@ -310,7 +350,9 @@ class Booking:
             )
         except DrivesUnavailable:
             return {SAY: DATABASE_ERROR}
-        self._saved = True
+        self._saved = DriveView(
+            *("saved", drive.car_id, drive.car_name, sentence(term), drive.client_name)
+        )
         return {SAY: f"Jazda zapisana: {drive.car_name}, {term}. Do zobaczenia w salonie."}
 
     def _free_hours(self, car: Car, day: date) -> list[int]:

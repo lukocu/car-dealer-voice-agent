@@ -32,9 +32,13 @@ interface CarCardProps {
   car: Car;
   current: boolean;
   onBrokenPhoto: (url: string) => void;
+  /** Brak oznacza, że tym autem nie można teraz umówić jazdy, więc nie ma przycisku. */
+  onBook?: (carId: number) => void;
+  /** Połączenie wraca. Przycisk zostaje na miejscu, ale nic nie robi. */
+  waiting: boolean;
 }
 
-export function CarCard({ car, current, onBrokenPhoto }: CarCardProps) {
+export function CarCard({ car, current, onBrokenPhoto, onBook, waiting }: CarCardProps) {
   const name = `${car.brand} ${car.model}`;
   const url = car.photo?.url;
   // Wynik wczytywania dotyczy jednego pliku, więc nowe zdjęcie zaczyna od początku.
@@ -79,6 +83,18 @@ export function CarCard({ car, current, onBrokenPhoto }: CarCardProps) {
           {car.fuel} · {car.power_hp} KM · {car.transmission}
         </p>
         <p className="car-card__price">{number.format(car.price_pln)} zł</p>
+        {onBook && (
+          <button
+            type="button"
+            className="button car-card__book"
+            aria-label={`Umów jazdę: ${name}`}
+            // Zwykłe wyłączenie zabrałoby zaznaczenie z klawiatury.
+            aria-disabled={waiting || undefined}
+            onClick={() => waiting || onBook(car.id)}
+          >
+            Umów jazdę
+          </button>
+        )}
         {photo && <Credit photo={photo} />}
       </div>
     </article>

@@ -10,13 +10,8 @@ import {
   type TextStreamReader,
 } from "livekit-client";
 import { parseCars } from "./cars.ts";
-import {
-  type Conversation,
-  type ConversationState,
-  EMPTY_VIEW,
-  ViewStore,
-  withCaption,
-} from "./conversation.ts";
+import { type Conversation, type ConversationState, ViewStore, withCaption } from "./conversation.ts";
+import { parseDrive } from "./drive.ts";
 
 // Tyle strona czeka na agenta na początku i gdy zniknie z pokoju.
 const AGENT_JOIN_LIMIT_MS = 15_000;
@@ -50,6 +45,7 @@ export class LiveKitConversation extends ViewStore implements Conversation {
   #room: Room | null = null;
   #microphone: LocalAudioTrack | null = null;
   #carsVersion = 0;
+  #driveVersion = 0;
   #agentTimer: number | undefined;
 
   readonly start = async (): Promise<void> => {
@@ -57,9 +53,8 @@ export class LiveKitConversation extends ViewStore implements Conversation {
     const room = this.#createRoom();
     this.#room = room;
     this.#carsVersion = 0;
-    // Poprzednie karty zostają do pierwszego nowego wyniku.
-    const { cars } = this.getView();
-    this.update({ ...EMPTY_VIEW, state: "connecting", cars, visibleCars: cars });
+    this.#driveVersion = 0;
+    this.reset();
 
     let microphone: LocalAudioTrack | undefined;
     try {
@@ -114,13 +109,28 @@ export class LiveKitConversation extends ViewStore implements Conversation {
     }
   };
 
+  readonly bookDrive = async (carId: number): Promise<void> => {
+    const room = this.#room;
+    // W czasie przerwy agent i tak by tego nie dostał.
+    if (!room || this.getView().state === "connecting") return;
+    try {
+      await this.#askAgent(room, "bookDrive", JSON.stringify({ car_id: carId }));
+    } catch (error) {
+      console.warn("Nie udało się zacząć umawiania jazdy", error);
+    }
+  };
+
   #createRoom(): Room {
     const room = new Room({ reconnectPolicy: new DefaultReconnectPolicy(RECONNECT_DELAYS_MS) });
     room.registerTextStreamHandler("lk.transcription", (reader, { identity }) =>
       this.#readCaption(room, reader, identity),
     );
     room.registerRpcMethod("showCars", async ({ payload }) => {
-      if (!this.#showCars(room, payload)) throw new Error("Nieprawidłowe dane aut");
+      if (!this.#readCars(room, payload)) throw new Error("Nieprawidłowe dane aut");
+      return "ok";
+    });
+    room.registerRpcMethod("showDrive", async ({ payload }) => {
+      if (!this.#readDrive(room, payload)) throw new Error("Nieprawidłowe dane jazdy");
       return "ok";
     });
     room
@@ -135,8 +145,8 @@ export class LiveKitConversation extends ViewStore implements Conversation {
       })
       .on(RoomEvent.ParticipantConnected, () => {
         this.#showAgentState(room);
-        // Agent wrócił w trakcie rozmowy, więc jego ostatnie karty mogły nie dojść.
-        if (this.getView().captions.length) void this.#refreshCars(room);
+        // Agent wrócił w trakcie rozmowy, więc jego ostatnie dane mogły nie dojść.
+        if (this.getView().captions.length) this.#refresh(room);
       })
       .on(RoomEvent.ParticipantAttributesChanged, () => this.#showAgentState(room))
       .on(RoomEvent.ParticipantDisconnected, (participant: Participant) => {
@@ -148,7 +158,7 @@ export class LiveKitConversation extends ViewStore implements Conversation {
       .on(RoomEvent.Reconnected, () => {
         this.#waitForAgent(room);
         this.#showAgentState(room);
-        void this.#refreshCars(room);
+        this.#refresh(room);
       })
       .on(RoomEvent.Disconnected, () => this.#finish(room, "error"));
     return room;
@@ -192,30 +202,44 @@ export class LiveKitConversation extends ViewStore implements Conversation {
     }
   }
 
-  #showCars(room: Room, payload: string): boolean {
+  #readCars(room: Room, payload: string): boolean {
     const message = parseCars(payload);
     if (!message) return false;
     if (this.#room === room && message.version > this.#carsVersion) {
       this.#carsVersion = message.version;
-      this.update({ cars: message.cars, captionsBeforeCars: this.getView().captions.length });
+      this.showCars(message.cars);
     }
     return true;
   }
 
-  /** Karty wysłane w czasie przerwy w internecie nie doszły, więc strona o nie pyta. */
-  async #refreshCars(room: Room): Promise<void> {
-    const agent = this.#agent(room);
-    if (!agent) return;
-    try {
-      const destinationIdentity = agent.identity;
-      const method = "getCurrentCars";
-      this.#showCars(
-        room,
-        await room.localParticipant.performRpc({ destinationIdentity, method, payload: "" }),
-      );
-    } catch (error) {
-      console.warn("Nie udało się odświeżyć kart", error);
+  #readDrive(room: Room, payload: string): boolean {
+    const message = parseDrive(payload);
+    if (!message) return false;
+    if (this.#room === room && message.version > this.#driveVersion) {
+      this.#driveVersion = message.version;
+      this.update({ drive: message.drive });
     }
+    return true;
+  }
+
+  async #askAgent(room: Room, method: string, payload = ""): Promise<string | null> {
+    const agent = this.#agent(room);
+    if (!agent) return null;
+    return room.localParticipant.performRpc({ destinationIdentity: agent.identity, method, payload });
+  }
+
+  /** Dane wysłane w czasie przerwy w internecie nie doszły, więc strona o nie pyta. */
+  #refresh(room: Room): void {
+    const ask = async (method: string, read: (payload: string) => boolean) => {
+      try {
+        const payload = await this.#askAgent(room, method);
+        if (payload !== null && !read(payload)) throw new Error("Nieprawidłowe dane");
+      } catch (error) {
+        console.warn(`Nie udało się odświeżyć danych (${method})`, error);
+      }
+    };
+    void ask("getCurrentCars", (payload) => this.#readCars(room, payload));
+    void ask("getCurrentDrive", (payload) => this.#readDrive(room, payload));
   }
 
   /** Pierwszy powód końca wygrywa. */

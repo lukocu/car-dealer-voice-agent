@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import threading
 from dataclasses import replace
 from datetime import datetime
 from typing import get_args
@@ -15,6 +16,7 @@ from app.db import read_offer
 from probe.memory_drives import MemoryDrives
 from voice_agent import agent as agent_module
 from voice_agent.agent import DealerAgent
+from voice_agent.booking import SAY, TERM_QUESTION
 from voice_agent.config import PROJECT_ROOT
 from voice_agent.private_logs import HIDDEN, hide_client_data, hide_private_fields
 from voice_agent.prompt import FILLER, GREETING, build_instructions
@@ -54,7 +56,7 @@ def make_agent(*results):
     offer, cards = FakeOffer(*results), []
     agent = DealerAgent(
         *(offer, MemoryDrives(), lambda cars: cards.append([car.id for car in cars])),
-        *(lambda: None, lambda: None, lambda: NOW),
+        *(lambda _: None, lambda: None, lambda: None, lambda: NOW),
     )
     return agent, offer, cards
 
@@ -222,7 +224,7 @@ def test_reply_is_checked_against_cars_from_this_conversation(monkeypatch, cars)
     blocked = []
     agent = DealerAgent(
         *(FakeOffer(SearchResult(cars[:2], None, 2)), MemoryDrives(), lambda _: None),
-        *(lambda: blocked.append(1), lambda: None),
+        *(lambda _: None, lambda: blocked.append(1), lambda: None),
     )
     chat = llm.ChatContext.empty()
     chat.add_message(role="user", content="Czy Kia będzie do 47 tysięcy?")
@@ -354,14 +356,16 @@ def talk(monkeypatch, agent, *turns):
     return asyncio.run(run())
 
 
+QUESTION = "Umawiamy jazdę próbną: Kia Sportage. Który dzień Państwu pasuje?"
 DRIVE = {"car_id": 1, "day": "2027-01-04", "hour": 10, "name": "Anna", "phone": "601234045"}
 
 
-def booking_agent(cars):
+def booking_agent(cars, on_drive=None):
     drives = MemoryDrives(names={car.id: car.name for car in cars})
     offer = FakeOffer(SearchResult(cars[:1], None, 1))
     agent = DealerAgent(
-        *(offer, drives, lambda _: None, lambda: None, lambda: None, lambda: NOW),
+        *(offer, drives, lambda _: None, on_drive or (lambda _: None)),
+        *(lambda: None, lambda: None, lambda: NOW),
     )
     search(agent)
     return agent, drives
@@ -421,3 +425,121 @@ def test_client_data_never_reaches_info_logs(monkeypatch, cars, caplog):
     assert HIDDEN in everything
     assert "Anna" not in everything
     assert "601234045" not in everything
+
+
+def in_session(agent, scenario):
+    async def run():
+        async with AgentSession(llm=SilentLLM()) as session:
+            await session.start(agent, record=False)
+            return await scenario(session)
+
+    return asyncio.run(run())
+
+
+async def question_end(agent):
+    while agent._asking_about is not None:
+        await asyncio.sleep(0.001)
+
+
+def spoken(agent):
+    return [m.text_content for m in agent.chat_ctx.messages() if m.role == "assistant"]
+
+
+def test_button_interrupts_and_asks_for_the_day_once(cars):
+    agent, _ = booking_agent(cars)
+
+    async def scenario(session):
+        talking = session.say("Opowiadam o czymś innym.")
+        assert await asyncio.gather(agent.start_booking(1), agent.start_booking(1)) == [True, True]
+        # Szybkie drugie kliknięcie, gdy pytanie jeszcze trwa.
+        await agent.start_booking(1)
+        assert talking.interrupted
+        await question_end(agent)
+        assert spoken(agent).count(QUESTION) == 1
+        # Drugie kliknięcie nie zaczyna pytania od nowa.
+        [pressed] = [m.text_content for m in agent.chat_ctx.messages() if m.role == "user"]
+        assert "Kia Sportage, id 1" in pressed
+        # Po pytaniu przycisk działa znowu.
+        await agent.start_booking(1)
+        await question_end(agent)
+        assert spoken(agent).count(QUESTION) == 2
+
+    in_session(agent, scenario)
+
+
+def test_last_pressed_car_wins(cars):
+    agent, _ = booking_agent(cars)
+    agent._cars[2] = cars[1]
+
+    async def scenario(session):
+        await asyncio.gather(*(agent.start_booking(number) for number in (1, 2, 1, 2)))
+        await question_end(agent)
+        questions = [text for text in spoken(agent) if "Umawiamy" in text]
+        assert questions == [QUESTION.replace(cars[0].name, cars[1].name)]
+
+    in_session(agent, scenario)
+
+
+def test_button_rejects_car_outside_the_conversation(cars):
+    agent, _ = booking_agent(cars)
+
+    async def scenario(session):
+        before = len(agent.chat_ctx.items)
+        assert not await agent.start_booking(2)
+        assert len(agent.chat_ctx.items) == before
+
+    in_session(agent, scenario)
+
+
+def test_screen_follows_the_booking(monkeypatch, cars):
+    views = []
+    agent, _ = booking_agent(cars, views.append)
+
+    talk(
+        monkeypatch,
+        agent,
+        ("Na Annę, 601 234 045", tool_call_chunk("check_drive", **DRIVE)),
+        ("Nie, inaczej", tool_call_chunk("save_drive"), "Co poprawić?"),
+        ("O jedenastej", tool_call_chunk("check_drive", **{**DRIVE, "hour": 11})),
+        ("Tak", tool_call_chunk("save_drive")),
+    )
+
+    first, rejected, second, saved = views
+    assert (first.state, first.car, first.name) == ("to_confirm", "Kia Sportage", "Anna")
+    assert (first.term, first.phone) == ("W poniedziałek 4 stycznia o 10:00", "601234045")
+    assert rejected is None
+    assert second.term == saved.term == "W poniedziałek 4 stycznia o 11:00"
+    assert (saved.state, saved.phone) == ("saved", None)
+    assert "601234045" not in repr(first) and "Anna" not in repr(first)
+
+
+def test_button_drops_the_summary_even_when_it_is_just_being_made(monkeypatch, cars):
+    views = []
+    agent, drives = booking_agent(cars, views.append)
+    checking, pressed = threading.Event(), threading.Event()
+    taken = drives.taken
+
+    def slow_taken(*days):
+        checking.set()
+        assert pressed.wait(5)
+        return taken(*days)
+
+    async def scenario(session):
+        await agent.check_drive(**DRIVE)
+        assert views[-1].state == "to_confirm"
+        await agent.start_booking(1)
+        assert views[-1] is None
+
+        monkeypatch.setattr(drives, "taken", slow_taken)
+        check = asyncio.create_task(agent.check_drive(**DRIVE))
+        await asyncio.to_thread(checking.wait, 5)
+        await question_end(agent)
+        await agent.start_booking(1)
+        pressed.set()
+        await check
+        assert len(views) == 2
+        # „Tak” od razu po przycisku niczego nie zapisuje, tylko wraca do pytania o dzień.
+        assert json.loads(await agent.save_drive()) == {SAY: TERM_QUESTION}
+
+    in_session(agent, scenario)
+    assert drives.drives == []

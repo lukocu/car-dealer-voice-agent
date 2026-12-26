@@ -1,17 +1,25 @@
-"""Wysyłanie kart aut na stronę klienta."""
+"""Wymiana danych ze stroną klienta: karty aut, podsumowanie jazdy i przycisk „Umów jazdę”."""
 
 import asyncio
 import json
 import logging
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
 from livekit import rtc
 
 from app.cars import Car
+from voice_agent.booking import DriveView
 
 SHOW_CARS = "showCars"
 GET_CURRENT_CARS = "getCurrentCars"
+SHOW_DRIVE = "showDrive"
+GET_CURRENT_DRIVE = "getCurrentDrive"
+BOOK_DRIVE = "bookDrive"
+# Własne kody błędów dla strony. LiveKit zajmuje 1001-1999.
+BAD_REQUEST = 400
+UNKNOWN_CAR = 404
 CARD_FIELDS = (
     "id",
     "brand",
@@ -46,22 +54,30 @@ def describe_card(car: Car, photos: dict[int, dict[str, str]]) -> dict[str, Any]
     return {**{name: getattr(car, name) for name in CARD_FIELDS}, "photo": photos.get(car.id)}
 
 
-class CardSender:
-    """Pamięta ostatnie karty, żeby strona mogła o nie zapytać po powrocie połączenia."""
+def describe_drive(drive: DriveView | None) -> dict[str, Any] | None:
+    """Pusty telefon nie trafia na stronę, więc po zapisie numeru nie ma już w danych."""
+    if drive is None:
+        return None
+    return {name: value for name, value in vars(drive).items() if value is not None}
 
-    def __init__(self, room: rtc.Room, photos: dict[int, dict[str, str]]) -> None:
+
+class PageSender:
+    """Pamięta ostatnie dane, żeby strona mogła o nie zapytać po powrocie połączenia."""
+
+    def __init__(self, room: rtc.Room, show: str, get_current: str, field: str, empty: Any) -> None:
         self._room = room
-        self._photos = photos
+        self._method = show
+        self._field = field
         self._version = 0
-        self._payload = json.dumps({"version": 0, "cars": []})
+        self._payload = json.dumps({"version": 0, field: empty})
         self._sending: set[asyncio.Task[None]] = set()
-        room.local_participant.register_rpc_method(GET_CURRENT_CARS, self._current)
+        room.local_participant.register_rpc_method(get_current, self._current)
 
-    def show(self, cars: list[Car]) -> None:
+    def send(self, value: Any) -> None:
         """Nie czeka na stronę: brak odpowiedzi nie może wstrzymać głosu."""
         self._version += 1
-        cards = [describe_card(car, self._photos) for car in cars]
-        self._payload = json.dumps({"version": self._version, "cars": cards}, ensure_ascii=False)
+        message = {"version": self._version, self._field: value}
+        self._payload = json.dumps(message, ensure_ascii=False)
         for identity in self._room.remote_participants:
             task = asyncio.create_task(self._send(identity, self._payload))
             self._sending.add(task)
@@ -70,11 +86,52 @@ class CardSender:
     async def _send(self, identity: str, payload: str) -> None:
         try:
             await self._room.local_participant.perform_rpc(
-                destination_identity=identity, method=SHOW_CARS, payload=payload
+                destination_identity=identity, method=self._method, payload=payload
             )
         except rtc.RpcError as error:
-            # Strona sama poprosi o karty, gdy wróci połączenie.
-            logger.warning("Strona nie potwierdziła kart (kod %s)", error.code)
+            # Strona sama poprosi o dane, gdy wróci połączenie.
+            logger.warning("Strona nie potwierdziła %s (kod %s)", self._method, error.code)
 
     async def _current(self, _: rtc.RpcInvocationData) -> str:
         return self._payload
+
+
+class CardSender(PageSender):
+    def __init__(self, room: rtc.Room, photos: dict[int, dict[str, str]]) -> None:
+        super().__init__(room, SHOW_CARS, GET_CURRENT_CARS, "cars", [])
+        self._photos = photos
+
+    def show(self, cars: list[Car]) -> None:
+        self.send([describe_card(car, self._photos) for car in cars])
+
+
+class DriveSender(PageSender):
+    def __init__(self, room: rtc.Room) -> None:
+        super().__init__(room, SHOW_DRIVE, GET_CURRENT_DRIVE, "drive", None)
+
+    def show(self, drive: DriveView | None) -> None:
+        self.send(describe_drive(drive))
+
+
+def read_car_id(payload: str) -> int | None:
+    try:
+        message = json.loads(payload)
+    except ValueError:
+        return None
+    car_id = message.get("car_id") if isinstance(message, dict) else None
+    # `True` to w Pythonie też liczba.
+    return car_id if type(car_id) is int else None
+
+
+def accept_bookings(room: rtc.Room, start_booking: Callable[[int], Awaitable[bool]]) -> None:
+    """Przycisk „Umów jazdę”. Strona może przysłać cokolwiek, więc dane są sprawdzane."""
+
+    async def book(data: rtc.RpcInvocationData) -> str:
+        car_id = read_car_id(data.payload)
+        if car_id is None:
+            raise rtc.RpcError(BAD_REQUEST, "Nieprawidłowy numer auta")
+        if not await start_booking(car_id):
+            raise rtc.RpcError(UNKNOWN_CAR, "Tego auta nie było w rozmowie")
+        return "ok"
+
+    room.local_participant.register_rpc_method(BOOK_DRIVE, book)

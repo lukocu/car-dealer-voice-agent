@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { LiveKitConversation } from "./livekit.ts";
-import { CAR } from "./testData.ts";
+import { CAR, DRIVE } from "./testData.ts";
 
 type Handler = (...values: never[]) => unknown;
 
@@ -48,6 +48,10 @@ vi.mock("livekit-client", () => {
 const microphone = { stop: vi.fn(), mute: vi.fn(async () => {}), unmute: vi.fn(async () => {}) };
 const session = { server_url: "wss://test", participant_token: "token" };
 
+const NO_DRIVE = { version: 0, drive: null };
+const { phone: _, ...details } = DRIVE;
+const SAVED = { ...details, state: "saved" };
+
 function lastRoom() {
   const room = fake.rooms.at(-1) as {
     events: Map<string, (...values: unknown[]) => void>;
@@ -89,6 +93,12 @@ function lastRoom() {
       ),
     showCars: (version: number, ...cars: object[]) =>
       room.methods.get("showCars")!({ payload: JSON.stringify({ version, cars }) }),
+    showDrive: (version: number, drive: object | null) =>
+      room.methods.get("showDrive")!({ payload: JSON.stringify({ version, drive }) }),
+    answers: (answers: Record<string, object>) =>
+      room.localParticipant.performRpc.mockImplementation(async ({ method }) =>
+        JSON.stringify(answers[method] ?? NO_DRIVE),
+      ),
   };
 }
 
@@ -251,7 +261,7 @@ test.each(["SignalReconnecting", "Reconnecting"])("po przerwie (%s) trwa ta sama
   await room.showCars(1, CAR);
   await room.caption("a", "agent", "Dzień dobry");
   const newer = { ...CAR, id: 2 };
-  room.localParticipant.performRpc.mockResolvedValue(JSON.stringify({ version: 2, cars: [newer] }));
+  room.answers({ getCurrentCars: { version: 2, cars: [newer] } });
 
   room.emit(lost);
   expect(view().state).toBe("connecting");
@@ -286,7 +296,7 @@ test("koniec rozmowy to nie błąd", async () => {
 
 test("pełne łączenie od nowa zgłasza zniknięcie agenta, ale nie kończy rozmowy", async () => {
   const { room, view } = await connected();
-  room.localParticipant.performRpc.mockResolvedValue(JSON.stringify({ version: 1, cars: [CAR] }));
+  room.answers({ getCurrentCars: { version: 1, cars: [CAR] } });
   room.remoteParticipants.clear();
   room.emit("ParticipantDisconnected", { isAgent: true });
   room.setState("Reconnecting");
@@ -308,7 +318,7 @@ test("pełne łączenie od nowa zgłasza zniknięcie agenta, ale nie kończy roz
 test("agent, który wraca, dosyła karty, a brak powrotu w 15 s to błąd", async () => {
   const { room, view } = await connected();
   await room.caption("a", "agent", "Dzień dobry");
-  room.localParticipant.performRpc.mockResolvedValue(JSON.stringify({ version: 1, cars: [CAR] }));
+  room.answers({ getCurrentCars: { version: 1, cars: [CAR] } });
   room.emit("ParticipantDisconnected", { isAgent: true });
   expect(view().state).toBe("connecting");
   room.emit("ParticipantConnected");
@@ -332,4 +342,91 @@ test("nowa rozmowa zostawia karty, czyści napisy i liczy wersje od nowa", async
   await room.showCars(6, CAR);
   await lastRoom().showCars(1, newer);
   expect(view().cars).toEqual([newer]);
+});
+
+test("jazda na ekranie idzie za agentem, a starsza i błędna jej nie zmienia", async () => {
+  const { room, view } = await connected();
+  await room.showDrive(2, DRIVE);
+  await room.showDrive(1, null);
+  await expect(room.showDrive(3, { ...DRIVE, phone: "601" })).rejects.toThrow();
+  expect(view().drive).toEqual(DRIVE);
+  await room.showDrive(3, SAVED);
+  expect(view().drive).toEqual(SAVED);
+});
+
+test("po przerwie wraca aktualna jazda, nawet gdy karty się nie odświeżą", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const { room, view } = await connected();
+  await room.showDrive(1, DRIVE);
+  room.answers({ getCurrentCars: {}, getCurrentDrive: { version: 2, drive: SAVED } });
+  room.emit("Reconnecting");
+  room.emit("Reconnected");
+  await vi.waitFor(() => expect(view().drive).toEqual(SAVED));
+  await vi.waitFor(() => expect(warn).toHaveBeenCalledOnce());
+
+  room.answers({ getCurrentCars: { version: 1, cars: [] }, getCurrentDrive: { version: 1, drive: DRIVE } });
+  room.emit("Reconnected");
+  await vi.waitFor(() => expect(room.localParticipant.performRpc).toHaveBeenCalledTimes(4));
+  expect(view().drive).toEqual(SAVED);
+  warn.mockRestore();
+});
+
+test("numer telefonu znika z ekranu po zapisie i po końcu rozmowy", async () => {
+  const shown = (view: object) => JSON.stringify(view).replace(/[\s,.-]/g, "");
+  const summary = "Anna, 601 234 045. Czy wszystko się zgadza?";
+  const first = await connected();
+  await first.room.showDrive(1, DRIVE);
+  await first.room.caption("a", "agent", summary);
+  expect(shown(first.view())).toContain("601234045");
+  await first.room.showDrive(2, SAVED);
+  await first.room.caption("b", "klient", "601. 234, 045");
+  expect(shown(first.view())).not.toContain("601234045");
+  expect(first.view().captions[0]?.text).toBe("Anna, ••• ••• •••. Czy wszystko się zgadza?");
+
+  // Koniec w czasie zmiany danych zostawia tylko jazdę, która jest zapisana.
+  await first.room.showDrive(3, DRIVE);
+  await first.conversation.end();
+  expect(first.view().drive).toEqual(SAVED);
+  await first.conversation.start();
+  expect(first.view().drive).toBeNull();
+
+  const second = await connected();
+  await second.room.showDrive(1, DRIVE);
+  await second.room.caption("a", "agent", summary);
+  second.room.emit("Disconnected");
+  expect(second.view().drive).toBeNull();
+  expect(shown(second.view())).not.toContain("601234045");
+});
+
+test("„Umów jazdę” wysyła agentowi numer auta, ale nie w czasie łączenia ani po końcu", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const { conversation, room, view } = await connected();
+  const { performRpc } = room.localParticipant;
+  await conversation.bookDrive(7);
+  expect(performRpc).toHaveBeenCalledExactlyOnceWith({
+    destinationIdentity: "agent",
+    method: "bookDrive",
+    payload: JSON.stringify({ car_id: 7 }),
+  });
+  performRpc.mockRejectedValueOnce(new Error("agent nie zna auta"));
+  await conversation.bookDrive(8);
+  expect(warn).toHaveBeenCalledOnce();
+  expect(view().state).toBe("listening");
+
+  room.emit("Reconnecting");
+  await conversation.bookDrive(7);
+  await conversation.end();
+  await conversation.bookDrive(7);
+  expect(performRpc).toHaveBeenCalledTimes(2);
+  warn.mockRestore();
+});
+
+test("auta z poprzedniej rozmowy nie są znane agentowi", async () => {
+  const { conversation, room, view } = await connected();
+  await room.showCars(1, CAR);
+  await room.showCars(2, { ...CAR, id: 2 });
+  expect(view().knownIds).toEqual([CAR.id, 2]);
+  await conversation.end();
+  await conversation.start();
+  expect(view().knownIds).toEqual([]);
 });

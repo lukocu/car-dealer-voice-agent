@@ -15,6 +15,7 @@ Wzór: [`layout-a.html`](layout-a.html), przegląd stanów: [`index.html`](index
 |---|---|---|
 | Informacja o AI | góra lewego panelu | góra ekranu |
 | Rozmowa | lewy panel 25 rem, wszystkie napisy | pasek na dole, ostatnia wypowiedź |
+| Jazda próbna | w panelu, nad napisami | w pasku na dole, nad napisem |
 | Auta | po prawej, trzy obok siebie, gdy jest miejsce | rząd przesuwany w bok |
 | Duży znak głosu | w miejscu aut | nad paskiem rozmowy |
 
@@ -56,6 +57,19 @@ Kolejność: zdjęcie, marka i model, rok, przebieg i kolor, paliwo, moc i skrzy
 | `card-loading` | „Wczytuję auto” i szare pola w układzie karty |
 | `card-no-photo` | rysunek auta i „Brak zdjęcia”, także gdy plik się nie wczyta |
 
+- „Umów jazdę” zaczyna umawianie głosem. Widać go tylko w trwającej rozmowie, na autach, które agent w niej podał. W czasie łączenia jest szary i nic nie robi. Czytnik ekranu słyszy też nazwę auta.
+
+## Jazda próbna
+
+| Stan | Co widać |
+|---|---|
+| do sprawdzenia | zielona ramka, „Sprawdź dane”, auto, termin, imię, cały numer telefonu w trójkach, „Powiedz „tak”, jeśli wszystko się zgadza.” |
+| zapisana | jasnozielone tło i ptaszek, „Jazda umówiona”, auto, termin i imię, bez numeru |
+
+- Nie ma przycisku zgody, bo klient zgadza się głosem.
+- Po zapisie i po końcu rozmowy numer znika też z napisów. Zapisana jazda zostaje na ekranie do nowej rozmowy, a niezapisane dane znikają.
+- Na telefonie dane do sprawdzenia zastępują napisy, żeby auta i przyciski zostały widoczne. W pionie zapisana jazda jest krótsza, bez nazw pól.
+
 ## Ruch
 
 - Porusza się tylko znak głosu, nowa karta, wysuwana karta i pojawiające się słowa.
@@ -65,7 +79,7 @@ Kolejność: zdjęcie, marka i model, rok, przebieg i kolor, paliwo, moc i skrzy
 
 - Klawisz Tab idzie tak, jak wygląda ekran: na komputerze rozmowa i auta, na telefonie auta i rozmowa.
 - Gdy przycisk znika, zaznaczenie przechodzi na główny przycisk nowego stanu.
-- Zmianę stanu ogłasza jeden ukryty element `aria-live="polite"`. Napisów nie ogłaszamy, bo agent mówi je na głos.
+- Zmianę stanu ogłasza jeden ukryty element `aria-live="polite"`. Ogłasza też jazdę próbną, bez numeru telefonu. Napisów nie ogłaszamy, bo agent mówi je na głos.
 - S-01 sprawdza to z prawdziwym czytnikiem ekranu. Jeśli zagłusza agenta, ogłasza tylko łączenie, wyłączony mikrofon, problemy i koniec.
 - Przyciski mają co najmniej 44 na 44 piksele. Linki w podpisie zdjęcia są zwykłym tekstem i są mniejsze.
 - Kolor nigdy nie jest jedyną informacją: zawsze jest też napis, ikona albo ramka.

@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "./App.tsx";
 import { type ConversationState, SILENCE_MS } from "./conversation/conversation.ts";
 import { ScriptedConversation } from "./conversation/scripted.ts";
-import { CAR } from "./conversation/testData.ts";
+import { CAR, DRIVE } from "./conversation/testData.ts";
 
 afterEach(cleanup);
 
@@ -136,4 +136,53 @@ test("karta pojawia się dopiero, gdy agent mówi o aucie, a reszta po chwili ci
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("„Umów jazdę” podaje numer auta i działa tylko w trwającej rozmowie", () => {
+  const conversation = new ScriptedConversation({
+    state: "speaking",
+    cars: [CAR, { ...CAR, id: 2, model: "Juke" }],
+  });
+  render(<App conversation={conversation} />);
+  const book = () => screen.queryByRole("button", { name: "Umów jazdę: Nissan Juke" });
+  const setState = (state: ConversationState) => act(() => conversation.show({ state }));
+  fireEvent.click(book()!);
+  expect(conversation.booked).toEqual([2]);
+
+  setState("connecting");
+  expect(book()?.getAttribute("aria-disabled")).toBe("true");
+  fireEvent.click(book()!);
+  expect(conversation.booked).toEqual([2]);
+  for (const state of ["start", "denied", "error", "ended"] as const) {
+    setState(state);
+    expect(book()).toBeNull();
+  }
+});
+
+test("karta z poprzedniej rozmowy nie ma przycisku, bo agent nie zna tego auta", async () => {
+  const conversation = new ScriptedConversation({ state: "listening", cars: [CAR] });
+  render(<App conversation={conversation} />);
+  await act(() => conversation.start());
+  act(() => conversation.show({ state: "listening" }));
+  expect(screen.getAllByRole("article")).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: /Umów jazdę/ })).toBeNull();
+});
+
+test("podsumowanie jazdy pokazuje cały numer tylko do zapisu", () => {
+  const conversation = new ScriptedConversation({ state: "listening", drive: DRIVE });
+  render(<App conversation={conversation} />);
+  const summary = (name: string) =>
+    screen.getByRole("region", { name }).textContent?.replace(/\s/g, " ");
+  expect(summary("Sprawdź dane")).toBe(
+    "Sprawdź daneAutoNissan QashqaiTerminW poniedziałek 4 stycznia o 10:00ImięAnna" +
+      "Telefon601 234 045Powiedz „tak”, jeśli wszystko się zgadza.",
+  );
+  expect(screen.getByRole("status").textContent).toBe(
+    "Słucham Sprawdź dane. Nissan Qashqai, W poniedziałek 4 stycznia o 10:00, Anna.",
+  );
+
+  const { phone: _, ...details } = DRIVE;
+  act(() => conversation.show({ drive: { ...details, state: "saved" } }));
+  expect(summary("Jazda umówiona")).not.toMatch(/601|Telefon/);
+  expect(screen.getByRole("status").textContent).toContain("Jazda umówiona. Nissan Qashqai");
 });

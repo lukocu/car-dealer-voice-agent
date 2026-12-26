@@ -20,7 +20,7 @@ from app.calendar_rules import (
     bookable_range,
     day_problem,
 )
-from voice_agent.booking import claims_saved
+from voice_agent.booking import TERM_QUESTION, claims_saved
 from voice_agent.calendar_text import (
     HOUR,
     HOUR_RANGE,
@@ -31,8 +31,6 @@ from voice_agent.calendar_text import (
     fold,
     read_hour,
 )
-
-TERM_QUESTION = "Który dzień Państwu pasuje?"
 
 # Zdanie obiecuje wolny albo zapisany termin.
 PROMISE = re.compile(r"woln|dostepn|zapisa[nl]|umowi(?:on|lem|lam)|zarezerw|zaprasza|do zobaczenia")

@@ -1,4 +1,4 @@
-import type { ConversationState, ConversationView } from "./conversation.ts";
+import type { ConversationState, ConversationView, Drive } from "./conversation.ts";
 
 export interface Notice {
   text: string;
@@ -47,6 +47,33 @@ const MICROPHONE_FAILED = {
   text: "Podłącz mikrofon albo sprawdź, czy nie używa go inny program.",
 };
 export const AUDIO_BLOCKED = "Przeglądarka zablokowała dźwięk.";
+
+export interface DriveSummary {
+  title: string;
+  rows: [label: string, value: string][];
+  hint: string | null;
+  /** Dla czytnika ekranu, bez numeru telefonu. */
+  announcement: string;
+}
+
+export function describeDrive(drive: Drive): DriveSummary {
+  const { car, term, name } = drive;
+  const toConfirm = drive.state === "to_confirm";
+  const title = toConfirm ? "Sprawdź dane" : "Jazda umówiona";
+  // Twarde spacje trzymają godzinę i numer w jednym wierszu.
+  const rows: DriveSummary["rows"] = [
+    ["Auto", car],
+    ["Termin", term.replace(/ (?=\d+:)/, "\u00a0")],
+    ["Imię", name],
+  ];
+  if (toConfirm) rows.push(["Telefon", drive.phone.replace(/(\d{3})(?=\d)/g, "$1\u00a0")]);
+  return {
+    title,
+    rows,
+    hint: toConfirm ? "Powiedz „tak”, jeśli wszystko się zgadza." : null,
+    announcement: `${title}. ${car}, ${term}, ${name}.`,
+  };
+}
 
 /** Wszystkie teksty stanu w jednym miejscu. */
 export function describeScreen(

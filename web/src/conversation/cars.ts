@@ -11,10 +11,10 @@ const TEXTS = ["brand", "model", "version", "fuel", "transmission", "colour"] as
 const NUMBERS = ["id", "year", "price_pln", "mileage_km", "power_hp"] as const;
 const PHOTO_TEXTS = ["title", "author", "license", "changes"] as const;
 
-const isObject = (value: unknown): value is Fields =>
+export const isObject = (value: unknown): value is Fields =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) >= 0;
+export const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) >= 0;
 
 const isWebLink = (value: unknown) => typeof value === "string" && value.startsWith("https://");
 

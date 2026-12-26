@@ -19,7 +19,8 @@ from app.cars import Car, Offer, format_price
 from app.cleanup import clean_up
 from app.drives import DriveStore
 from voice_agent.agent import DealerAgent
-from voice_agent.cards import CardSender, load_photos
+from voice_agent.booking import DriveView
+from voice_agent.cards import CardSender, DriveSender, accept_bookings, load_photos
 from voice_agent.config import (
     AGENT_NAME,
     PROJECT_ROOT,
@@ -69,6 +70,12 @@ def print_cards(cars: list[Car]) -> None:
     print("\nKARTY:", " | ".join(f"{car.name}, {format_price(car.price_pln)}" for car in cars))
 
 
+def print_drive(drive: DriveView | None) -> None:
+    if drive:
+        title = "SPRAWDŹ DANE" if drive.state == "to_confirm" else "JAZDA UMÓWIONA"
+        print(f"\n{title}: {drive.car}, {drive.term}")
+
+
 def end_when_client_is_gone(
     room: rtc.Room, session: AgentSession, limit: float = CLIENT_ABSENCE_LIMIT_S
 ) -> None:
@@ -114,22 +121,23 @@ async def entrypoint(ctx: JobContext) -> None:
     if in_browser:
         await ctx.connect()
         on_cards = CardSender(ctx.room, load_photos(PHOTOS_FILE)).show
+        on_drive = DriveSender(ctx.room).show
         end_when_client_is_gone(ctx.room, session)
     else:
-        on_cards = print_cards
+        on_cards, on_drive = print_cards, print_drive
+    agent = DealerAgent(
+        *(offer, DriveStore(offer.pool), on_cards, on_drive),
+        *(recorder.on_price_blocked, recorder.on_term_blocked),
+    )
     # Biblioteka domyślnie może nagrywać rozmowę, dlatego wyłączamy to wprost.
     await session.start(
-        DealerAgent(
-            offer,
-            DriveStore(offer.pool),
-            on_cards,
-            recorder.on_price_blocked,
-            recorder.on_term_blocked,
-        ),
+        agent,
         room=ctx.room,
         room_options=RoomOptions(text_input=False, delete_room_on_close=in_browser),
         record=False,
     )
+    if in_browser:
+        accept_bookings(ctx.room, agent.start_booking)
 
 
 def forward_ctrl_c(args: threading.ExceptHookArgs) -> None:

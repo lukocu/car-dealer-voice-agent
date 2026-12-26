@@ -25,7 +25,10 @@ class FakeRoom(rtc.EventEmitter):
     def __init__(self, *clients: str) -> None:
         super().__init__()
         self.remote_participants = dict.fromkeys(clients)
-        self.local_participant = SimpleNamespace(register_rpc_method=lambda *_: None)
+        self.methods: list[str] = []
+        self.local_participant = SimpleNamespace(
+            register_rpc_method=lambda name, _: self.methods.append(name)
+        )
 
     def leave(self) -> None:
         self.remote_participants.clear()
@@ -115,8 +118,10 @@ def test_entrypoint_never_records_audio_and_saves_text_unless_disabled(
             started.update(options)
 
     class FakeContext:
-        room = FakeRoom()
         connected = False
+
+        def __init__(self):
+            self.room = FakeRoom()
 
         def is_fake_job(self):
             return in_console
@@ -161,6 +166,8 @@ def test_entrypoint_never_records_audio_and_saves_text_unless_disabled(
     # Terminal nie ma pokoju w LiveKit, więc nie ma czego usuwać.
     assert started["room_options"].delete_room_on_close is not in_console
     assert context.connected is not in_console
+    methods = ["getCurrentCars", "getCurrentDrive", "bookDrive"]
+    assert context.room.methods == ([] if in_console else methods)
     assert opened == [True]
     assert not offers[0].is_open
     assert cleaned == [("pula", tmp_path)]

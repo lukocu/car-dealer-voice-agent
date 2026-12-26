@@ -2,7 +2,7 @@
 
 Głosowy agent AI dla salonu samochodowego: po polsku podaje auta z oferty i umawia jazdy próbne.
 
-**Stan:** działa rozmowa po polsku o autach z oferty, w przeglądarce i w terminalu. Strona pokazuje pasujące auta na kartach. Rezerwacji jazd jeszcze nie ma.
+**Stan:** działa rozmowa po polsku o autach z oferty, w przeglądarce i w terminalu. Strona pokazuje pasujące auta na kartach, a agent umawia jazdy próbne i zapisuje je w bazie.
 
 Wymagania i zakres: [context/foundation/prd.md](context/foundation/prd.md)
 
@@ -44,6 +44,19 @@ uv run python -m app.cars
 ```
 
 Pliku z ofertą nie ma w repozytorium, bo licencja danych nie jest potwierdzona. Możesz użyć własnego pliku CSV z kolumnami: `id`, `source_index`, `brand`, `model`, `version`, `year`, `price_pln`, `mileage_km`, `power_hp`, `engine_cm3`, `fuel`, `transmission`, `drive`, `body_type`, `doors`, `colour`, `features` (wyposażenie rozdzielone średnikami).
+
+## Jazdy próbne
+
+Klient prosi o jazdę głosem albo wybiera „Umów jazdę” na karcie auta. Agent pyta o dzień, godzinę, imię i numer telefonu, czyta podsumowanie i zapisuje jazdę dopiero po wyraźnej zgodzie.
+
+- **Kiedy:** od jutra do 14 dni naprzód. Od poniedziałku do piątku od 9 do 17, w soboty od 9 do 13. W niedziele i święta salon jest zamknięty.
+- **Jak długo:** godzinę, więc ostatnia jazda zaczyna się godzinę przed zamknięciem.
+- **Ile naraz:** najwyżej dwie jazdy o tej samej godzinie, każda innym autem.
+- **Na jeden numer telefonu:** najwyżej dwie nadchodzące jazdy, o różnych godzinach.
+- **Zmiana lub odwołanie:** tylko w salonie, agent tego nie robi.
+- **Dane klienta:** imię i numer są w bazie na tym komputerze. Znikają, gdy od dnia jazdy minie ponad 7 dni: przy starcie strony, potem raz na dobę i na początku każdej rozmowy.
+
+Po aktualizacji ze starszej wersji uruchom `uv run python -m app.db migrate`, a potem ponownie stronę i agenta. Ponowne wczytanie oferty nie usuwa jazd.
 
 ## Usługi głosu
 

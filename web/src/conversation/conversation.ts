@@ -42,6 +42,19 @@ export interface Car {
   photo: CarPhoto | null;
 }
 
+interface DriveDetails {
+  car_id: number;
+  car: string;
+  /** Gotowy tekst dnia i godziny. */
+  term: string;
+  name: string;
+}
+
+/** Jazda próbna. Numer telefonu jest tylko przed zapisem, żeby klient go sprawdził. */
+export type Drive =
+  | (DriveDetails & { state: "to_confirm"; phone: string })
+  | (DriveDetails & { state: "saved" });
+
 /** To, co widać na ekranie. Każda zmiana tworzy nowy obiekt. */
 export interface ConversationView {
   state: ConversationState;
@@ -57,6 +70,9 @@ export interface ConversationView {
   visibleCars: readonly Car[];
   /** Tyle napisów było, gdy pojawiły się obecne karty. Wcześniejsze mówiły o innym wyniku. */
   captionsBeforeCars: number;
+  /** Auta z tej rozmowy. Karty z poprzedniej zostają na ekranie, ale agent ich nie zna. */
+  knownIds: readonly number[];
+  drive: Drive | null;
 }
 
 /** Rozmowa niezależna od usługi: ekran nie wie, czy to LiveKit, czy test. */
@@ -67,6 +83,8 @@ export interface Conversation {
   end(): Promise<void>;
   toggleMute(): Promise<void>;
   enableAudio(): Promise<void>;
+  /** Agent zaczyna umawiać jazdę próbną tym autem. */
+  bookDrive(carId: number): Promise<void>;
 }
 
 export const EMPTY_VIEW: ConversationView = {
@@ -78,6 +96,8 @@ export const EMPTY_VIEW: ConversationView = {
   cars: [],
   visibleCars: [],
   captionsBeforeCars: 0,
+  knownIds: [],
+  drive: null,
 };
 
 // Krótka cisza między zdaniami agenta to jeszcze nie koniec wypowiedzi.
@@ -85,10 +105,26 @@ export const SILENCE_MS = 1000;
 const SILENT: readonly ConversationState[] = ["listening", "muted"];
 const FINISHED: readonly ConversationState[] = ["denied", "error", "ended"];
 
+const HIDDEN_PHONE = "••• ••• •••";
+
+/** Klient mógł podać numer z przerwami, np. „601 234, 045”. */
+const phonePattern = (phone: string) => new RegExp([...phone].join("[\\s,.-]*"), "g");
+
+function hidePhones(captions: readonly Caption[], phones: ReadonlySet<string>): readonly Caption[] {
+  const hidden = captions.map((caption) => {
+    let { text } = caption;
+    for (const phone of phones) text = text.replace(phonePattern(phone), HIDDEN_PHONE);
+    return text === caption.text ? caption : { ...caption, text };
+  });
+  return hidden.some((caption, index) => caption !== captions[index]) ? hidden : captions;
+}
+
 /** Wspólna część obu wersji: przechowuje widok, odsłania karty i powiadamia ekran. */
 export class ViewStore {
   #view: ConversationView = EMPTY_VIEW;
   #silence: ReturnType<typeof setTimeout> | undefined;
+  #savedDrive: Drive | null = null;
+  readonly #phones = new Set<string>();
   readonly #listeners = new Set<() => void>();
 
   readonly getView = (): ConversationView => this.#view;
@@ -98,9 +134,34 @@ export class ViewStore {
     return () => this.#listeners.delete(listener);
   };
 
+  /** Nowa rozmowa. Poprzednie karty zostają do pierwszego nowego wyniku. */
+  protected reset(): void {
+    this.#savedDrive = null;
+    this.#phones.clear();
+    const { cars } = this.#view;
+    this.update({ ...EMPTY_VIEW, state: "connecting", cars, visibleCars: cars });
+  }
+
+  protected showCars(cars: readonly Car[]): void {
+    const { captions, knownIds } = this.#view;
+    const ids = new Set([...knownIds, ...cars.map(({ id }) => id)]);
+    this.update({ cars, captionsBeforeCars: captions.length, knownIds: [...ids] });
+  }
+
   protected update(change: Partial<ConversationView>): void {
     const view = { ...this.#view, ...change };
-    view.visibleCars = FINISHED.includes(view.state) ? view.cars : findVisibleCars(view);
+    const finished = FINISHED.includes(view.state);
+    view.visibleCars = finished ? view.cars : findVisibleCars(view);
+    if (view.drive?.state === "saved") this.#savedDrive = view.drive;
+    if (view.drive?.state === "to_confirm") {
+      this.#phones.add(view.drive.phone);
+      // Po końcu rozmowy nie ma już kto zapisać tej jazdy.
+      if (finished) view.drive = this.#savedDrive;
+    }
+    // Numer był potrzebny tylko do sprawdzenia.
+    if (finished || view.drive?.state === "saved") {
+      view.captions = hidePhones(view.captions, this.#phones);
+    }
     this.#view = view;
     this.#showRestAfterSilence();
     for (const listener of this.#listeners) listener();

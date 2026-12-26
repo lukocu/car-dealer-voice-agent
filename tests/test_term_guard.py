@@ -4,7 +4,8 @@ from datetime import date, datetime
 import pytest
 
 from app.calendar_rules import TIMEZONE
-from voice_agent.term_guard import TERM_QUESTION, guard_terms, is_allowed, known_terms
+from voice_agent.booking import TERM_QUESTION
+from voice_agent.term_guard import guard_terms, is_allowed, known_terms
 
 NOW = datetime(2027, 1, 2, 10, tzinfo=TIMEZONE)
 MONDAY = date(2027, 1, 4)

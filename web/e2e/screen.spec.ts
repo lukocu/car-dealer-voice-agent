@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page } from "@playwright/test";
-import type { Caption, Car, ConversationState, ConversationView } from "../src/conversation/conversation.ts";
-import { CAR } from "../src/conversation/testData.ts";
+import type { Caption, Car, ConversationState, ConversationView, Drive } from "../src/conversation/conversation.ts";
+import { CAR, DRIVE } from "../src/conversation/testData.ts";
 
 const PHOTOS = new URL("../../design/photos/", import.meta.url);
 const PHOTO_LIST: { file: string; car_id: number }[] = JSON.parse(
@@ -66,6 +66,15 @@ const isPortrait = () => test.info().project.name === "telefon w pionie";
 
 async function expectGoodScreen(page: Page) {
   await expect(page.getByText("Rozmawiasz z asystentem AI")).toBeInViewport({ ratio: 1 });
+  // Rozmiary i kontrast liczą się dopiero po animacji wejścia.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getComputedTiming().iterations === 1)
+        .map((animation) => animation.finished.catch(() => {})),
+    ),
+  );
   const layout = await page.evaluate(() => {
     const cards = document.querySelector(".cards");
     const wide = [document.documentElement, ...document.querySelectorAll("*")].filter((element) => {
@@ -86,16 +95,6 @@ async function expectGoodScreen(page: Page) {
   });
   expect(layout).toMatchObject({ wide: [], small: [], pageScrolls: false });
   if (!isPortrait()) expect(layout.cardsScrollSideways).toBe(false);
-  await expect(page.getByText("Umów jazdę")).toHaveCount(0);
-  // Kontrast liczy się dopiero po animacji wejścia.
-  await page.evaluate(() =>
-    Promise.all(
-      document
-        .getAnimations()
-        .filter((animation) => animation.effect?.getComputedTiming().iterations === 1)
-        .map((animation) => animation.finished.catch(() => {})),
-    ),
-  );
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)])).toEqual([]);
 }
@@ -129,7 +128,49 @@ for (const [state, texts, main] of STATES) {
     await expect(page.locator(".voice, .notice").getByText(texts[0]!)).toBeInViewport({ ratio: 1 });
     await expect(button(page, main)).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole("article")).toHaveCount(3);
+    const book = page.getByRole("button", { name: /^Umów jazdę: / });
+    await expect(book).toHaveCount(["denied", "error", "ended"].includes(state) ? 0 : 3);
+    if (state === "connecting") await expect(book.first()).toBeDisabled();
     await expectGoodScreen(page);
+  });
+}
+
+const { phone: _, ...DETAILS } = DRIVE;
+const SAVED: Drive = { ...DETAILS, state: "saved" };
+const SUMMARY = agent(
+  "4",
+  "Podsumowuję: Nissan Qashqai, w poniedziałek 4 stycznia o 10:00, imię Anna, numer telefonu 601 234 045. Czy wszystko się zgadza?",
+);
+const DRIVES: [string, Drive, ConversationState, string, string][] = [
+  ["do sprawdzenia", DRIVE, "listening", "Sprawdź dane", "Mikrofon"],
+  ["umówiona", SAVED, "speaking", "Jazda umówiona", "Mikrofon"],
+  ["umówiona po końcu rozmowy", SAVED, "ended", "Jazda umówiona", "Zacznij nową rozmowę"],
+];
+
+for (const [name, drive, state, title, main] of DRIVES) {
+  test(`jazda ${name} nie zasłania aut ani przycisków`, async ({ page, show }) => {
+    await show({ state: "listening", cars: CARS, captions: [...TALK, SUMMARY], drive: DRIVE });
+    await show({ state, drive });
+    const summary = page.getByRole("region", { name: title });
+    await expect(summary).toBeInViewport({ ratio: 1 });
+    await expect(summary.getByText("W poniedziałek 4 stycznia o 10:00")).toBeInViewport({ ratio: 1 });
+    const phone = page.getByText(/601\s234\s045/);
+    if (drive === DRIVE) await expect(summary.locator(phone)).toBeInViewport({ ratio: 1 });
+    else await expect(phone).toHaveCount(0);
+    await expect(button(page, main)).toBeInViewport({ ratio: 1 });
+    const nissan = card(page, "Nissan Qashqai");
+    await expect(nissan.getByText("52 000 zł")).toBeInViewport({ ratio: 0.999 });
+    if (state !== "ended") {
+      await expect(button(page, "Zakończ")).toBeInViewport({ ratio: 1 });
+      const book = nissan.getByRole("button");
+      await book.scrollIntoViewIfNeeded();
+      await expect(book).toBeInViewport({ ratio: 0.999 });
+      await book.click();
+      expect(await page.evaluate(() => window.conversation.booked)).toEqual([NISSAN.id]);
+    }
+    await expectGoodScreen(page);
+    await page.mouse.move(0, 0);
+    await page.screenshot({ path: test.info().outputPath("ekran.png") });
   });
 }
 
@@ -282,9 +323,9 @@ test("klawisz Tab idzie tak, jak wygląda ekran", async ({ page, show }) => {
   await show({ state: "listening", cars: [NISSAN], captions: TALK });
   await expect(page.getByRole("link")).toHaveCount(2);
   const talk = ["Napisy rozmowy", "Mikrofon", "Napisy", "Zakończ"];
-  const photo = ["Jan Testowy", "CC BY 2.0"];
+  const car = ["Umów jazdę: Nissan Qashqai", "Jan Testowy", "CC BY 2.0"];
   const visited: (string | null)[] = [];
-  for (let step = 0; step < 6; step += 1) {
+  for (let step = 0; step < 7; step += 1) {
     await page.keyboard.press("Tab");
     visited.push(
       await page.evaluate(() => {
@@ -293,7 +334,7 @@ test("klawisz Tab idzie tak, jak wygląda ekran", async ({ page, show }) => {
       }),
     );
   }
-  expect(visited).toEqual(isPortrait() ? [...photo, ...talk] : [...talk, ...photo]);
+  expect(visited).toEqual(isPortrait() ? [...car, ...talk] : [...talk, ...car]);
 
   // Zaznaczony link ma widoczną ramkę.
   await page.getByRole("link").first().focus();
@@ -335,10 +376,11 @@ test("przy ograniczonym ruchu nic się nie animuje", async ({ page, show }) => {
 });
 
 test("czytnik ekranu ma jedno miejsce z ogłoszeniami", async ({ page, show }) => {
-  await show({ state: "error", cars: CARS, captions: TALK });
+  await show({ state: "error", cars: CARS, captions: TALK, drive: SAVED });
   await expect(page.locator("[aria-live], [role=status], [role=alert]")).toHaveCount(1);
   await expect(page.getByRole("status")).toHaveText(
-    "Połączenie przerwane. Sprawdź internet i połącz się ponownie.",
+    "Połączenie przerwane. Sprawdź internet i połącz się ponownie. " +
+      "Jazda umówiona. Nissan Qashqai, W poniedziałek 4 stycznia o 10:00, Anna.",
   );
 });
 
