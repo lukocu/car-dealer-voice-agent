@@ -13,12 +13,13 @@ vi.mock("livekit-client", () => {
     readCaption: Handler = () => {};
     remoteParticipants = new Map<string, object>();
     state = "Connected";
+    canPlaybackAudio = true;
+    startAudio = vi.fn(async () => {});
     connect = vi.fn(async () => {});
     disconnect = vi.fn(async () => {});
     localParticipant = {
       identity: "klient",
       publishTrack: vi.fn(async () => {}),
-      setMicrophoneEnabled: vi.fn(async () => {}),
       performRpc: vi.fn(),
     };
     constructor() {
@@ -44,7 +45,7 @@ vi.mock("livekit-client", () => {
   };
 });
 
-const microphone = { stop: vi.fn() };
+const microphone = { stop: vi.fn(), mute: vi.fn(async () => {}), unmute: vi.fn(async () => {}) };
 const session = { server_url: "wss://test", participant_token: "token" };
 
 function lastRoom() {
@@ -54,13 +55,19 @@ function lastRoom() {
     readCaption: (reader: unknown, from: { identity: string }) => Promise<void>;
     remoteParticipants: Map<string, object>;
     state: string;
+    canPlaybackAudio: boolean;
+    startAudio: ReturnType<typeof vi.fn>;
     connect: ReturnType<typeof vi.fn>;
     disconnect: ReturnType<typeof vi.fn>;
-    localParticipant: Record<"publishTrack" | "setMicrophoneEnabled" | "performRpc", ReturnType<typeof vi.fn>>;
+    localParticipant: Record<"publishTrack" | "performRpc", ReturnType<typeof vi.fn>>;
   };
   return {
     ...room,
     setState: (state: string) => (room.state = state),
+    allowAudio: (allowed: boolean) => {
+      room.canPlaybackAudio = allowed;
+      room.events.get("AudioPlaybackStatusChanged")?.();
+    },
     emit: (name: string, ...values: unknown[]) => room.events.get(name)?.(...values),
     agentSays: (state: string) => {
       room.remoteParticipants.set("agent", {
@@ -97,7 +104,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   fake.rooms.length = 0;
   fake.createMicrophone.mockReset().mockResolvedValue(microphone);
-  microphone.stop.mockReset();
+  for (const method of Object.values(microphone)) method.mockClear();
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => Response.json(session)),
@@ -129,8 +136,55 @@ test("bez zgody na mikrofon nie prosi serwera o rozmowę", async () => {
   const conversation = new LiveKitConversation();
   await conversation.start();
 
-  expect(conversation.getView().state).toBe("denied");
+  expect(conversation.getView()).toMatchObject({ state: "denied", microphoneFailed: false });
   expect(fetch).not.toHaveBeenCalled();
+});
+
+test.each(["NotFoundError", "NotReadableError"])(
+  "niedziałający mikrofon (%s) ma własny opis, a nie błąd internetu",
+  async (name) => {
+    fake.createMicrophone.mockRejectedValue(new DOMException("", name));
+    const conversation = new LiveKitConversation();
+    await conversation.start();
+    expect(conversation.getView()).toMatchObject({ state: "denied", microphoneFailed: true });
+
+    fake.createMicrophone.mockResolvedValue(microphone);
+    await conversation.start();
+    expect(conversation.getView()).toMatchObject({ state: "connecting", microphoneFailed: false });
+  },
+);
+
+test("mikrofon wyłączony w czasie łączenia nie wysyła dźwięku", async () => {
+  let allow: (track: unknown) => void = () => {};
+  fake.createMicrophone.mockReturnValue(new Promise((resolve) => (allow = resolve)));
+  const conversation = new LiveKitConversation();
+  const started = conversation.start();
+  await conversation.toggleMute();
+  expect(conversation.getView()).toMatchObject({ state: "connecting", muted: true });
+  allow(microphone);
+  await started;
+
+  const [muted] = microphone.mute.mock.invocationCallOrder;
+  const [published] = lastRoom().localParticipant.publishTrack.mock.invocationCallOrder;
+  expect(muted).toBeLessThan(published!);
+});
+
+test("mikrofon wyłączony w czasie przerwy nie ukrywa łączenia", async () => {
+  const { conversation, room, view } = await connected();
+  room.emit("Reconnecting");
+  await conversation.toggleMute();
+  expect(microphone.mute).toHaveBeenCalled();
+  expect(view()).toMatchObject({ state: "connecting", muted: true });
+});
+
+test("zablokowany dźwięk można włączyć", async () => {
+  const { conversation, room, view } = await connected();
+  room.allowAudio(false);
+  expect(view().audioBlocked).toBe(true);
+  await conversation.enableAudio();
+  expect(room.startAudio).toHaveBeenCalled();
+  room.allowAudio(true);
+  expect(view().audioBlocked).toBe(false);
 });
 
 test("błąd serwera wyłącza mikrofon i pozwala spróbować ponownie", async () => {
@@ -183,9 +237,10 @@ test("napisy tej samej wypowiedzi zastępują się, a mówiący się zgadza", as
 
 test("pomija starsze karty i zgłasza złe dane", async () => {
   const { room, view } = await connected();
+  await room.caption("a", "agent", "Dzień dobry");
   await room.showCars(2, CAR);
   await room.showCars(1);
-  expect(view().cars).toEqual([CAR]);
+  expect(view()).toMatchObject({ cars: [CAR], captionsBeforeCars: 1 });
 
   await expect(room.showCars(3, { ...CAR, price_pln: "x" })).rejects.toThrow();
   expect(view().cars).toEqual([CAR]);
@@ -211,12 +266,13 @@ test.each(["SignalReconnecting", "Reconnecting"])("po przerwie (%s) trwa ta sama
 test("wyłączony mikrofon widać, gdy agent słucha", async () => {
   const { conversation, room, view } = await connected();
   await conversation.toggleMute();
-  expect(room.localParticipant.setMicrophoneEnabled).toHaveBeenLastCalledWith(false);
+  expect(microphone.mute).toHaveBeenCalledOnce();
   expect(view()).toMatchObject({ state: "muted", muted: true });
   room.agentSays("speaking");
   expect(view()).toMatchObject({ state: "speaking", muted: true });
   room.agentSays("listening");
   await conversation.toggleMute();
+  expect(microphone.unmute).toHaveBeenCalledOnce();
   expect(view()).toMatchObject({ state: "listening", muted: false });
 });
 

@@ -1,4 +1,5 @@
 import {
+  type Car,
   type Conversation,
   type ConversationView,
   EMPTY_VIEW,
@@ -12,16 +13,28 @@ export class ScriptedConversation extends ViewStore implements Conversation {
     this.show(view);
   }
 
+  /** Podane auta są na ekranie od razu. */
   show(change: Partial<ConversationView>): void {
-    this.update(change);
+    this.update(change.cars ? { visibleCars: change.cars, ...change } : change);
   }
 
-  readonly start = async (): Promise<void> => this.update({ ...EMPTY_VIEW, state: "connecting" });
+  /** Agent znalazł auta, ale jeszcze o nich nie mówi. */
+  find(cars: readonly Car[]): void {
+    this.update({ cars, captionsBeforeCars: this.getView().captions.length });
+  }
+
+  readonly start = async (): Promise<void> => {
+    const { cars } = this.getView();
+    this.update({ ...EMPTY_VIEW, state: "connecting", cars, visibleCars: cars });
+  };
 
   readonly end = async (): Promise<void> => this.update({ state: "ended", muted: false });
 
   readonly toggleMute = async (): Promise<void> => {
-    const muted = !this.getView().muted;
-    this.update({ muted, state: muted ? "muted" : "listening" });
+    const { state, muted } = this.getView();
+    this.update({ muted: !muted });
+    if (state === "listening" || state === "muted") this.update({ state: muted ? "listening" : "muted" });
   };
+
+  readonly enableAudio = async (): Promise<void> => this.update({ audioBlocked: false });
 }

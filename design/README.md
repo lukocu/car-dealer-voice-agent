@@ -23,7 +23,8 @@ Wzór: [`layout-a.html`](layout-a.html), przegląd stanów: [`index.html`](index
 - Układ zmienia się sam. Pionowy obowiązuje do 899 px szerokości. Wyjątek: szerokość od 600 px i wysokość do 500 px, wtedy układ jak na komputerze, tylko ciaśniejszy.
 - Nowa karta nie przesuwa napisów, które klient czyta. Lista sama przewija się do auta, o którym mówi agent.
 - Napisy przewijają się za wypowiadanym słowem. Gdy klient sam je przewinie, czekają do następnej wypowiedzi.
-- Nowe wyszukiwanie zastępuje karty. Powrót do auta z ekranu przenosi na nie ramkę, bez drugiej karty.
+- Karty pojawiają się po kolei, każda dopiero wtedy, gdy agent wypowie nazwę auta. Gdy klient przerwie, pozostałe pojawiają się po sekundzie ciszy.
+- Nowe wyszukiwanie zastępuje karty, gdy agent wypowie nazwę pierwszego nowego auta. Powrót do auta z ekranu wysuwa jego kartę, a pozostałe zostają.
 - Na niskim telefonie karty przewija się w pionie, a pasek rozmowy zostaje na miejscu.
 
 ## Stany rozmowy
@@ -50,14 +51,14 @@ Kolejność: zdjęcie, marka i model, rok, przebieg i kolor, paliwo, moc i skrzy
 | Stan | Co widać |
 |---|---|
 | zwykła | bez ramki |
-| wskazana przez agenta | zielona ramka i napis „Teraz omawiane” |
+| wskazana przez agenta | karta wysuwa się do przodu, pozostałe lekko się cofają; zielona ramka i napis „Teraz omawiane”. Makieta pokazuje tylko ramkę |
 | `card-focus` | gruba czarna ramka wokół zaznaczonego przycisku |
 | `card-loading` | „Wczytuję auto” i szare pola w układzie karty |
 | `card-no-photo` | rysunek auta i „Brak zdjęcia”, także gdy plik się nie wczyta |
 
 ## Ruch
 
-- Porusza się tylko znak głosu, nowa karta i pojawiające się słowa.
+- Porusza się tylko znak głosu, nowa karta, wysuwana karta i pojawiające się słowa.
 - Przy ustawieniu ograniczonego ruchu nic się nie animuje.
 
 ## Dostępność

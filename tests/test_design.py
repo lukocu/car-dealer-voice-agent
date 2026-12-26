@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 DESIGN = Path(__file__).parent.parent / "design"
+WEB = Path(__file__).parent.parent / "web" / "src"
 TOKENS = dict(
     re.findall(
         r"^\s*(--color-[\w-]+):\s*(#[0-9a-f]{6});",
@@ -160,6 +161,25 @@ def test_portrait_phone_condition_is_the_same_everywhere():
     for file in ("layout-a.html", "screen.css"):
         assert f"@media {condition} {{" in (DESIGN / file).read_text(encoding="utf-8")
     assert f'matchMedia("{condition}")' in (DESIGN / "demo.js").read_text(encoding="utf-8")
+    for file in ("screen.css", "card.css"):
+        assert f"@media {condition} {{" in (WEB / "styles" / file).read_text(encoding="utf-8")
+    hook = (WEB / "components" / "useMediaQuery.ts").read_text(encoding="utf-8")
+    assert f'"{condition}"' in hook
+
+
+def test_website_uses_approved_tokens_and_fonts_unchanged():
+    files = [DESIGN / "tokens.css", *(DESIGN / "fonts").iterdir()]
+    assert len(files) == 4
+    for file in files:
+        copy = WEB / "styles" / file.relative_to(DESIGN)
+        assert copy.read_bytes() == file.read_bytes(), file.name
+
+
+def test_website_takes_colours_and_type_sizes_from_tokens():
+    for file in ("screen.css", "card.css"):
+        css = (WEB / "styles" / file).read_text(encoding="utf-8")
+        assert re.findall(r"(?:font-size|letter-spacing): *-?[\d.]+\w*", css) == []
+        assert re.findall(r"#[0-9a-fA-F]{3,8}\b|\brgb|\bhsl", css) == []
 
 
 def test_card_shows_real_colour():

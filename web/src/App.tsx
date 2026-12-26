@@ -1,93 +1,103 @@
-import { useSyncExternalStore } from "react";
-import type { Car, Conversation, ConversationState } from "./conversation/conversation.ts";
+import { useRef, useState, useSyncExternalStore } from "react";
+import { Controls } from "./components/Controls.tsx";
+import { NoticeBox } from "./components/NoticeBox.tsx";
+import { Results } from "./components/Results.tsx";
+import { Start } from "./components/Start.tsx";
+import { Transcript } from "./components/Transcript.tsx";
+import { useKeptFocus } from "./components/useKeptFocus.ts";
+import { PORTRAIT_PHONE, useMediaQuery } from "./components/useMediaQuery.ts";
+import { VoiceMark } from "./components/VoiceMark.tsx";
+import type { Conversation } from "./conversation/conversation.ts";
+import { findCurrentCar } from "./conversation/currentCar.ts";
+import { AUDIO_BLOCKED, describeScreen } from "./conversation/screen.ts";
+import "./styles/tokens.css";
+import "./styles/screen.css";
+import "./styles/card.css";
 
-const LABELS: Record<ConversationState, string> = {
-  start: "Opowiedz, jakiego auta szukasz",
-  connecting: "Łączę",
-  listening: "Słucham",
-  muted: "Mikrofon wyłączony",
-  thinking: "Sprawdzam auta",
-  speaking: "Mówię",
-  denied: "Brak zgody na mikrofon",
-  error: "Połączenie przerwane",
-  ended: "Rozmowa zakończona",
-};
-const START_BUTTONS: Partial<Record<ConversationState, string>> = {
-  start: "Zacznij rozmowę",
-  denied: "Spróbuj ponownie",
-  error: "Połącz ponownie",
-  ended: "Zacznij nową rozmowę",
-};
-
-const number = new Intl.NumberFormat("pl-PL", { useGrouping: "always" });
-
-function CarData({ car }: { car: Car }) {
-  const name = `${car.brand} ${car.model}`;
-  return (
-    <li>
-      <h3>{name}</h3>
-      {car.photo && (
-        <figure>
-          <img src={car.photo.url} alt={`${name}, zdjęcie poglądowe`} width={320} height={200} />
-          <figcaption>
-            zdjęcie poglądowe, fot. <a href={car.photo.source_url}>{car.photo.author}</a>,{" "}
-            <a href={car.photo.license_url}>{car.photo.license}</a>, zmienione
-          </figcaption>
-        </figure>
-      )}
-      <p>
-        {car.year} · {number.format(car.mileage_km)} km · {car.colour}
-      </p>
-      <p>
-        {car.fuel} · {car.power_hp} KM · {car.transmission}
-      </p>
-      <p>{number.format(car.price_pln)} zł</p>
-    </li>
-  );
-}
-
-/** Celowo prosty ekran. Zatwierdzony wygląd dojdzie w następnej części. */
 export function App({ conversation }: { conversation: Conversation }) {
-  const { state, muted, captions, cars } = useSyncExternalStore(
-    conversation.subscribe,
-    conversation.getView,
+  const view = useSyncExternalStore(conversation.subscribe, conversation.getView);
+  const { state, muted, captions, visibleCars, audioBlocked } = view;
+  const [captionsOn, setCaptionsOn] = useState(true);
+  const portraitPhone = useMediaQuery(PORTRAIT_PHONE);
+  const app = useRef<HTMLElement>(null);
+  const keptFocus = useKeptFocus(app);
+  const screen = describeScreen(view);
+  const started = state !== "start";
+  const hasCars = visibleCars.length > 0;
+
+  const panel = (
+    <section key="panel" className="panel" aria-label="Rozmowa">
+      {started ? (
+        <>
+          <h1 className="sr-only">Rozmowa o autach</h1>
+          {(captions.length > 0 || !screen.notice) && <Transcript captions={captions} />}
+          {screen.notice ? (
+            <NoticeBox
+              title={screen.label}
+              notice={screen.notice}
+              problem={state !== "ended"}
+              onAction={conversation.start}
+            />
+          ) : (
+            <>
+              {hasCars && (
+                <div className="voice" aria-hidden="true">
+                  <VoiceMark />
+                  {screen.label}
+                </div>
+              )}
+              {audioBlocked && (
+                <div className="sound">
+                  <p>{AUDIO_BLOCKED}</p>
+                  <button type="button" className="button" onClick={conversation.enableAudio}>
+                    Włącz dźwięk
+                  </button>
+                </div>
+              )}
+              <Controls
+                muted={muted}
+                captionsOn={captionsOn}
+                onMicrophone={conversation.toggleMute}
+                onCaptions={() => setCaptionsOn(!captionsOn)}
+                onEnd={conversation.end}
+              />
+            </>
+          )}
+        </>
+      ) : (
+        <Start onStart={conversation.start} />
+      )}
+    </section>
   );
-  const startButton = START_BUTTONS[state];
+  const results = (
+    <Results
+      key="results"
+      cars={visibleCars}
+      currentId={screen.notice ? null : findCurrentCar(view)}
+      screen={screen}
+      started={started}
+    />
+  );
 
   return (
-    <main>
-      <p>Rozmawiasz z asystentem AI</p>
-      <h1>{LABELS[state]}</h1>
-      {startButton ? (
-        <button type="button" onClick={conversation.start}>
-          {startButton}
-        </button>
-      ) : (
-        <>
-          {state !== "connecting" && (
-            <button type="button" onClick={conversation.toggleMute}>
-              {muted ? "Włącz mikrofon" : "Wyłącz mikrofon"}
-            </button>
-          )}
-          <button type="button" onClick={conversation.end}>
-            Zakończ rozmowę
-          </button>
-        </>
-      )}
-      <h2>Rozmowa</h2>
-      <ol>
-        {captions.map(({ id, speaker, text }) => (
-          <li key={id}>
-            <strong>{speaker === "agent" ? "Asystent" : "Ty"}:</strong> {text}
-          </li>
-        ))}
-      </ol>
-      <h2>Auta</h2>
-      <ul>
-        {cars.map((car) => (
-          <CarData key={car.id} car={car} />
-        ))}
-      </ul>
+    <main
+      ref={app}
+      className="app"
+      data-state={state}
+      data-cars={hasCars}
+      data-notice={Boolean(screen.notice)}
+      data-captions={captionsOn ? "on" : "off"}
+      {...keptFocus}
+    >
+      <p className="sr-only" role="status" aria-live="polite">
+        {screen.announcement}
+      </p>
+      <p className="ai-note">
+        <strong>Rozmawiasz z asystentem AI</strong>
+        Może się mylić. Szczegóły potwierdzi salon.
+      </p>
+      {/* Klawisz Tab idzie tak, jak wygląda ekran: na telefonie auta są nad rozmową. */}
+      {portraitPhone ? [results, panel] : [panel, results]}
     </main>
   );
 }

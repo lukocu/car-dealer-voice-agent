@@ -1,0 +1,329 @@
+import { readFile } from "node:fs/promises";
+import AxeBuilder from "@axe-core/playwright";
+import { test as base, expect, type Page } from "@playwright/test";
+import type { Caption, Car, ConversationState, ConversationView } from "../src/conversation/conversation.ts";
+import { CAR } from "../src/conversation/testData.ts";
+
+const PHOTOS = new URL("../../design/photos/", import.meta.url);
+const NISSAN = CAR;
+const MITSUBISHI: Car = {
+  ...CAR,
+  id: 2,
+  brand: "Mitsubishi",
+  model: "Outlander",
+  price_pln: 74900,
+  photo: { ...CAR.photo!, url: "/photos/mitsubishi-outlander.jpg" },
+};
+const KIA: Car = {
+  ...CAR,
+  id: 3,
+  brand: "Kia",
+  model: "Sportage",
+  price_pln: 62000,
+  photo: { ...CAR.photo!, url: "/photos/kia-sportage.jpg" },
+};
+const CARS = [NISSAN, MITSUBISHI, KIA];
+const agent = (id: string, text: string): Caption => ({ id, speaker: "agent", text });
+const client = (id: string, text: string): Caption => ({ id, speaker: "client", text });
+const TALK = [
+  agent("1", "Dzień dobry, tu asystent AI salonu samochodowego. Jakiego auta Państwo szukają?"),
+  client("2", "Szukam SUV-a do 80 tysięcy."),
+  agent("3", "Nissan Qashqai z 2015 roku kosztuje 52 000 zł. Mitsubishi Outlander kosztuje 74 900 zł."),
+];
+const LONG = "Ten samochód ma klimatyzację dwustrefową, czujniki parkowania i dach panoramiczny. ".repeat(12);
+
+/** Każdy test sprawdza też, że konsola jest czysta i nic nie idzie do internetu. */
+const test = base.extend<{ show: (view: Partial<ConversationView>) => Promise<void> }>({
+  show: async ({ page, baseURL }, runTest) => {
+    const problems: string[] = [];
+    page.on("pageerror", (error) => problems.push(error.message));
+    page.on("console", (message) => {
+      if (["error", "warning"].includes(message.type())) problems.push(message.text());
+    });
+    await page.route("**/*", (route) => {
+      const url = route.request().url();
+      if (url.startsWith(baseURL!) || url.startsWith("data:")) return route.fallback();
+      problems.push(`Połączenie na zewnątrz: ${url}`);
+      return route.abort();
+    });
+    await page.route("**/photos/*", async (route) => {
+      const name = new URL(route.request().url()).pathname.split("/").at(-1)!;
+      await route.fulfill({ contentType: "image/jpeg", body: await readFile(new URL(name, PHOTOS)) });
+    });
+    await page.goto("/e2e/");
+    await page.evaluate(() => document.fonts.ready);
+    await runTest((view) => page.evaluate((change) => window.conversation.show(change), view));
+    expect(problems).toEqual([]);
+  },
+});
+
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+const card = (page: Page, name: string) => page.getByRole("article", { name });
+const isPortrait = () => test.info().project.name === "telefon w pionie";
+
+async function expectGoodScreen(page: Page) {
+  await expect(page.getByText("Rozmawiasz z asystentem AI")).toBeInViewport({ ratio: 1 });
+  const layout = await page.evaluate(() => {
+    const cards = document.querySelector(".cards");
+    const wide = [document.documentElement, ...document.querySelectorAll("*")].filter((element) => {
+      const { overflowX } = getComputedStyle(element);
+      const scrolls = element === document.documentElement || overflowX === "auto" || overflowX === "scroll";
+      return scrolls && element !== cards && element.scrollWidth > element.clientWidth;
+    });
+    const small = [...document.querySelectorAll("button")].filter((element) => {
+      const { width, height } = element.getBoundingClientRect();
+      return width < 44 || height < 44;
+    });
+    return {
+      wide: wide.map((element) => element.className),
+      small: small.map((element) => element.textContent),
+      cardsScrollSideways: cards ? cards.scrollWidth > cards.clientWidth : false,
+      pageScrolls: document.documentElement.scrollHeight > window.innerHeight,
+    };
+  });
+  expect(layout).toMatchObject({ wide: [], small: [], pageScrolls: false });
+  if (!isPortrait()) expect(layout.cardsScrollSideways).toBe(false);
+  await expect(page.getByText("Umów jazdę")).toHaveCount(0);
+  // Kontrast liczy się dopiero po animacji wejścia.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getComputedTiming().iterations === 1)
+        .map((animation) => animation.finished.catch(() => {})),
+    ),
+  );
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)])).toEqual([]);
+}
+
+const STATES: [ConversationState, string[], string][] = [
+  ["start", ["Opowiedz, jakiego auta szukasz", "„Małe auto do miasta z automatem”"], "Zacznij rozmowę"],
+  ["connecting", ["Łączę", "Zezwól na mikrofon, jeśli przeglądarka o to zapyta."], "Zakończ"],
+  ["listening", ["Słucham"], "Mikrofon"],
+  ["muted", ["Mikrofon wyłączony", "Włącz go, żeby asystent Cię słyszał."], "Mikrofon"],
+  ["thinking", ["Sprawdzam auta"], "Mikrofon"],
+  ["speaking", ["Mówię", "Możesz przerwać w każdej chwili."], "Mikrofon"],
+  ["denied", ["Brak zgody na mikrofon", "Bez mikrofonu asystent Cię nie usłyszy."], "Spróbuj ponownie"],
+  ["error", ["Połączenie przerwane", "Sprawdź internet i połącz się ponownie."], "Połącz ponownie"],
+  ["ended", ["Rozmowa zakończona", "Dziękujemy za rozmowę."], "Zacznij nową rozmowę"],
+];
+
+for (const [state, texts, main] of STATES) {
+  test(`stan ${state} przed pierwszym autem`, async ({ page, show }) => {
+    await show({ state, muted: state === "muted" });
+    for (const text of texts) {
+      await expect(page.locator(":not([role=status])").getByText(text).last()).toBeInViewport();
+    }
+    await button(page, main).scrollIntoViewIfNeeded();
+    await expect(button(page, main)).toBeInViewport({ ratio: 1 });
+    await expectGoodScreen(page);
+  });
+
+  if (state === "start") continue;
+  test(`stan ${state} z autami i napisami`, async ({ page, show }) => {
+    await show({ state, muted: state === "muted", cars: CARS, captions: TALK });
+    await expect(page.locator(".voice, .notice").getByText(texts[0]!)).toBeInViewport({ ratio: 1 });
+    await expect(button(page, main)).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("article")).toHaveCount(3);
+    await expectGoodScreen(page);
+  });
+}
+
+test("niedziałający mikrofon i zablokowany dźwięk", async ({ page, show }) => {
+  await show({ state: "denied", microphoneFailed: true });
+  await expect(page.getByRole("heading", { name: "Mikrofon nie działa" })).toBeInViewport();
+  await expectGoodScreen(page);
+
+  await show({ state: "speaking", audioBlocked: true, cars: CARS, captions: TALK });
+  await expect(button(page, "Włącz dźwięk")).toBeInViewport({ ratio: 1 });
+  await expect(button(page, "Zakończ")).toBeInViewport({ ratio: 1 });
+  await expectGoodScreen(page);
+});
+
+for (const count of [1, 2, 3]) {
+  test(`karty: ${count}`, async ({ page, show }) => {
+    await show({ state: "listening", cars: CARS.slice(0, count) });
+    await expect(page.getByText("zdjęcie poglądowe", { exact: true })).toHaveCount(count);
+    await expect(card(page, "Nissan Qashqai").getByText("52 000 zł")).toBeInViewport();
+    const tops = await page
+      .getByRole("article")
+      .evaluateAll((cards) => new Set(cards.map((element) => (element as HTMLElement).offsetTop)).size);
+    // Na komputerze trzy obok siebie, na telefonie w pionie jeden rząd do przesuwania.
+    if (test.info().project.name !== "telefon w poziomie") expect(tops).toBe(1);
+    await expectGoodScreen(page);
+  });
+}
+
+test("karty wchodzą po kolei, gdy agent mówi o autach, i nie przesuwają poprzednich", async ({ page, show }) => {
+  const dearer: Car = { ...CAR, id: 4, brand: "Volkswagen", model: "Passat", price_pln: 81897, photo: null };
+  await show({ state: "thinking" });
+  await page.evaluate((cars) => window.conversation.find(cars), [...CARS, dearer]);
+  await expect(page.getByRole("article")).toHaveCount(0);
+  const place = () =>
+    card(page, "Nissan Qashqai").evaluate(({ offsetLeft, offsetTop, offsetWidth }: HTMLElement) => [
+      offsetLeft,
+      offsetTop,
+      offsetWidth,
+    ]);
+
+  let text = "";
+  let first: number[] | null = null;
+  for (const [index, { brand, model }] of [...CARS, dearer].entries()) {
+    text += `${brand} ${model} to dobre auto. `;
+    await show({ state: "speaking", captions: [agent("1", text)] });
+    await expect(page.getByRole("article")).toHaveCount(index + 1);
+    await expect(card(page, model).getByText("Teraz omawiane")).toBeInViewport({ ratio: 0.999 });
+    first ??= await place();
+    expect(await place()).toEqual(first);
+  }
+  await expectGoodScreen(page);
+});
+
+test("brak zdjęcia i zepsuty plik wyglądają tak samo", async ({ page, show }) => {
+  await page.route("**/photos/zepsute.jpg", (route) => route.fulfill({ contentType: "image/jpeg", body: "x" }));
+  const broken = { ...KIA, photo: { ...KIA.photo!, url: "/photos/zepsute.jpg" } };
+  await show({ state: "listening", cars: [{ ...NISSAN, photo: null }, broken] });
+  await expect(page.getByText("Brak zdjęcia")).toHaveCount(2);
+  await expect(page.getByRole("link")).toHaveCount(0);
+  // Rozmiar w układzie strony, bo animacja wejścia chwilowo zmniejsza kartę.
+  const heights = await page
+    .locator(".car-card__photo")
+    .evaluateAll((photos) => photos.map((element) => (element as HTMLElement).offsetHeight));
+  expect(heights[0]).toBe(heights[1]);
+  await expectGoodScreen(page);
+});
+
+test("wczytywane zdjęcie nie zmienia rozmiaru karty", async ({ page, show }) => {
+  let load = () => {};
+  const waiting = new Promise<void>((resolve) => (load = resolve));
+  await page.route("**/photos/*", async (route) => {
+    await waiting;
+    await route.fallback();
+  });
+  await show({ state: "listening", cars: [NISSAN] });
+  await expect(page.getByText("Wczytuję auto")).toBeVisible();
+  const before = await card(page, "Nissan Qashqai").evaluate((element) => element.clientHeight);
+  load();
+  await expect(page.getByText("zdjęcie poglądowe", { exact: true })).toBeVisible();
+  expect(await card(page, "Nissan Qashqai").evaluate((element) => element.clientHeight)).toBe(before);
+});
+
+test("lista kart idzie za autem, o którym mówi agent", async ({ page, show }) => {
+  await show({ state: "speaking", cars: CARS });
+  await expect(page.getByText("Teraz omawiane")).toHaveCount(0);
+  await show({ captions: [agent("1", "Kia Sportage")] });
+  // Powiększona karta ma ułamkowe wymiary, więc widoczny w całości napis daje 0,9999999.
+  await expect(card(page, "Kia Sportage").getByText("Teraz omawiane")).toBeInViewport({ ratio: 0.999 });
+  await show({ captions: [agent("1", "Kia Sportage jest droższa niż Nissan Qashqai")] });
+  await expect(card(page, "Nissan Qashqai").getByText("Teraz omawiane")).toBeInViewport({ ratio: 0.999 });
+  await expect(page.getByText("Teraz omawiane")).toHaveCount(1);
+
+  // Karta wysuwa się do przodu w całości, a pozostałe zostają na ekranie i się cofają.
+  const box = async (name: string) => (await card(page, name).boundingBox())!;
+  await expect
+    .poll(async () => (await box("Nissan Qashqai")).width / (await box("Kia Sportage")).width)
+    .toBeGreaterThan(1.08);
+  await expectGoodScreen(page);
+  const list = (await page.locator(".cards").boundingBox())!;
+  expect((await box("Nissan Qashqai")).y).toBeGreaterThanOrEqual(list.y);
+  expect((await box("Nissan Qashqai")).x).toBeGreaterThanOrEqual(list.x);
+  await expect(page.getByRole("article")).toHaveCount(3);
+});
+
+test("długa wypowiedź idzie za głosem i czeka, gdy klient ją przewinie", async ({ page, show }) => {
+  const transcript = page.getByRole("list", { name: "Napisy rozmowy" });
+  const fromEnd = () => transcript.evaluate((list) => list.scrollHeight - list.scrollTop - list.clientHeight);
+  await show({ state: "speaking", cars: CARS, captions: [agent("1", LONG)] });
+  expect(await fromEnd()).toBeLessThan(2);
+  await show({ captions: [agent("1", LONG + LONG)] });
+  expect(await fromEnd()).toBeLessThan(2);
+  await expectGoodScreen(page);
+
+  await transcript.focus();
+  await page.keyboard.press("Home");
+  await expect.poll(() => transcript.evaluate((list) => list.scrollTop)).toBe(0);
+  await show({ captions: [agent("1", LONG + LONG + LONG)] });
+  expect(await transcript.evaluate((list) => list.scrollTop)).toBe(0);
+  await show({ captions: [agent("1", LONG), agent("2", LONG)] });
+  expect(await fromEnd()).toBeLessThan(2);
+});
+
+test("wyłączone napisy znikają, a przyciski zostają na miejscu", async ({ page, show }) => {
+  await show({ state: "speaking", cars: CARS, captions: TALK });
+  const before = await button(page, "Napisy").boundingBox();
+  await button(page, "Napisy").click();
+  await expect(page.getByRole("list", { name: "Napisy rozmowy" })).toBeHidden();
+  expect(await button(page, "Napisy").boundingBox()).toEqual(before);
+});
+
+test("klawisz Tab idzie tak, jak wygląda ekran", async ({ page, show }) => {
+  await show({ state: "listening", cars: [NISSAN], captions: TALK });
+  await expect(page.getByRole("link")).toHaveCount(2);
+  const talk = ["Napisy rozmowy", "Mikrofon", "Napisy", "Zakończ"];
+  const photo = ["Jan Testowy", "CC BY 2.0"];
+  const visited: (string | null)[] = [];
+  for (let step = 0; step < 6; step += 1) {
+    await page.keyboard.press("Tab");
+    visited.push(
+      await page.evaluate(() => {
+        const element = document.activeElement!;
+        return element.getAttribute("aria-label") ?? element.textContent;
+      }),
+    );
+  }
+  expect(visited).toEqual(isPortrait() ? [...photo, ...talk] : [...talk, ...photo]);
+
+  // Zaznaczony link ma widoczną ramkę.
+  await page.getByRole("link").first().focus();
+  await expect(page.getByRole("link").first()).toHaveCSS("outline-width", "3px");
+});
+
+test("zaznaczenie przechodzi na główny przycisk nowego stanu", async ({ page, show }) => {
+  await button(page, "Zacznij rozmowę").focus();
+  await page.keyboard.press("Enter");
+  await expect(button(page, "Mikrofon")).toBeFocused();
+  await show({ state: "listening", audioBlocked: true });
+  await expect(button(page, "Mikrofon")).toBeFocused();
+  await button(page, "Włącz dźwięk").focus();
+  await page.keyboard.press("Enter");
+  await expect(button(page, "Mikrofon")).toBeFocused();
+  await button(page, "Zakończ").focus();
+  await page.keyboard.press("Enter");
+  await expect(button(page, "Zacznij nową rozmowę")).toBeFocused();
+});
+
+test("obrócenie telefonu zmienia układ i zostawia zaznaczenie", async ({ page, show }) => {
+  await show({ state: "listening", cars: CARS, captions: TALK });
+  await button(page, "Mikrofon").focus();
+  const { width, height } = page.viewportSize()!;
+  await page.setViewportSize(isPortrait() ? { width: height, height: width } : { width: 390, height: 844 });
+  await expect(button(page, "Mikrofon")).toBeFocused();
+  const [cards, talk] = await Promise.all([
+    page.locator(".results").boundingBox(),
+    page.locator(".panel").boundingBox(),
+  ]);
+  if (isPortrait()) expect(cards!.x).toBeGreaterThan(talk!.x);
+  else expect(cards!.y).toBeLessThan(talk!.y);
+});
+
+test("przy ograniczonym ruchu nic się nie animuje", async ({ page, show }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await show({ state: "speaking", cars: CARS, captions: TALK });
+  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+});
+
+test("czytnik ekranu ma jedno miejsce z ogłoszeniami", async ({ page, show }) => {
+  await show({ state: "error", cars: CARS, captions: TALK });
+  await expect(page.locator("[aria-live], [role=status], [role=alert]")).toHaveCount(1);
+  await expect(page.getByRole("status")).toHaveText(
+    "Połączenie przerwane. Sprawdź internet i połącz się ponownie.",
+  );
+});
+
+test("prawdziwa strona otwiera się na starcie", async ({ page, show }) => {
+  await show({});
+  await page.goto("/");
+  await expect(button(page, "Zacznij rozmowę")).toBeInViewport({ ratio: 1 });
+  await expectGoodScreen(page);
+});

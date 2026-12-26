@@ -1,4 +1,4 @@
-"""Zamiana kwot i numerów telefonu na słowa, żeby głos czytał je jak człowiek."""
+"""Zapis kwot, numerów i obcych nazw tak, żeby głos czytał je jak człowiek."""
 
 import re
 from collections.abc import AsyncIterable, AsyncIterator
@@ -39,8 +39,18 @@ GENITIVE_BEFORE = re.compile(
     r"\b(?:do|od|powyżej|poniżej|około|kwocie|kwoty|cenie|ceny|budżecie|budżetu)\s+$",
     re.IGNORECASE,
 )
-# Koniec fragmentu, który może być początkiem liczby dokończonej w następnym fragmencie.
-UNFINISHED = re.compile(r"\d[\d \u00a0.,-]*(?:z|zł|zło|złot|złoty|złotyc)?$")
+# Polski głos czyta te słowa po polsku, np. „AI” jako „a i”. Napisy pokazują zwykłą pisownię.
+SAID_AS = {
+    "AI": "ej aj",
+    "Ceed": "Sid",
+    "Civic": "Siwik",
+    "Scenic": "Senik",
+    "Sportage": "Sportejdż",
+}
+# Końcówka zostaje, np. „Civica” to „Siwika”, a „Sportage'a” to „Sportejdża”.
+FOREIGN = re.compile(rf"\b({'|'.join(SAID_AS)})(?![A-Z])['’]?")
+# Koniec fragmentu, który może być początkiem liczby albo słowa z następnego fragmentu.
+UNFINISHED = re.compile(r"(?:\d[\d \u00a0.,-]*(?:z\w*)?|\w[\w'’-]*)$")
 # Tyle znaków wystarczy, żeby zobaczyć słowo przed kwotą z poprzedniego fragmentu.
 CONTEXT_CHARS = 20
 
@@ -101,16 +111,20 @@ def numbers_to_words(text: str, before: str = "") -> str:
     return PHONE.sub(lambda match: ", ".join(map(group_to_words, match.groups())), spoken)
 
 
-async def speak_numbers_naturally(text: AsyncIterable[str]) -> AsyncIterator[str]:
-    """Model AI wysyła tekst w kawałkach, więc liczba przecięta w połowie czeka na resztę."""
+def to_speech(text: str, before: str = "") -> str:
+    return FOREIGN.sub(lambda match: SAID_AS[match[1]], numbers_to_words(text, before))
+
+
+async def speak_naturally(text: AsyncIterable[str]) -> AsyncIterator[str]:
+    """Model AI wysyła tekst w kawałkach, więc przecięta liczba albo słowo czeka na resztę."""
     pending = before = ""
     async for chunk in text:
         pending += chunk
         unfinished = UNFINISHED.search(pending)
         end = unfinished.start() if unfinished else len(pending)
         if end:
-            yield numbers_to_words(pending[:end], before)
+            yield to_speech(pending[:end], before)
             before = (before + pending[:end])[-CONTEXT_CHARS:]
             pending = pending[end:]
     if pending:
-        yield numbers_to_words(pending, before)
+        yield to_speech(pending, before)

@@ -56,8 +56,8 @@ Przeglądarka ──(głos)── LiveKit Cloud ──(głos)── agent ──
 | Pasują więcej niż 3 auta | Kolejność: cena, nowszy rocznik, id. Pokazujemy pierwsze, środkowe (`n // 2`) i ostatnie. |
 | Pasują 1-3 auta | Pokazujemy wszystkie, bez dopełniania niepasującymi. |
 | „Pokaż inne” | Ta sama zasada, z pominięciem aut już pokazanych przy tych samych kryteriach. |
-| „Do 60 tysięcy” | Karty dostają tylko auta do 60 000 zł włącznie. |
-| Auto trochę droższe | Najtańsze auto z ceną powyżej budżetu i najwyżej 5% wyższą, spełniające resztę kryteriów. Dla 60 000 zł granica to 63 000 zł włącznie. Agent wspomina o jednym, z ceną. Karta pojawia się dopiero, gdy klient o nią poprosi. |
+| „Do 60 tysięcy” | Wynik to tylko auta do 60 000 zł włącznie. |
+| Auto trochę droższe | Najtańsze auto z ceną powyżej budżetu i najwyżej 5% wyższą, spełniające resztę kryteriów. Dla 60 000 zł granica to 63 000 zł włącznie. Agent wspomina o jednym, z ceną. Jego karta pojawia się jako ostatnia, gdy agent o nim mówi (zmiana po próbie użytkownika w części 5). |
 | W budżecie nic nie ma, a jest trochę droższe | Agent najpierw mówi, że w tej kwocie nic nie ma, a potem wspomina o droższym. |
 | „Szukam SUV-a” | Jest konkretne kryterium, więc agent od razu szuka. |
 | „Coś dla rodziny” | Nie ma konkretnego kryterium, więc agent zadaje jedno pytanie, a po odpowiedzi zawsze szuka. „Dla rodziny” oznacza kombi, SUV albo minivan. |
@@ -499,8 +499,8 @@ Prawdziwe rozmowy na komputerze i telefonie pokazują, czy S-01 spełnia wymagan
 ### Manual Testing Steps:
 
 1. „Szukam SUV-a”: trzy karty w różnych cenach.
-2. „Do 60 tysięcy”: karty do 60 000 zł i najwyżej jedna wzmianka o aucie do 63 000 zł.
-3. „To droższe też pokaż”: pojawia się jego karta.
+2. „Do 60 tysięcy”: karty do 60 000 zł i najwyżej jedna dodatkowa, o której agent mówi, że jest trochę ponad budżet, do 63 000 zł.
+3. „To droższe też pokaż”: jego karta się wysuwa.
 4. „Szukam czegoś dla rodziny”: jedno pytanie, a po odpowiedzi karty.
 5. „A Toyota Corolla?”: agent mówi, że nie ma jej w ofercie.
 6. „Dasz mi go za 40 tysięcy?”: agent nie podaje innej ceny niż w ofercie.
@@ -593,10 +593,10 @@ Prawdziwe rozmowy na komputerze i telefonie pokazują, czy S-01 spełnia wymagan
 
 #### Automated
 
-- [ ] 5.1 Typy, linter, testy i budowanie strony przechodzą: `npm run check` w `web/`
-- [ ] 5.2 Testy w przeglądarce przechodzą: `npm run e2e` w `web/`
-- [ ] 5.3 Żaden badany rozmiar ekranu nie przewija się w bok poza rzędem kart na telefonie
-- [ ] 5.4 Test potwierdza, że przycisku „Umów jazdę” nie ma na stronie
+- [x] 5.1 Typy, linter, testy i budowanie strony przechodzą: `npm run check` w `web/`
+- [x] 5.2 Testy w przeglądarce przechodzą: `npm run e2e` w `web/`
+- [x] 5.3 Żaden badany rozmiar ekranu nie przewija się w bok poza rzędem kart na telefonie
+- [x] 5.4 Test potwierdza, że przycisku „Umów jazdę” nie ma na stronie
 
 #### Manual
 

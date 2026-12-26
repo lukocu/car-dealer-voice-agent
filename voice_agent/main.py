@@ -29,7 +29,7 @@ from voice_agent.config import (
 )
 from voice_agent.metrics import SessionRecorder, forget_old_texts
 from voice_agent.services import build_llm, build_stt, build_tts
-from voice_agent.speech import speak_numbers_naturally
+from voice_agent.speech import speak_naturally
 
 SESSIONS_DIR = PROJECT_ROOT / "probe-results" / "sessions"
 PHOTOS_FILE = PROJECT_ROOT / "design" / "photos.json"
@@ -46,7 +46,7 @@ def build_session(settings: Settings) -> AgentSession:
         tts=build_tts(settings),
         vad=inference.VAD(),
         # Dwa pierwsze filtry są domyślne i własna lista by je wyłączyła.
-        tts_text_transforms=["filter_markdown", "filter_emoji", speak_numbers_naturally],
+        tts_text_transforms=["filter_markdown", "filter_emoji", speak_naturally],
         # Krótsza cisza niż 0,8 s dzieliła wypowiedzi na przecinku.
         turn_handling={
             "turn_detection": "vad",

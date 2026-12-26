@@ -1,5 +1,6 @@
 import asyncio
 import json
+from dataclasses import replace
 from typing import get_args
 
 import pytest
@@ -62,8 +63,8 @@ def test_found_cars_have_ready_price_and_cards(cars):
     assert [car["cena"] for car in answer["auta"]] == ["45 000 zł", "52 000 zł"]
     assert answer["trochę_droższe"]["cena"] == "63 000 zł"
     assert "ponad budżet" in answer["wskazówka"]
-    # Droższe auto jest tylko wspomniane, więc nie ma karty.
-    assert cards == [[1, 2]]
+    # O droższym agent mówi na końcu, więc jego karta też jest ostatnia.
+    assert cards == [[1, 2, 4]]
 
 
 @pytest.mark.parametrize(
@@ -78,12 +79,12 @@ def test_empty_result_says_what_to_do(cars, count, dearer, total, hint):
     agent, _, cards = make_agent(SearchResult(cars[:count], cars[3] if dearer else None, total))
 
     assert hint in search(agent, max_price=60_000)["wskazówka"]
-    assert cards == []
+    assert cards == ([[4]] if dearer else [])
 
 
 def test_show_others_skips_shown_cars_and_does_not_repeat_the_dearer_one(cars):
     result = SearchResult(cars[:2], cars[3], 5)
-    agent, offer, _ = make_agent(result, SearchResult(cars[2:3], cars[3], 5), result, result)
+    agent, offer, cards = make_agent(result, SearchResult(cars[2:3], cars[3], 5), result, result)
     criteria = {"body_types": ["SUV", "kombi"], "max_price": 60_000}
 
     assert "trochę_droższe" in search(agent, **criteria)
@@ -93,6 +94,7 @@ def test_show_others_skips_shown_cars_and_does_not_repeat_the_dearer_one(cars):
     search(agent, **criteria)
 
     assert "trochę_droższe" not in others
+    assert cards[:2] == [[1, 2, 4], [3]]
     assert [excluded for _, excluded in offer.calls] == [set(), {1, 2}, {1, 2, 3}, set()]
     assert offer.calls[2][0] == offer.calls[0][0]
 
@@ -122,16 +124,33 @@ def test_wrong_criteria_are_explained_to_the_model():
 
 
 def test_only_cars_from_this_conversation_can_be_shown(cars):
-    agent, offer, cards = make_agent(SearchResult(cars[:1], cars[3], 1))
+    agent, offer, cards = make_agent(
+        SearchResult(cars[:1], cars[3], 1), SearchResult(cars[1:2], None, 1)
+    )
     offer.available = {car.id: car for car in cars}
 
     with pytest.raises(ToolError, match="nie było w rozmowie"):
         asyncio.run(agent.show_car(4))
     search(agent, max_price=60_000)
+    search(agent)
     answer = json.loads(asyncio.run(agent.show_car(4)))
 
     assert answer["auto"]["nazwa"] == "Ford Kuga"
-    assert cards == [[1], [4]]
+    assert cards == [[1, 4], [2], [4]]
+
+
+def test_return_to_a_visible_car_keeps_the_other_cards(cars):
+    agent, offer, cards = make_agent(SearchResult(cars[:3], None, 3))
+    offer.available = {car.id: car for car in cars}
+    search(agent)
+
+    assert json.loads(asyncio.run(agent.show_car(2)))["auto"]["id"] == 2
+    assert cards == [[1, 2, 3]]
+
+    # Nowa cena musi trafić na kartę, bo agent poda ją na głos.
+    offer.available[2] = replace(cars[1], price_pln=cars[1].price_pln + 1000)
+    asyncio.run(agent.show_car(2))
+    assert cards == [[1, 2, 3], [2]]
 
 
 def test_sold_car_and_broken_database_give_no_card(cars):

@@ -1,0 +1,94 @@
+/*
+ * Wartości wyglądu „jasny premium". Nazwy mówią o roli, nie o barwie.
+ * S-01 przenosi ten plik bez zmian. Wzory: context/archive/2026-12-25-visual-direction/research.md
+ */
+
+/* Manrope, licencja SIL OFL 1.1: fonts/LICENSE.txt */
+@font-face {
+  font-family: "Manrope";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("fonts/manrope-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+100-113, U+116-12B, U+12E-130, U+134-137, U+139-13E, U+141-148, U+14A-14D,
+    U+150-151, U+154-17E;
+}
+
+@font-face {
+  font-family: "Manrope";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("fonts/manrope-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+D, U+20-7E, U+A0-FF, U+131, U+152-153, U+2C6, U+2DA, U+2DC, U+2013-2014,
+    U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+2044, U+20AC, U+2122, U+2191,
+    U+2193, U+2212, U+2215;
+}
+
+:root {
+  /* Tło jasnoszare i białe karty: Porsche Finder, Rivian */
+  --color-page: #f4f5f5;
+  --color-surface: #ffffff;
+  --color-surface-muted: #eceeee;
+
+  /* Prawie czarny tekst: Rivian, Porsche Finder */
+  --color-text: #14181a;
+  --color-text-muted: #566065;
+
+  /* Jeden akcent tylko dla głosu i głównego przycisku: State Farm, Rivian */
+  --color-accent: #0b6b57;
+  --color-accent-strong: #085041;
+  --color-accent-soft: #e1f0ec;
+  --color-on-accent: #ffffff;
+
+  /* Linie ozdobne i granice kontrolek */
+  --color-divider: #dfe3e4;
+  --color-control-border: #7b868b;
+  --color-focus: #14181a;
+
+  --color-error: #b3261e;
+  --color-error-soft: #fbeae8;
+
+  /* Etykieta „zdjęcie poglądowe" na zdjęciu: Mindtrip */
+  --color-photo-label: #14181a;
+  --color-on-photo-label: #ffffff;
+
+  /* Czcionka; duże nazwy i ceny: Rivian, Porsche Finder */
+  --font-family: "Manrope", "Segoe UI", system-ui, sans-serif;
+  --font-weight-body: 450;
+  --font-weight-medium: 600;
+  --font-weight-strong: 750;
+  --font-size-caption: 0.8125rem;
+  --font-size-body: 1rem;
+  --font-size-lead: 1.25rem;
+  --font-size-subtitle: 1.125rem;
+  --font-size-title: 1.5rem;
+  --font-size-heading: 2.25rem;
+  --font-size-display: clamp(2.25rem, 1.6rem + 2.8vw, 4rem);
+  --line-height-body: 1.55;
+  --line-height-tight: 1.12;
+  --letter-spacing-title: -0.02em;
+  --letter-spacing-heading: -0.03em;
+  --letter-spacing-display: -0.035em;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 5rem;
+
+  /* Duże zaokrąglenie karty: Porsche Finder. Pływający pasek: Claude */
+  --radius-control: 0.75rem;
+  --radius-card: 1.25rem;
+  --radius-pill: 999px;
+
+  --shadow-card: 0 1px 2px rgb(20 24 26 / 6%), 0 8px 24px rgb(20 24 26 / 6%);
+  --shadow-floating: 0 4px 12px rgb(20 24 26 / 8%), 0 20px 48px rgb(20 24 26 / 14%);
+
+  /* Stałe proporcje zdjęć: Autotrader */
+  --photo-ratio: 16 / 10;
+  --touch-target: 2.75rem;
+}

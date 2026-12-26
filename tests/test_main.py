@@ -10,7 +10,7 @@ from livekit.agents.llm import ChatMessage
 from voice_agent import main
 from voice_agent.config import Settings
 from voice_agent.metrics import SessionRecorder
-from voice_agent.speech import speak_numbers_naturally
+from voice_agent.speech import speak_naturally
 
 SETTINGS = Settings(
     deepgram_api_key="test",
@@ -84,7 +84,7 @@ def test_silence_ends_the_turn(monkeypatch):
     assert session.options.interruption["false_interruption_timeout"] == 1.0
     assert session.options.interruption["mode"] == "vad"
     assert session.options.interruption["resume_false_interruption"]
-    assert speak_numbers_naturally in session.options.tts_text_transforms
+    assert speak_naturally in session.options.tts_text_transforms
 
 
 @pytest.mark.parametrize("in_console", [True, False])

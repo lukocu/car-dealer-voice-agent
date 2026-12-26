@@ -1,0 +1,67 @@
+import type { ConversationState, ConversationView } from "./conversation.ts";
+
+export interface Notice {
+  text: string;
+  action: string;
+}
+
+export interface Screen {
+  /** Stan słowami. */
+  label: string;
+  hint: string;
+  /** Rozmowa stoi: komunikat zastępuje znak głosu i przyciski. */
+  notice: Notice | null;
+  /** Tekst dla czytnika ekranu. */
+  announcement: string;
+}
+
+const LABELS: Record<ConversationState, string> = {
+  start: "Gotowy do rozmowy",
+  connecting: "Łączę",
+  listening: "Słucham",
+  muted: "Mikrofon wyłączony",
+  thinking: "Sprawdzam auta",
+  speaking: "Mówię",
+  denied: "Brak zgody na mikrofon",
+  error: "Połączenie przerwane",
+  ended: "Rozmowa zakończona",
+};
+
+const DEFAULT_HINT = "Tu pojawią się auta, o których opowie asystent.";
+const HINTS: Partial<Record<ConversationState, string>> = {
+  connecting: "Zezwól na mikrofon, jeśli przeglądarka o to zapyta.",
+  muted: "Włącz go, żeby asystent Cię słyszał.",
+  speaking: "Możesz przerwać w każdej chwili.",
+};
+
+const NOTICES: Partial<Record<ConversationState, Notice>> = {
+  denied: {
+    text: "Bez mikrofonu asystent Cię nie usłyszy. Zezwól na niego w ustawieniach strony, obok jej adresu.",
+    action: "Spróbuj ponownie",
+  },
+  error: { text: "Sprawdź internet i połącz się ponownie.", action: "Połącz ponownie" },
+  ended: { text: "Dziękujemy za rozmowę.", action: "Zacznij nową rozmowę" },
+};
+const MICROPHONE_FAILED = {
+  label: "Mikrofon nie działa",
+  text: "Podłącz mikrofon albo sprawdź, czy nie używa go inny program.",
+};
+export const AUDIO_BLOCKED = "Przeglądarka zablokowała dźwięk.";
+
+/** Wszystkie teksty stanu w jednym miejscu. */
+export function describeScreen(
+  view: Pick<ConversationView, "state" | "microphoneFailed" | "audioBlocked">,
+): Screen {
+  const { state } = view;
+  const failed = state === "denied" && view.microphoneFailed;
+  const label = failed ? MICROPHONE_FAILED.label : LABELS[state];
+  const plain = NOTICES[state] ?? null;
+  const notice = plain && failed ? { ...plain, text: MICROPHONE_FAILED.text } : plain;
+  const more = notice?.text ?? (view.audioBlocked ? AUDIO_BLOCKED : null);
+  return {
+    label,
+    hint: HINTS[state] ?? DEFAULT_HINT,
+    notice,
+    announcement: more ? `${label}. ${more}` : label,
+  };
+}

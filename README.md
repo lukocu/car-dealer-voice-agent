@@ -2,7 +2,7 @@
 
 Głosowy agent AI dla salonu samochodowego: po polsku podaje auta z oferty i umawia jazdy próbne.
 
-**Stan:** działa rozmowa po polsku o autach z oferty, w przeglądarce i w terminalu. Strona ma jeszcze prosty wygląd, a rezerwacji jazd nie ma.
+**Stan:** działa rozmowa po polsku o autach z oferty, w przeglądarce i w terminalu. Strona pokazuje pasujące auta na kartach. Rezerwacji jazd jeszcze nie ma.
 
 Wymagania i zakres: [context/foundation/prd.md](context/foundation/prd.md)
 
@@ -122,4 +122,11 @@ Strona, w folderze `web/`: typy, styl, testy i budowanie.
 
 ```
 npm run check
+```
+
+Ekran w prawdziwej przeglądarce, na komputerze i telefonie: wszystkie stany rozmowy, karty, klawiatura i dostępność. Rozmowa jest wtedy udawana. Pierwsze polecenie wystarczy raz:
+
+```
+npx playwright install --only-shell chromium
+npm run e2e
 ```

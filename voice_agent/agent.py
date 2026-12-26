@@ -101,6 +101,7 @@ class DealerAgent(Agent):
         self._on_price_blocked = on_price_blocked
         # Auta, które agent dostał w tej rozmowie. Tylko ich ceny może podać.
         self._cars: dict[int, Car] = {}
+        self._visible: list[Car] = []
         self._budgets: set[int] = set()
         self._criteria: SearchCriteria | None = None
         # Pokazane i wspomniane auta, osobno dla każdego zestawu wymagań.
@@ -210,8 +211,8 @@ class DealerAgent(Agent):
         dearer = None if show_others and criteria in self._mentioned else result.over_budget
         if dearer:
             self._mentioned.add(criteria)
-            self._cars[dearer.id] = dearer
-        self._show_cards(result.cars)
+        # Karta trochę droższego auta pojawi się, gdy agent o nim powie.
+        self._show_cards([*result.cars, *([dearer] if dearer else [])])
 
         if result.cars and dearer:
             hint = (
@@ -254,10 +255,13 @@ class DealerAgent(Agent):
         if car is None:
             name = self._cars.pop(car_id).name
             raise ToolError(f"{name} nie jest już dostępne. Powiedz to i zaproponuj inne auta.")
-        self._show_cards([car])
+        # Powrót do auta z ekranu nie zabiera pozostałych kart. Strona sama przeniesie na nie ramkę.
+        if car not in self._visible:
+            self._show_cards([car])
         return json.dumps({"auto": describe(car)}, ensure_ascii=False)
 
     def _show_cards(self, cars: list[Car]) -> None:
         self._cars |= {car.id: car for car in cars}
         if cars:
+            self._visible = cars
             self._on_cards(cars)

@@ -38,12 +38,17 @@ async function requestSession(): Promise<{ url: string; token: string }> {
   return { url, token };
 }
 
-const isDenied = (error: unknown) =>
-  typeof error === "object" && error !== null && "name" in error && error.name === "NotAllowedError";
+const REFUSED = "NotAllowedError";
+// Nie ma mikrofonu albo używa go inny program.
+const FAILED = ["NotFoundError", "NotReadableError"];
+
+const errorName = (error: unknown) =>
+  typeof error === "object" && error !== null && "name" in error ? String(error.name) : "";
 
 /** Każda rozmowa ma nowy pokój. Zdarzenia ze starego pokoju są pomijane. */
 export class LiveKitConversation extends ViewStore implements Conversation {
   #room: Room | null = null;
+  #microphone: LocalAudioTrack | null = null;
   #carsVersion = 0;
   #agentTimer: number | undefined;
 
@@ -53,7 +58,8 @@ export class LiveKitConversation extends ViewStore implements Conversation {
     this.#room = room;
     this.#carsVersion = 0;
     // Poprzednie karty zostają do pierwszego nowego wyniku.
-    this.update({ ...EMPTY_VIEW, state: "connecting", cars: this.getView().cars });
+    const { cars } = this.getView();
+    this.update({ ...EMPTY_VIEW, state: "connecting", cars, visibleCars: cars });
 
     let microphone: LocalAudioTrack | undefined;
     try {
@@ -72,11 +78,16 @@ export class LiveKitConversation extends ViewStore implements Conversation {
         microphone.stop();
         return await room.disconnect();
       }
+      this.#microphone = microphone;
+      // Mikrofon wyłączony w czasie łączenia nie wysyła ani chwili dźwięku.
+      if (this.getView().muted) await microphone.mute();
       await room.localParticipant.publishTrack(microphone);
       this.#showAgentState(room);
     } catch (error) {
       microphone?.stop();
-      this.#finish(room, isDenied(error) ? "denied" : "error");
+      const microphoneFailed = FAILED.includes(errorName(error));
+      const denied = microphoneFailed || errorName(error) === REFUSED;
+      this.#finish(room, denied ? "denied" : "error", microphoneFailed);
     }
   };
 
@@ -88,10 +99,19 @@ export class LiveKitConversation extends ViewStore implements Conversation {
     const room = this.#room;
     if (!room) return;
     const muted = !this.getView().muted;
-    await room.localParticipant.setMicrophoneEnabled(!muted);
+    await (muted ? this.#microphone?.mute() : this.#microphone?.unmute());
     if (this.#room !== room) return;
     this.update({ muted });
-    this.#showAgentState(room);
+    // W czasie łączenia ostatni znany stan agenta może być nieaktualny.
+    if (this.getView().state !== "connecting") this.#showAgentState(room);
+  };
+
+  readonly enableAudio = async (): Promise<void> => {
+    try {
+      await this.#room?.startAudio();
+    } catch (error) {
+      console.warn("Nie udało się włączyć dźwięku", error);
+    }
   };
 
   #createRoom(): Room {
@@ -109,6 +129,9 @@ export class LiveKitConversation extends ViewStore implements Conversation {
       })
       .on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => {
         for (const element of track.detach()) element.remove();
+      })
+      .on(RoomEvent.AudioPlaybackStatusChanged, () => {
+        if (this.#room === room) this.update({ audioBlocked: !room.canPlaybackAudio });
       })
       .on(RoomEvent.ParticipantConnected, () => {
         this.#showAgentState(room);
@@ -174,7 +197,7 @@ export class LiveKitConversation extends ViewStore implements Conversation {
     if (!message) return false;
     if (this.#room === room && message.version > this.#carsVersion) {
       this.#carsVersion = message.version;
-      this.update({ cars: message.cars });
+      this.update({ cars: message.cars, captionsBeforeCars: this.getView().captions.length });
     }
     return true;
   }
@@ -196,11 +219,12 @@ export class LiveKitConversation extends ViewStore implements Conversation {
   }
 
   /** Pierwszy powód końca wygrywa. */
-  #finish(room: Room, state: "ended" | "error" | "denied"): void {
+  #finish(room: Room, state: "ended" | "error" | "denied", microphoneFailed = false): void {
     if (this.#room !== room) return;
     this.#room = null;
+    this.#microphone = null;
     window.clearTimeout(this.#agentTimer);
-    this.update({ state, muted: false });
+    this.update({ state, microphoneFailed, muted: false, audioBlocked: false });
     void room.disconnect();
   }
 }

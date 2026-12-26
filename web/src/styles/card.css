@@ -1,0 +1,218 @@
+/* Karta auta. Wzór: design/card.css. */
+.car-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  animation: card-in 0.7s var(--card-ease);
+  transition:
+    translate 0.5s var(--card-ease),
+    scale 0.5s var(--card-ease),
+    box-shadow 0.5s;
+  --card-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Auto, o którym mówi agent, wysuwa się do przodu, a pozostałe się cofają. */
+.car-card[aria-current="true"] {
+  z-index: 1;
+  translate: 0 calc(-1 * var(--space-2));
+  scale: 1.03;
+  box-shadow: var(--shadow-floating);
+}
+
+.cards:has([aria-current="true"]) .car-card:not([aria-current="true"]) {
+  scale: 0.95;
+}
+
+/* Ramka leży nad zdjęciem i nie zmienia rozmiaru karty. */
+.car-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 3px solid var(--color-accent);
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.car-card[aria-current="true"]::after {
+  opacity: 1;
+}
+
+/* Miejsce na zdjęcie ma stałe proporcje, więc po wczytaniu nic nie skacze. */
+.car-card__photo {
+  position: relative;
+  aspect-ratio: var(--photo-ratio);
+  background: var(--color-surface-muted);
+}
+
+.car-card__photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.car-card__photo img[hidden] {
+  display: none;
+}
+
+.car-card__missing {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-medium);
+}
+
+.car-card__missing svg {
+  width: 6rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+/* Zdjęcie zwykle wczytuje się od razu, więc napis nie mignie. */
+.car-card__loading {
+  animation: card-wait 0.3s 0.3s backwards;
+}
+
+.car-card__label,
+.car-card__now {
+  position: absolute;
+  left: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium);
+}
+
+.car-card__label {
+  bottom: var(--space-3);
+  background: var(--color-photo-label);
+  color: var(--color-on-photo-label);
+}
+
+.car-card__now {
+  top: var(--space-3);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.car-card__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: var(--space-4) var(--space-5) var(--space-5);
+}
+
+.car-card__name,
+.car-card__price {
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-strong);
+  line-height: var(--line-height-tight);
+  letter-spacing: var(--letter-spacing-title);
+}
+
+.car-card__name {
+  margin-bottom: var(--space-2);
+}
+
+.car-card__fact {
+  color: var(--color-text-muted);
+}
+
+.car-card__price {
+  margin-top: var(--space-3);
+}
+
+.car-card__credit {
+  margin-top: var(--space-3);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+.car-card__credit a {
+  color: inherit;
+}
+
+@keyframes card-wait {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem) scale(0.85);
+  }
+}
+
+/* Telefon w poziomie */
+@media (min-width: 600px) and (max-height: 500px) {
+  .car-card__body {
+    padding: var(--space-3);
+  }
+
+  .car-card__name,
+  .car-card__price {
+    font-size: var(--font-size-subtitle);
+  }
+
+  .car-card__name {
+    margin-bottom: var(--space-1);
+  }
+
+  .car-card__fact {
+    font-size: var(--font-size-caption);
+  }
+
+  .car-card__price {
+    margin-top: var(--space-2);
+  }
+}
+
+/* Telefon w pionie: cena stoi obok nazwy. */
+@media (max-width: 899px) and (min-height: 501px), (max-width: 599px) {
+  .car-card {
+    flex: none;
+    width: min(82vw, 21rem);
+    scroll-snap-align: start;
+  }
+
+  .car-card__body {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-content: start;
+    column-gap: var(--space-2);
+    padding: var(--space-3) var(--space-4) var(--space-4);
+  }
+
+  .car-card__name,
+  .car-card__price {
+    margin: 0 0 var(--space-1);
+    font-size: var(--font-size-subtitle);
+  }
+
+  .car-card__price {
+    grid-area: 1 / 2;
+  }
+
+  .car-card__fact,
+  .car-card__credit {
+    grid-column: 1 / -1;
+  }
+
+  .car-card__credit {
+    margin-top: var(--space-2);
+  }
+}

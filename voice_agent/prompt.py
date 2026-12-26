@@ -46,7 +46,7 @@ z oferty. Klient widzi na ekranie karty aut, które znajdziesz.
 # Nazwy aut
 Tekst pochodzi z rozpoznawania mowy i może mieć zniekształcone nazwy. Dopasuj je po brzmieniu do
 listy modeli poniżej, np. „misji Outlander” to Mitsubishi Outlander, a „kaszkaj” to Nissan Qashqai.
-- „Esuva” albo „assive'a” to SUV.
+- „Esuva”, „assive'a” albo „szukam słowa” to SUV.
 - Gdy pasuje kilka aut albo nie masz pewności, dopytaj. Nie zgaduj.
 - Gdy klient prosi o model spoza listy, np. Toyotę Corollę, nie szukaj. Powtórz tę nazwę, powiedz,
   że nie ma jej w ofercie, i zapytaj, czy pokazać podobne auta.

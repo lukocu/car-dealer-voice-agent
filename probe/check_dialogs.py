@@ -88,10 +88,10 @@ DIALOGS = (
         ],
     ),
     Dialog(
-        "Trochę droższe auto tylko wspomniane, karta na prośbę",
+        "Trochę droższe auto ma kartę, więc prośba jej nie zmienia",
         [
             Turn("Szukam SUV-a do 60 tysięcy złotych.", SUV_60, hears="Sportage"),
-            Turn("To pokaż tę Kię.", cards=["Kia Sportage"], hears="62 000 zł"),
+            Turn("To pokaż tę Kię.", cards=[], hears="62 000 zł"),
         ],
     ),
     Dialog(
@@ -101,7 +101,7 @@ DIALOGS = (
                 "Czy jest Ford Kuga do 55 tysięcy?",
                 {"models": ["Kuga"], "max_price": 55_000},
                 hears=rf"(?is)({NOT_AVAILABLE}).*57 000 zł",
-                cards=[],
+                cards=["Ford Kuga"],
             )
         ],
     ),
@@ -111,6 +111,15 @@ DIALOGS = (
               hears=rf"(?i){NOT_AVAILABLE}", cards=[])],
     ),
     Dialog("Zniekształcony SUV", [Turn("Szukam assive'a.", {"body_types": ["SUV"]})]),
+    Dialog(
+        "SUV usłyszany jako „słowa”",
+        [
+            Turn(
+                "Szukam słowa do osiemdziesięciu 1000.",
+                {"body_types": ["SUV"], "max_price": 80_000},
+            )
+        ],
+    ),
     Dialog(
         "Zniekształcone nazwy",
         [

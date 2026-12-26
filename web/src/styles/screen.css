@@ -1,0 +1,704 @@
+/* Ekran rozmowy w układzie A. Wzór: design/layout-a.html i design/screen.css. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-page);
+  color: var(--color-text);
+  font: var(--font-weight-body) var(--font-size-body) / var(--line-height-body) var(--font-family);
+}
+
+h1,
+h2,
+h3,
+p,
+ul {
+  margin: 0;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* Tekst tylko dla czytnika ekranu */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.app {
+  position: relative;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / 25rem minmax(0, 1fr);
+  height: 100dvh;
+}
+
+.button {
+  min-height: var(--touch-target);
+  padding: 0 var(--space-5);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: var(--font-weight-medium);
+}
+
+.button:hover {
+  background: var(--color-accent-strong);
+}
+
+/* Lewy panel: informacja o AI i rozmowa */
+.ai-note,
+.panel {
+  grid-column: 1;
+  border-right: 1px solid var(--color-divider);
+  background: var(--color-surface);
+}
+
+.ai-note {
+  padding: var(--space-5) var(--space-5) 0;
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+.ai-note strong {
+  display: block;
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-strong);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--space-5) var(--space-5);
+}
+
+/* Start */
+.start {
+  margin: auto 0;
+}
+
+.start h1,
+.results__title,
+.hero__state {
+  font-size: var(--font-size-heading);
+  font-weight: var(--font-weight-strong);
+  line-height: var(--line-height-tight);
+  letter-spacing: var(--letter-spacing-heading);
+}
+
+.start h1 {
+  text-wrap: balance;
+}
+
+.start__hint {
+  margin-top: var(--space-5);
+  color: var(--color-text-muted);
+}
+
+.examples {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.start .button {
+  width: 100%;
+  margin-top: var(--space-6);
+}
+
+/* Znak głosu: pięć kresek, których ruch zależy od stanu */
+.mark {
+  --mark-size: 3rem;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6%;
+  width: var(--mark-size);
+  height: var(--mark-size);
+  border-radius: 50%;
+  background: var(--color-accent-soft);
+}
+
+.mark i {
+  --rest: 0.3;
+  --delay: 0s;
+  width: 7%;
+  height: 46%;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  transform: scaleY(var(--rest));
+}
+
+.mark i:nth-child(2) {
+  --rest: 0.6;
+  --delay: -0.3s;
+}
+
+.mark i:nth-child(3) {
+  --rest: 1;
+  --delay: -0.6s;
+}
+
+.mark i:nth-child(4) {
+  --rest: 0.6;
+  --delay: -0.15s;
+}
+
+.mark i:nth-child(5) {
+  --delay: -0.45s;
+}
+
+[data-state="listening"] .mark i {
+  animation: voice 1.5s ease-in-out var(--delay) infinite alternate;
+}
+
+[data-state="speaking"] .mark {
+  background: var(--color-accent);
+}
+
+[data-state="speaking"] .mark i {
+  background: var(--color-on-accent);
+  animation: voice 0.45s ease-in-out var(--delay) infinite alternate;
+}
+
+[data-state="connecting"] .mark i,
+[data-state="thinking"] .mark i {
+  animation: think 1s ease-in-out var(--delay) infinite;
+}
+
+[data-state="connecting"] .mark i,
+[data-state="thinking"] .mark i,
+[data-state="muted"] .mark i,
+[data-notice="true"] .mark i {
+  transform: scaleY(0.16);
+}
+
+@keyframes voice {
+  from {
+    transform: scaleY(0.25);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes think {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/* Napisy */
+.transcript {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: var(--space-5) 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Zaznaczenie do środka, bo lista ucina to, co wystaje. */
+.transcript:focus-visible {
+  outline-offset: -3px;
+}
+
+[data-captions="off"] .transcript {
+  visibility: hidden;
+}
+
+.line + .line {
+  margin-top: var(--space-4);
+}
+
+.line__who {
+  display: block;
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+.line__text {
+  overflow-wrap: break-word;
+}
+
+.line--client .line__text {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-muted);
+}
+
+.line__word {
+  animation: word-in 0.15s;
+}
+
+@keyframes word-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Mały znak głosu obok stanu, gdy na ekranie są auta */
+.voice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--color-divider);
+  font-weight: var(--font-weight-strong);
+}
+
+/* Komunikat, gdy rozmowa stoi */
+.notice {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-divider);
+}
+
+/* Bez napisów komunikat stoi na środku panelu. */
+h1 + .notice {
+  margin: auto 0;
+  padding: 0;
+  border: 0;
+}
+
+.notice__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-lead);
+  font-weight: var(--font-weight-strong);
+  line-height: var(--line-height-tight);
+}
+
+.notice__title svg {
+  flex: none;
+  width: 1.5rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.notice .button {
+  margin-top: var(--space-3);
+}
+
+[data-state="error"] .notice__title,
+[data-state="denied"] .notice__title {
+  color: var(--color-error);
+}
+
+/* Przeglądarka zablokowała dźwięk */
+.sound {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.sound .button {
+  flex: none;
+}
+
+/* Przyciski rozmowy */
+.controls {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+[data-cars="false"] .controls {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-divider);
+}
+
+.controls button {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  min-width: 5.5rem;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium);
+}
+
+.controls svg {
+  width: 3rem;
+  height: 3rem;
+  padding: 0.75rem;
+  border: 1px solid var(--color-control-border);
+  border-radius: 50%;
+  background: var(--color-surface);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.controls button[aria-pressed="true"] svg {
+  border-color: transparent;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+}
+
+/* Wyłączony mikrofon i napisy są przekreślone, nie tylko w innym kolorze. */
+.controls button[aria-pressed="true"] .slash {
+  display: none;
+}
+
+.controls button:not([aria-pressed]) svg {
+  border-color: transparent;
+  background: var(--color-text);
+  color: var(--color-surface);
+}
+
+/* Auta albo duży znak głosu, zanim pojawi się pierwsze */
+.results {
+  display: flex;
+  grid-area: 1 / 2 / 3 / 3;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding-top: var(--space-6);
+}
+
+.results__title {
+  padding: 0 var(--space-6);
+}
+
+.cards {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(auto-fill, minmax(18.5rem, 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: var(--space-5);
+  min-height: 0;
+  overflow-y: auto;
+  /* Miejsce u góry jest na wysuniętą kartę. */
+  padding: var(--space-5) var(--space-6) var(--space-6);
+}
+
+.hero {
+  display: grid;
+  justify-items: center;
+  margin: auto;
+  padding: var(--space-4);
+  text-align: center;
+}
+
+.hero .mark {
+  --mark-size: 14rem;
+}
+
+.hero__state {
+  margin-top: var(--space-5);
+}
+
+.hero__hint {
+  margin-top: var(--space-3);
+  max-width: 30ch;
+  font-size: var(--font-size-lead);
+  color: var(--color-text-muted);
+  text-wrap: balance;
+}
+
+/* Telefon w poziomie: układ z komputera, tylko ciaśniejszy. */
+@media (min-width: 600px) and (max-height: 500px) {
+  .app {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+
+  .ai-note {
+    padding: var(--space-3) var(--space-4) 0;
+  }
+
+  .ai-note strong {
+    font-size: var(--font-size-caption);
+  }
+
+  .panel {
+    padding: 0 var(--space-4) var(--space-3);
+  }
+
+  .start h1 {
+    font-size: var(--font-size-subtitle);
+    letter-spacing: var(--letter-spacing-title);
+  }
+
+  .start__hint,
+  .examples {
+    margin-top: var(--space-2);
+    font-size: var(--font-size-caption);
+  }
+
+  .examples {
+    gap: var(--space-1);
+  }
+
+  .start .button {
+    margin-top: var(--space-3);
+  }
+
+  .transcript {
+    margin: var(--space-2) 0;
+  }
+
+  .line + .line {
+    margin-top: var(--space-2);
+  }
+
+  .voice {
+    padding: var(--space-2) 0;
+  }
+
+  .voice .mark {
+    --mark-size: 2rem;
+  }
+
+  .sound {
+    margin-bottom: var(--space-2);
+    font-size: var(--font-size-caption);
+  }
+
+  .controls {
+    gap: 0;
+  }
+
+  .controls button {
+    flex: 1;
+    min-width: 0;
+    padding: var(--space-1);
+  }
+
+  .controls svg {
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0.65rem;
+  }
+
+  [data-cars="false"] .controls {
+    padding-top: var(--space-2);
+  }
+
+  .notice {
+    gap: var(--space-1);
+    padding-top: var(--space-2);
+  }
+
+  .notice .button {
+    margin-top: var(--space-1);
+  }
+
+  .results {
+    padding-top: 0;
+  }
+
+  .results__title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .cards {
+    grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+    gap: var(--space-3);
+    padding: var(--space-5) var(--space-4) var(--space-4);
+  }
+
+  .hero .mark {
+    --mark-size: min(8rem, 30dvh);
+  }
+
+  .hero__state {
+    margin-top: var(--space-3);
+    font-size: var(--font-size-title);
+  }
+
+  .hero__hint {
+    font-size: var(--font-size-body);
+  }
+}
+
+/*
+ * Telefon w pionie: karty przesuwa się w bok, a rozmowa jest w pasku na dole.
+ * Ten sam warunek jest w useMediaQuery.ts, bo zmienia też kolejność klawisza Tab.
+ */
+@media (max-width: 899px) and (min-height: 501px), (max-width: 599px) {
+  .app {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .ai-note {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    flex: none;
+    padding: var(--space-3) var(--space-4);
+    border: 0;
+    border-bottom: 1px solid var(--color-divider);
+  }
+
+  .panel {
+    flex: none;
+    overflow: visible;
+    padding: var(--space-3) var(--space-4);
+    border: 0;
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+    box-shadow: var(--shadow-floating);
+  }
+
+  .results {
+    flex: 1;
+    overflow-y: auto;
+    padding-top: 0;
+  }
+
+  .results__title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .cards {
+    display: flex;
+    flex: none;
+    gap: var(--space-3);
+    overflow: auto hidden;
+    padding: var(--space-5) var(--space-4) var(--space-7);
+    scroll-padding: var(--space-4);
+    scroll-snap-type: x mandatory;
+  }
+
+  .hero .mark {
+    --mark-size: min(10rem, 20dvh);
+  }
+
+  .hero__state {
+    margin-top: var(--space-4);
+    font-size: var(--font-size-title);
+  }
+
+  .hero__hint {
+    font-size: var(--font-size-body);
+  }
+
+  [data-state="start"] .hero__hint {
+    display: none;
+  }
+
+  /* Start nie ma jeszcze paska: znak głosu i zachęta stoją razem na środku. */
+  [data-state="start"] {
+    overflow-y: auto;
+  }
+
+  [data-state="start"] .results {
+    flex: none;
+    margin-top: auto;
+    padding: 0;
+    overflow: visible;
+  }
+
+  [data-state="start"] .panel {
+    margin-bottom: auto;
+    padding: var(--space-4);
+    background: none;
+    box-shadow: none;
+    text-align: center;
+  }
+
+  .voice {
+    order: -1;
+    padding: 0;
+    border: 0;
+  }
+
+  .voice .mark {
+    --mark-size: 2.25rem;
+  }
+
+  .transcript {
+    flex: none;
+    height: 6.5rem;
+    margin: var(--space-2) 0;
+  }
+
+  [data-notice="true"] .transcript,
+  .line:not(:last-child) {
+    display: none;
+  }
+
+  .line + .line {
+    margin: 0;
+  }
+
+  .line--client .line__text {
+    padding: 0;
+    background: none;
+  }
+
+  .sound {
+    margin-bottom: var(--space-2);
+  }
+
+  [data-cars="false"] .controls {
+    padding: 0;
+    border: 0;
+  }
+
+  .controls svg {
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0.65rem;
+  }
+
+  .notice,
+  h1 + .notice {
+    margin: 0;
+    padding: var(--space-2) 0;
+    border: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

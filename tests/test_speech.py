@@ -6,7 +6,7 @@ from voice_agent.speech import (
     group_to_words,
     numbers_to_words,
     price_to_words,
-    speak_numbers_naturally,
+    speak_naturally,
 )
 
 SPOKEN = "sto dwadzieścia trzy, czterysta pięćdziesiąt sześć, siedemset osiemdziesiąt dziewięć"
@@ -48,7 +48,7 @@ def test_phone_split_between_chunks_is_not_lost(size):
             yield text[start : start + size]
 
     async def collect():
-        return "".join([part async for part in speak_numbers_naturally(chunks())])
+        return "".join([part async for part in speak_naturally(chunks())])
 
     assert asyncio.run(collect()) == text.replace("123 456 789", SPOKEN)
 
@@ -59,7 +59,7 @@ def test_phone_at_the_very_end_is_spoken():
         yield " 789"
 
     async def collect():
-        return "".join([part async for part in speak_numbers_naturally(chunks())])
+        return "".join([part async for part in speak_naturally(chunks())])
 
     assert asyncio.run(collect()) == f"Numer {SPOKEN}"
 
@@ -108,9 +108,31 @@ def test_price_split_between_chunks_sounds_the_same(size):
             yield text[start : start + size]
 
     async def collect():
-        return "".join([part async for part in speak_numbers_naturally(chunks())])
+        return "".join([part async for part in speak_naturally(chunks())])
 
     assert asyncio.run(collect()) == (
         "Do sześćdziesięciu dwóch tysięcy złotych mam Mazdę 3 za dwadzieścia osiem tysięcy "
         "dziewięćset złotych. Peugeot 2008 kosztuje trzydzieści cztery tysiące siedemset złotych"
     )
+
+
+@pytest.mark.parametrize("size", [1, 3, 100])
+@pytest.mark.parametrize(
+    ("text", "spoken"),
+    [
+        ("Tu asystent AI salonu.", "Tu asystent ej aj salonu."),
+        ("Rozmawiasz z AI", "Rozmawiasz z ej aj"),
+        ("Kia Sportage i Kia Ceed", "Kia Sportejdż i Kia Sid"),
+        ("Nie ma Sportage'a ani Civica.", "Nie ma Sportejdża ani Siwika."),
+        ("Marka AIWA, Ford S-Max, Mazda CX-5", "Marka AIWA, Ford S-Max, Mazda CX-5"),
+    ],
+)
+def test_foreign_words_are_spelled_the_way_they_sound(text, spoken, size):
+    async def chunks():
+        for start in range(0, len(text), size):
+            yield text[start : start + size]
+
+    async def collect():
+        return "".join([part async for part in speak_naturally(chunks())])
+
+    assert asyncio.run(collect()) == spoken
