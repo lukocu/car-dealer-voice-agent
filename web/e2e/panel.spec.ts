@@ -32,7 +32,7 @@ const MANY = Array.from({ length: 40 }, (_, index) => ({ ...ROWS[1]!, id: 100 - 
 
 /** Udawany serwer. Test może zmienić każdą odpowiedź, także na kod błędu. */
 class Server {
-  password = "zmyślone hasło testowe";
+  pin = "7391";
   session = false;
   rows: ConversationRow[] | number = ROWS;
   talk: Conversation | number = TALK;
@@ -51,7 +51,7 @@ class Server {
         : route.fulfill({ json: body });
     if (path === "/login") {
       if (this.login) return send(this.login);
-      this.session = request.postDataJSON().password === this.password;
+      this.session = request.postDataJSON().pin === this.pin;
       return send(this.session ? 204 : 401);
     }
     if (!this.session) return send(401);
@@ -93,7 +93,7 @@ const test = base.extend<{ server: Server }>({
 const isWide = () => test.info().project.name === "komputer";
 const heading = (page: Page, name: string) => page.getByRole("heading", { name, exact: true });
 const row = (page: Page, text: string) => page.getByRole("link", { name: text });
-const password = (page: Page) => page.getByLabel("Hasło");
+const pin = (page: Page) => page.getByLabel("PIN");
 const click = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 
 async function open(page: Page, server: Server, address = "") {
@@ -124,11 +124,12 @@ async function expectGoodScreen(page: Page) {
 
 test("logowanie, rozmowa i wylogowanie", async ({ page, server }) => {
   await page.goto("/panel/");
-  await expect(password(page)).toBeFocused();
-  await expect(password(page)).toHaveAttribute("autocomplete", "current-password");
+  await expect(pin(page)).toBeFocused();
+  await expect(pin(page)).toHaveAttribute("autocomplete", "current-password");
+  await expect(pin(page)).toHaveAttribute("inputmode", "numeric");
   await expectGoodScreen(page);
 
-  await password(page).fill(server.password);
+  await pin(page).fill(server.pin);
   await page.keyboard.press("Enter");
   await expect(heading(page, "Rozmowy")).toBeVisible();
   await expectGoodScreen(page);
@@ -142,10 +143,10 @@ test("logowanie, rozmowa i wylogowanie", async ({ page, server }) => {
 
   if (!isWide()) await page.getByRole("link", { name: "Rozmowy" }).click();
   await click(page, "Wyloguj");
-  await expect(password(page)).toBeVisible();
+  await expect(pin(page)).toBeVisible();
   // „Wstecz” wraca do adresu rozmowy, ale jej treści już nie ma.
   await page.goBack();
-  await expect(password(page)).toBeVisible();
+  await expect(pin(page)).toBeVisible();
   await expect(page.getByText("Chcę się nią przejechać")).toHaveCount(0);
   await expect(page.getByText("Anna")).toHaveCount(0);
 });
@@ -166,30 +167,31 @@ test("lista ma dni, jazdy i przykład, ale bez imienia i numeru", async ({ page,
 });
 
 const LOGIN_ERRORS: [string, number, string, string][] = [
-  ["złe hasło", 401, "", "To hasło nie pasuje. Spróbuj jeszcze raz."],
+  ["zły PIN", 401, "", "Ten PIN nie pasuje. Spróbuj jeszcze raz."],
   ["blokada", 429, "", "Za dużo błędnych prób. Spróbuj ponownie za 15 minut."],
-  ["brak hasła w bazie", 503, "Panel nie ma jeszcze hasła", "Panel nie jest jeszcze gotowy."],
+  ["brak PIN-u w bazie", 503, "Panel nie ma jeszcze PIN-u", "Panel nie jest jeszcze gotowy."],
   ["awaria", 503, "Baza chwilowo nie działa", "Nie udało się zalogować."],
 ];
 for (const [name, status, detail, text] of LOGIN_ERRORS) {
   test(`logowanie: ${name}`, async ({ page, server }) => {
     Object.assign(server, { login: status, detail });
     await page.goto("/panel/");
-    await password(page).fill("cokolwiek");
+    await pin(page).fill("0000");
     await click(page, "Zaloguj się");
 
     await expect(page.getByRole("alert")).toContainText(text);
-    await expect(password(page)).toBeFocused();
+    await expect(pin(page)).toBeFocused();
     await expectGoodScreen(page);
   });
 }
 
-test("puste hasło nie idzie do serwera", async ({ page, server }) => {
+test("niepełny PIN nie idzie do serwera", async ({ page, server }) => {
   server.login = 500;
   await page.goto("/panel/");
+  await pin(page).fill("73");
   await click(page, "Zaloguj się");
 
-  await expect(page.getByRole("alert")).toHaveText("Wpisz hasło.");
+  await expect(page.getByRole("alert")).toHaveText("Wpisz 4 cyfry.");
 });
 
 test("pusta lista mówi, kiedy pojawi się rozmowa", async ({ page, server }) => {
@@ -269,7 +271,7 @@ test("po końcu sesji treść znika sama, a po logowaniu wraca ta sama rozmowa",
   await expect(page.getByText("Sesja się skończyła. Zaloguj się ponownie.")).toBeVisible();
   await expect(page.getByText("Chcę się nią przejechać")).toHaveCount(0);
 
-  await password(page).fill(server.password);
+  await pin(page).fill(server.pin);
   await page.keyboard.press("Enter");
   await expect(page.getByText("Chcę się nią przejechać")).toBeVisible();
 });

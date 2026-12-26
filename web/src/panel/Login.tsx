@@ -2,9 +2,9 @@ import { type FormEvent, useRef, useState } from "react";
 import { logIn, type Problem } from "./api.ts";
 
 const ERRORS: Record<Problem, string> = {
-  "no-session": "To hasło nie pasuje. Spróbuj jeszcze raz.",
+  "no-session": "Ten PIN nie pasuje. Spróbuj jeszcze raz.",
   blocked: "Za dużo błędnych prób. Spróbuj ponownie za 15 minut.",
-  "not-ready": "Panel nie jest jeszcze gotowy. Hasło trzeba najpierw ustawić na komputerze salonu.",
+  "not-ready": "Panel nie jest jeszcze gotowy. PIN trzeba najpierw ustawić na komputerze salonu.",
   missing: "Nie udało się zalogować. Spróbuj ponownie za chwilę.",
   failure: "Nie udało się zalogować. Spróbuj ponownie za chwilę.",
 };
@@ -18,8 +18,8 @@ export function Login({ expired, onEnter }: { expired: boolean; onEnter: () => v
     event.preventDefault();
     const field = input.current;
     if (!field || waiting) return;
-    if (!field.value) {
-      setError("Wpisz hasło.");
+    if (!/^\d{4}$/.test(field.value)) {
+      setError("Wpisz 4 cyfry.");
       return field.focus();
     }
     setWaiting(true);
@@ -38,12 +38,14 @@ export function Login({ expired, onEnter }: { expired: boolean; onEnter: () => v
         <p className="login__lead">
           {expired ? "Sesja się skończyła. Zaloguj się ponownie." : "Panel dla pracowników salonu."}
         </p>
-        <label htmlFor="password">Hasło</label>
+        <label htmlFor="pin">PIN</label>
         <input
           ref={input}
-          id="password"
-          name="password"
+          id="pin"
+          name="pin"
           type="password"
+          inputMode="numeric"
+          maxLength={4}
           autoComplete="current-password"
           autoFocus
           aria-invalid={error !== ""}

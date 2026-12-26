@@ -65,18 +65,19 @@ Rozmowa z przeglądarki trafia po zakończeniu do bazy na tym komputerze: wypowi
 
 Po aktualizacji ze starszej wersji uruchom `uv run python -m app.db migrate`, a potem ponownie stronę i agenta. Ponowne wczytanie oferty nie usuwa jazd ani rozmów.
 
-### Hasło do panelu pracownika
+### PIN do panelu pracownika
 
-Rozmowy może czytać tylko osoba, która zna hasło. Ustaw je w PowerShell na tym komputerze:
+Rozmowy może czytać tylko osoba, która zna PIN. Ustaw go w PowerShell na tym komputerze:
 
 ```
-uv run python -m app.staff set-password
+uv run python -m app.staff set-pin
 ```
 
-- Hasło ma co najmniej 12 znaków. Nie widać go podczas wpisywania i nie zapisuje się w żadnym pliku, a w bazie jest tylko jego skrót.
-- To samo polecenie zmienia hasło i wylogowuje wszystkich.
+- PIN ma 4 cyfry. Nie widać go podczas wpisywania i nie zapisuje się w żadnym pliku, a w bazie jest tylko jego skrót.
+- To samo polecenie zmienia PIN i wylogowuje wszystkich.
 - Panel jest pod adresem `http://127.0.0.1:8000/panel/`, gdy działa strona z części „Rozmowa w przeglądarce”. Na telefonie dopisz `/panel/` do adresu strony.
 - Po zalogowaniu dostęp trwa 12 godzin. Po 5 błędnych próbach z jednego urządzenia trzeba odczekać 15 minut.
+- Krótki PIN wystarcza do pokazu na własnym komputerze i w prywatnej sieci. Przed publikacją w internecie potrzebne jest długie hasło.
 
 ### Przykładowe rozmowy
 

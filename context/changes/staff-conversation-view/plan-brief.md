@@ -25,7 +25,7 @@ Pod `/panel/` jest lista rozmów z ostatnich 7 dni. Po otwarciu widać całą ro
 | Konto | Jedno, z hasłem, bez ról | Tak ustala PRD. | PRD |
 | Usuwanie | 7 dni od końca rozmowy | Tak ustala PRD, a panel pilnuje tego też przy odczycie. | PRD |
 | Miejsce zapisu | Baza, jeden wiersz po końcu rozmowy | Panel nie zależy od plików do pomiarów i nie widzi trwających rozmów. | Plan |
-| Hasło | Użytkownik wpisuje je sam na komputerze, w bazie jest tylko skrót | Nikt inny nie zobaczy hasła. | Plan |
+| PIN zamiast hasła | 4 cyfry, użytkownik wpisuje je sam na komputerze, w bazie jest tylko skrót | Wystarcza do pokazu, bo aplikacja nie jest publikowana. | Plan |
 | Zgadywanie hasła | 5 prób, potem 15 minut przerwy dla tego adresu | Zatrzymuje zgadywanie, a nie wyrzuca zalogowanych. | Plan |
 | Strona | Osobna od strony klienta | Klient nie pobiera kodu panelu. | Plan |
 

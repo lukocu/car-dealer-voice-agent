@@ -21,7 +21,7 @@ from app.conversations import (
 from app.staff import (
     SESSION_LIFETIME,
     FailedLogins,
-    PasswordNotSet,
+    PinNotSet,
     StaffStore,
     StaffUnavailable,
 )
@@ -111,7 +111,7 @@ async def log_in(
     request: Request,
     response: Response,
     pool: Pool,
-    password: Annotated[str, Body(embed=True)],
+    pin: Annotated[str, Body(embed=True)],
 ) -> None:
     address = request.client.host if request.client else ""
     async with desk.turn:
@@ -119,12 +119,12 @@ async def log_in(
         if desk.failed.is_blocked(address, now):
             raise HTTPException(429, "Za dużo prób. Spróbuj za 15 minut")
         try:
-            token = await asyncio.to_thread(StaffStore(pool).log_in, password, now)
-        except PasswordNotSet:
-            raise HTTPException(503, "Panel nie ma jeszcze hasła") from None
+            token = await asyncio.to_thread(StaffStore(pool).log_in, pin, now)
+        except PinNotSet:
+            raise HTTPException(503, "Panel nie ma jeszcze PIN-u") from None
         if token is None:
             desk.failed.add(address, now)
-            raise HTTPException(401, "Złe hasło")
+            raise HTTPException(401, "Zły PIN")
         desk.failed.forget(address)
     response.set_cookie(
         COOKIE,

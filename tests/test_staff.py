@@ -1,6 +1,5 @@
 import getpass
 import sys
-import unicodedata
 import warnings
 from datetime import datetime, timedelta
 
@@ -14,15 +13,15 @@ from app.staff import (
     MAX_ADDRESSES,
     MAX_FAILURES,
     FailedLogins,
-    PasswordNotSet,
-    PasswordRefused,
+    PinNotSet,
+    PinRefused,
     StaffStore,
     StaffUnavailable,
 )
 
 NOW = datetime(2026, 9, 7, 12, tzinfo=TIMEZONE)
-PASSWORD = "zmyślone hasło testowe"
-NEW_PASSWORD = "drugie zmyślone hasło"
+PIN = "7391"
+NEW_PIN = "2864"
 SECOND = timedelta(seconds=1)
 
 
@@ -36,40 +35,30 @@ def store(database, empty_database_url):
 @pytest.fixture
 def quick_hash(monkeypatch):
     """Prawdziwy skrót trwa ponad sekundę. Sprawdza go osobny test."""
-    monkeypatch.setattr(
-        staff, "hash_password", lambda password, salt: salt * 3 + staff.hash_token(password)[:16]
-    )
+    monkeypatch.setattr(staff, "hash_pin", lambda pin, salt: salt * 3 + staff.hash_token(pin)[:16])
 
 
-def test_only_the_right_password_opens_a_session(store):
-    store.set_password(PASSWORD)
+def test_only_the_right_pin_opens_a_session(store):
+    store.set_pin(PIN)
 
-    assert store.log_in(PASSWORD + " ", NOW) is None
-    token = store.log_in(PASSWORD, NOW)
+    assert store.log_in(PIN + " ", NOW) is None
+    token = store.log_in(PIN, NOW)
 
     assert store.is_logged_in(token, NOW)
     assert not store.is_logged_in(token[:-1], NOW)
 
 
-def test_same_password_typed_on_another_device_has_the_same_hash():
-    salt = bytes(16)
-    composed, split = (unicodedata.normalize(form, "zażółć") for form in ("NFC", "NFD"))
-
-    assert composed != split
-    assert staff.hash_password(composed, salt) == staff.hash_password(split, salt)
-
-
 def test_session_ends_after_twelve_hours(store, quick_hash):
-    store.set_password(PASSWORD)
-    token = store.log_in(PASSWORD, NOW)
+    store.set_pin(PIN)
+    token = store.log_in(PIN, NOW)
 
     assert store.is_logged_in(token, NOW + timedelta(hours=11, minutes=59))
     assert not store.is_logged_in(token, NOW + timedelta(hours=12))
 
 
 def test_logging_out_ends_only_this_session(store, quick_hash):
-    store.set_password(PASSWORD)
-    first, second = store.log_in(PASSWORD, NOW), store.log_in(PASSWORD, NOW)
+    store.set_pin(PIN)
+    first, second = store.log_in(PIN, NOW), store.log_in(PIN, NOW)
 
     store.log_out(first)
 
@@ -77,35 +66,35 @@ def test_logging_out_ends_only_this_session(store, quick_hash):
     assert store.is_logged_in(second, NOW)
 
 
-def test_new_password_ends_every_session(store, quick_hash):
-    store.set_password(PASSWORD)
-    tokens = [store.log_in(PASSWORD, NOW) for _ in range(2)]
+def test_new_pin_ends_every_session(store, quick_hash):
+    store.set_pin(PIN)
+    tokens = [store.log_in(PIN, NOW) for _ in range(2)]
 
-    store.set_password(NEW_PASSWORD)
+    store.set_pin(NEW_PIN)
 
     assert not any(store.is_logged_in(token, NOW) for token in tokens)
-    assert store.log_in(PASSWORD, NOW) is None
-    assert store.log_in(NEW_PASSWORD, NOW)
+    assert store.log_in(PIN, NOW) is None
+    assert store.log_in(NEW_PIN, NOW)
 
 
-def test_password_changed_during_login_opens_no_session(store, quick_hash, monkeypatch, database):
-    store.set_password(PASSWORD)
+def test_pin_changed_during_login_opens_no_session(store, quick_hash, monkeypatch, database):
+    store.set_pin(PIN)
     compare = staff.hmac.compare_digest
 
     def change_then_compare(first, second):
         monkeypatch.setattr(staff.hmac, "compare_digest", compare)
-        store.set_password(NEW_PASSWORD)
+        store.set_pin(NEW_PIN)
         return compare(first, second)
 
     monkeypatch.setattr(staff.hmac, "compare_digest", change_then_compare)
 
-    assert store.log_in(PASSWORD, NOW) is None
+    assert store.log_in(PIN, NOW) is None
     assert database.execute("SELECT count(*) FROM staff_sessions").fetchone() == (0,)
 
 
-def test_database_has_neither_password_nor_token(store, database):
-    store.set_password(PASSWORD)
-    token = store.log_in(PASSWORD, NOW)
+def test_database_has_neither_pin_nor_token(store, database):
+    store.set_pin(PIN)
+    token = store.log_in(PIN, NOW)
 
     saved = database.execute(
         "SELECT salt || password_hash FROM staff_account UNION ALL"
@@ -114,34 +103,34 @@ def test_database_has_neither_password_nor_token(store, database):
 
     assert len(saved) == 2
     everything = b"".join(value for (value,) in saved)
-    assert PASSWORD.encode() not in everything
+    assert PIN.encode() not in everything
     assert token.encode() not in everything
 
 
 def test_expired_sessions_are_deleted(store, quick_hash):
-    store.set_password(PASSWORD)
-    store.log_in(PASSWORD, NOW - timedelta(hours=12))
-    fresh = store.log_in(PASSWORD, NOW)
+    store.set_pin(PIN)
+    store.log_in(PIN, NOW - timedelta(hours=12))
+    fresh = store.log_in(PIN, NOW)
 
     assert store.delete_expired(NOW) == 1
     assert store.is_logged_in(fresh, NOW)
 
 
-def test_without_a_password_nobody_logs_in(store):
-    with pytest.raises(PasswordNotSet):
+def test_without_a_pin_nobody_logs_in(store):
+    with pytest.raises(PinNotSet):
         store.log_in("", NOW)
 
 
-@pytest.mark.parametrize("password", ["", "a" * 11, "a" * 201])
-def test_password_of_wrong_length_changes_nothing(store, quick_hash, password):
-    store.set_password(PASSWORD)
-    token = store.log_in(PASSWORD, NOW)
+@pytest.mark.parametrize("pin", ["", "739", "73910", "73 1", "739a", "7391\n", "٧٣٩١"])
+def test_pin_must_have_exactly_four_digits(store, quick_hash, pin):
+    store.set_pin(PIN)
+    token = store.log_in(PIN, NOW)
 
-    with pytest.raises(PasswordRefused):
-        store.set_password(password)
+    with pytest.raises(PinRefused):
+        store.set_pin(pin)
 
     assert store.is_logged_in(token, NOW)
-    assert store.log_in(password, NOW) is None
+    assert store.log_in(pin, NOW) is None
 
 
 def test_stopped_database_does_not_reveal_details(caplog, monkeypatch):
@@ -185,39 +174,39 @@ def test_list_of_failures_has_a_limit():
 
 def run_command(monkeypatch, url, *typed):
     answers = iter(typed)
-    monkeypatch.setattr(sys, "argv", ["staff", "set-password"])
+    monkeypatch.setattr(sys, "argv", ["staff", "set-pin"])
     monkeypatch.setattr(staff, "load_database_url", lambda: url)
     monkeypatch.setattr(getpass, "getpass", lambda prompt: next(answers))
     return staff.main()
 
 
-def test_command_sets_password_without_showing_it(
+def test_command_sets_pin_without_showing_it(
     store, empty_database_url, quick_hash, monkeypatch, capsys
 ):
-    assert run_command(monkeypatch, empty_database_url, PASSWORD, PASSWORD) == 0
+    assert run_command(monkeypatch, empty_database_url, PIN, PIN) == 0
 
-    assert PASSWORD not in "".join(capsys.readouterr())
-    assert store.log_in(PASSWORD, NOW)
+    assert PIN not in "".join(capsys.readouterr())
+    assert store.log_in(PIN, NOW)
 
 
-def test_command_refuses_two_different_passwords(
+def test_command_refuses_two_different_pins(
     store, empty_database_url, quick_hash, monkeypatch, capsys
 ):
-    assert run_command(monkeypatch, empty_database_url, PASSWORD, NEW_PASSWORD) == 1
+    assert run_command(monkeypatch, empty_database_url, PIN, NEW_PIN) == 1
 
     output = capsys.readouterr().out
     assert "różnią" in output
-    assert PASSWORD not in output
-    with pytest.raises(PasswordNotSet):
-        store.log_in(PASSWORD, NOW)
+    assert PIN not in output
+    with pytest.raises(PinNotSet):
+        store.log_in(PIN, NOW)
 
 
 def test_command_refuses_a_terminal_that_shows_typed_characters(monkeypatch, capsys):
     def visible(prompt):
         warnings.warn("widać", getpass.GetPassWarning, stacklevel=2)
-        return PASSWORD
+        return PIN
 
-    monkeypatch.setattr(sys, "argv", ["staff", "set-password"])
+    monkeypatch.setattr(sys, "argv", ["staff", "set-pin"])
     monkeypatch.setattr(staff, "load_database_url", lambda: "")
     monkeypatch.setattr(getpass, "getpass", visible)
 
@@ -225,8 +214,8 @@ def test_command_refuses_a_terminal_that_shows_typed_characters(monkeypatch, cap
     assert "nie ukrywa" in capsys.readouterr().out
 
 
-def test_command_does_not_take_password_as_an_argument(monkeypatch):
-    monkeypatch.setattr(sys, "argv", ["staff", "set-password", PASSWORD])
+def test_command_does_not_take_pin_as_an_argument(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["staff", "set-pin", PIN])
 
     with pytest.raises(SystemExit):
         staff.main()

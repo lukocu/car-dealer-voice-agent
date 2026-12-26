@@ -26,7 +26,7 @@ Jedna rozmowa, około 4 minut.
 Około 10 minut, na komputerze i telefonie. Wszystkie dane są zmyślone.
 
 1. Zaktualizuj bazę: `uv run python -m app.db migrate`.
-2. Ustaw hasło: `uv run python -m app.staff set-password`.
+2. Ustaw PIN: `uv run python -m app.staff set-pin`.
 3. Wgraj przykłady: `uv run python -m app.examples`.
 4. Zbuduj stronę i uruchom od nowa stronę oraz agenta według `README.md`.
 5. Zrób po kolei to, co w tabeli.

@@ -23,7 +23,7 @@ test.each([
   [401, "Zaloguj się", "no-session"],
   [404, "Nie ma takiej rozmowy", "missing"],
   [429, "Za dużo prób", "blocked"],
-  [503, "Panel nie ma jeszcze hasła", "not-ready"],
+  [503, "Panel nie ma jeszcze PIN-u", "not-ready"],
   [503, "Baza chwilowo nie działa", "failure"],
   [500, "", "failure"],
 ])("kod %i „%s” to %s", async (status, detail, problem) => {
@@ -39,11 +39,11 @@ test("brak sieci i obca odpowiedź to awaria, a nie pusta lista", async () => {
   expect(await listConversations()).toEqual({ problem: "failure" });
 });
 
-test("hasło idzie tylko w treści pytania", async () => {
+test("PIN idzie tylko w treści pytania", async () => {
   const fetch = answerWith(204);
-  await logIn("zmyślone hasło");
+  await logIn("7391");
 
   const [address, options] = fetch.mock.calls[0]!;
   expect(address).toBe("/api/staff/login");
-  expect(options).toMatchObject({ method: "POST", body: '{"password":"zmyślone hasło"}' });
+  expect(options).toMatchObject({ method: "POST", body: '{"pin":"7391"}' });
 });

@@ -62,6 +62,7 @@ hasło ──► sesja 12 h (ciasteczko) ──► /api/staff ◄─────
 | 7 dni | Liczone od końca rozmowy. Po tym czasie panel jej nie pokazuje, nawet jeśli codzienne sprzątanie jeszcze nie ruszyło. |
 | Przykład | Ma napis „Przykład” na liście i w rozmowie. Nie znika po 7 dniach. |
 | Sesja | 12 godzin od zalogowania, bez przedłużania. „Wyloguj” kończy ją od razu na serwerze. |
+| PIN | Dokładnie 4 cyfry. Decyzja z 26 grudnia 2026: logowanie służy do pokazu, a aplikacja nie jest publikowana. Przed publikacją w internecie trzeba wrócić do długiego hasła. „Hasło” w dalszej części planu oznacza ten PIN. |
 | Błędne hasło | Po 5 próbach z jednego adresu blokada tego adresu na 15 minut. Zalogowani pracują dalej. |
 | Zmiana hasła | Kończy wszystkie sesje. |
 | Hasło nieustawione | Logowanie jest niemożliwe, a ekran mówi, że panel nie jest jeszcze gotowy. |
@@ -157,7 +158,7 @@ Serwer oddaje rozmowy tylko po zalogowaniu hasłem.
 
 **Intent**: Pozwolić użytkownikowi ustawić hasło samemu, bez pokazywania go komukolwiek.
 
-**Contract**: `uv run python -m app.staff set-password` pyta dwa razy bez pokazywania znaków. Wymaga co najmniej 12 znaków i zgodności obu wpisów. Hasła nie przyjmuje w argumencie.
+**Contract**: `uv run python -m app.staff set-pin` pyta dwa razy bez pokazywania znaków. Wymaga 4 cyfr i zgodności obu wpisów. Hasła nie przyjmuje w argumencie.
 
 #### 3. Ochrona przed zgadywaniem
 
@@ -302,7 +303,7 @@ Panel ma co pokazać na spotkaniu, a prawdziwa rozmowa przechodzi całą drogę.
 ### Unit Tests:
 
 - Zbieranie wypowiedzi: puste teksty, przerwanie, powtórzona jazda, brak słowa klienta.
-- Hasło: za krótkie, niezgodne wpisy, polskie znaki, błędne i poprawne.
+- PIN: zła liczba znaków, inne znaki niż cyfry, niezgodne wpisy, błędny i poprawny.
 - Licznik prób: granica 5 i 6, upływ 15 minut, osobne adresy, limit rozmiaru.
 - Numer w pierwszym zdaniu listy, także ze spacjami i kreskami. Ceny i przebiegi zostają.
 
@@ -391,9 +392,9 @@ Dwie nowe migracje tylko dodają tabele. Wcześniejsze rozmowy zostają w plikac
 
 #### Automated
 
-- [x] 4.1 Dwukrotne uruchomienie przykładów daje jeden zestaw i nie zmienia innych rozmów: `uv run pytest tests/test_examples.py`
-- [x] 4.2 Przykłady zostają po sprzątaniu, a w kalendarzu jazd nie ma po nich śladu
-- [x] 4.3 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .`
+- [x] 4.1 Dwukrotne uruchomienie przykładów daje jeden zestaw i nie zmienia innych rozmów: `uv run pytest tests/test_examples.py` — 8c4d265
+- [x] 4.2 Przykłady zostają po sprzątaniu, a w kalendarzu jazd nie ma po nich śladu — 8c4d265
+- [x] 4.3 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .` — 8c4d265
 
 #### Manual
 

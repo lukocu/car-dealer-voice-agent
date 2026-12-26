@@ -1,4 +1,5 @@
 import logging
+import re
 from datetime import datetime, timedelta
 
 import pytest
@@ -13,7 +14,7 @@ from app.main import app
 from app.staff import StaffStore
 
 NOW = datetime(2026, 9, 7, 12, tzinfo=TIMEZONE)
-PASSWORD = "zmyślone hasło testowe"
+PIN = "7391"
 PHONE = "512345678"
 OUR_PAGE = {"Origin": "http://localhost:5173"}
 LOGIN = "/api/staff/login"
@@ -25,14 +26,12 @@ LIST = "/api/staff/conversations"
 def pool(database, empty_database_url, monkeypatch):
     database.commit()
     # Prawdziwy, wolny skrót sprawdza test_staff.py.
-    monkeypatch.setattr(
-        staff, "hash_password", lambda password, salt: salt * 3 + staff.hash_token(password)[:16]
-    )
+    monkeypatch.setattr(staff, "hash_pin", lambda pin, salt: salt * 3 + staff.hash_token(pin)[:16])
     monkeypatch.setattr(staff_api, "clock", lambda: NOW)
     monkeypatch.setattr(staff_api, "desk", staff_api.LoginDesk())
     with create_pool(empty_database_url) as pool:
         monkeypatch.setitem(app.dependency_overrides, staff_api.get_pool, lambda: pool)
-        StaffStore(pool).set_password(PASSWORD)
+        StaffStore(pool).set_pin(PIN)
         yield pool
 
 
@@ -41,8 +40,8 @@ def client(pool):
     return TestClient(app)
 
 
-def log_in(client, password=PASSWORD, headers=OUR_PAGE):
-    return client.post(LOGIN, json={"password": password}, headers=headers)
+def log_in(client, pin=PIN, headers=OUR_PAGE):
+    return client.post(LOGIN, json={"pin": pin}, headers=headers)
 
 
 def save_conversation(pool):
@@ -77,7 +76,7 @@ def test_every_staff_address_except_login_needs_a_session(client, pool):
         assert client.request(method, path, headers=OUR_PAGE).status_code == 401, path
 
 
-def test_session_ends_after_logout_time_and_password_change(client, pool, monkeypatch):
+def test_session_ends_after_logout_time_and_pin_change(client, pool, monkeypatch):
     log_in(client)
     cookie = {"Cookie": f"staff_session={client.cookies['staff_session']}"}
     assert client.get(LIST).status_code == 200
@@ -94,7 +93,7 @@ def test_session_ends_after_logout_time_and_password_change(client, pool, monkey
 
     monkeypatch.setattr(staff_api, "clock", lambda: NOW)
     assert client.get(LIST).status_code == 200
-    StaffStore(pool).set_password("drugie zmyślone hasło")
+    StaffStore(pool).set_pin("2864")
     assert client.get(LIST).status_code == 401
 
 
@@ -107,9 +106,9 @@ def test_foreign_page_cannot_log_in_or_out(client, headers):
     assert client.get(LIST).status_code == 200
 
 
-def test_sixth_attempt_is_refused_even_with_the_right_password(client, monkeypatch):
+def test_sixth_attempt_is_refused_even_with_the_right_pin(client, monkeypatch):
     for _ in range(5):
-        assert log_in(client, "złe hasło").status_code == 401
+        assert log_in(client, "0000").status_code == 401
 
     assert log_in(client).status_code == 429
     # Inne urządzenie loguje się normalnie.
@@ -121,7 +120,7 @@ def test_sixth_attempt_is_refused_even_with_the_right_password(client, monkeypat
 def test_successful_login_resets_mistakes(client):
     for _ in range(2):
         for _ in range(4):
-            assert log_in(client, "złe hasło").status_code == 401
+            assert log_in(client, "0000").status_code == 401
         assert log_in(client).status_code == 204
 
 
@@ -158,7 +157,7 @@ def test_unknown_conversation_is_not_found(client, number):
 
 
 def test_no_answer_is_kept_by_the_browser(client):
-    answers = [client.get(LIST), log_in(client, "złe hasło"), log_in(client)]
+    answers = [client.get(LIST), log_in(client, "0000"), log_in(client)]
     answers += [client.get(LIST), client.get(f"{LIST}/999"), client.get(f"{LIST}/abc")]
     answers += [client.post(LOGIN), client.post(LOGOUT, headers=OUR_PAGE)]
 
@@ -166,28 +165,29 @@ def test_no_answer_is_kept_by_the_browser(client):
     assert {answer.headers["cache-control"] for answer in answers} == {"no-store"}
 
 
-def test_answers_and_logs_do_not_repeat_the_password(client, caplog):
+def test_answers_and_logs_do_not_repeat_the_pin(client, caplog):
     caplog.set_level(logging.DEBUG)
-    bodies = [{"password": PASSWORD}, {"password": [PASSWORD]}, {"haslo": PASSWORD}, PASSWORD]
-    bodies.append({"password": PASSWORD * 1000})
+    bodies = [{"pin": PIN}, {"pin": [PIN]}, {"kod": PIN}, PIN]
+    bodies.append({"pin": PIN * 5000})
 
     answers = [client.post(LOGIN, json=body, headers=OUR_PAGE) for body in bodies]
 
     assert [answer.status_code for answer in answers] == [204, 422, 422, 422, 413]
     token = client.cookies["staff_session"]
-    assert not any(PASSWORD in answer.text for answer in answers)
+    assert not any(PIN in answer.text for answer in answers)
     assert not any(token in answer.text for answer in answers)
-    assert PASSWORD not in caplog.text
+    # Same cztery cyfry mogą trafić się w logu przypadkiem, na przykład w adresie pamięci.
+    assert not re.search(rf"(?<!\w)({PIN})+(?!\w)", caplog.text)
     assert token not in caplog.text
 
 
-def test_panel_without_a_password_is_closed(client, database):
+def test_panel_without_a_pin_is_closed(client, database):
     database.execute("DELETE FROM staff_account")
     database.commit()
 
     response = log_in(client)
 
-    assert (response.status_code, response.json()["detail"]) == (503, "Panel nie ma jeszcze hasła")
+    assert (response.status_code, response.json()["detail"]) == (503, "Panel nie ma jeszcze PIN-u")
 
 
 @pytest.mark.parametrize("table", ["staff_sessions", "conversations"])

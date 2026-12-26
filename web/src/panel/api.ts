@@ -35,21 +35,21 @@ export interface Conversation {
   is_example: boolean;
 }
 
-/** `no-session` przy logowaniu oznacza złe hasło. */
+/** `no-session` przy logowaniu oznacza zły PIN. */
 export type Problem = "no-session" | "blocked" | "missing" | "not-ready" | "failure";
 export type Answer<T> = { data: T } | { problem: Problem };
 
 const ADDRESS = "/api/staff";
 const TIMEOUT_MS = 15_000;
 // Ten sam tekst wysyła app/staff_api.py. Awaria bazy ma ten sam kod 503, ale inny tekst.
-const NO_PASSWORD_SET = "Panel nie ma jeszcze hasła";
+const NO_PIN_SET = "Panel nie ma jeszcze PIN-u";
 
 async function findProblem(response: Response): Promise<Problem> {
   if (response.status === 401) return "no-session";
   if (response.status === 404) return "missing";
   if (response.status === 429) return "blocked";
   const { detail } = (await response.json()) as { detail?: unknown };
-  return detail === NO_PASSWORD_SET ? "not-ready" : "failure";
+  return detail === NO_PIN_SET ? "not-ready" : "failure";
 }
 
 async function ask<T>(path: string, options: RequestInit = {}): Promise<Answer<T>> {
@@ -67,11 +67,11 @@ async function ask<T>(path: string, options: RequestInit = {}): Promise<Answer<T
   }
 }
 
-export const logIn = (password: string) =>
+export const logIn = (pin: string) =>
   ask<void>("/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ password }),
+    body: JSON.stringify({ pin }),
   });
 
 export const logOut = () => ask<void>("/logout", { method: "POST" });
