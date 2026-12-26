@@ -173,30 +173,35 @@ def check_values(connection: psycopg.Connection, criteria: SearchCriteria) -> No
             )
 
 
+def create_pool(url: str) -> ConnectionPool:
+    """Zamknięta pula połączeń. Otwiera ją `with` albo `open`."""
+    return ConnectionPool(
+        url,
+        min_size=1,
+        max_size=4,
+        timeout=QUERY_TIMEOUT_S,
+        # Po ponownym starcie bazy stare połączenie jest wymieniane na nowe.
+        check=ConnectionPool.check_connection,
+        open=False,
+        kwargs={
+            "connect_timeout": QUERY_TIMEOUT_S,
+            "options": f"-c statement_timeout={QUERY_TIMEOUT_S * 1000}",
+        },
+    )
+
+
 class Offer:
     """Auta w bazie. Użyj `with Offer(url) as offer` albo `open` i `close`."""
 
     def __init__(self, url: str) -> None:
-        self._pool = ConnectionPool(
-            url,
-            min_size=1,
-            max_size=4,
-            timeout=QUERY_TIMEOUT_S,
-            # Po ponownym starcie bazy stare połączenie jest wymieniane na nowe.
-            check=ConnectionPool.check_connection,
-            open=False,
-            kwargs={
-                "connect_timeout": QUERY_TIMEOUT_S,
-                "options": f"-c statement_timeout={QUERY_TIMEOUT_S * 1000}",
-            },
-        )
+        self.pool = create_pool(url)
 
     def open(self) -> None:
         """Nie czeka na bazę: brak połączenia zgłosi dopiero szukanie."""
-        self._pool.open()
+        self.pool.open()
 
     def close(self) -> None:
-        self._pool.close()
+        self.pool.close()
 
     def __enter__(self) -> Self:
         self.open()
@@ -230,7 +235,7 @@ class Offer:
             conditions.append(sql.SQL("price_pln <= %s"))
             values.append(budget * (100 + OVER_BUDGET_PERCENT) // 100)
         try:
-            with self._pool.connection() as connection:
+            with self.pool.connection() as connection:
                 check_values(connection, criteria)
                 # Także auta sprzedane: „Škoda Superb” nie może zmienić się w dowolną Škodę.
                 models = connection.execute(
@@ -270,7 +275,7 @@ class Offer:
         )
         try:
             with (
-                self._pool.connection() as connection,
+                self.pool.connection() as connection,
                 connection.cursor(row_factory=class_row(Car)) as cursor,
             ):
                 return cursor.execute(query, [car_id]).fetchone()

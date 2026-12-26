@@ -1,49 +1,45 @@
-"""Sprawdzanie danych jazdy próbnej. Agent użyje go dopiero przy umawianiu jazd (S-04)."""
+"""Sprawdzanie danych jazdy próbnej podanych przez klienta. Terminy zna `app/calendar_rules.py`."""
 
 import re
-from dataclasses import dataclass
-from datetime import date, datetime
+from dataclasses import dataclass, field
+from datetime import date
 
-from voice_agent.services import CAR_NAMES
-
-OTHER_CAR = "inne auto"
+MAX_NAME_LENGTH = 60
 
 
 @dataclass(frozen=True)
 class TrialDetails:
-    car: str
-    name: str
-    phone: str
-    day: str
-    time: str
+    car_id: int
+    name: str = field(repr=False)
+    phone: str = field(repr=False)
+    day: date
+    hour: int
 
 
-def parse_details(
-    car: str, name: str, phone: str, day: str, time: str, now: datetime
-) -> TrialDetails:
-    """Sprawdza dane przed zapisem. Komunikaty błędów czyta model AI."""
-    if car not in (*CAR_NAMES, OTHER_CAR):
-        raise ValueError("Auto spoza listy. Dopytaj o markę i model.")
-    if not name.strip():
+def parse_name(name: str) -> str:
+    name = " ".join(name.split())
+    if not name:
         raise ValueError("Brakuje imienia. Zapytaj o imię.")
-    digits = re.sub(r"\D", "", phone)
+    if len(name) > MAX_NAME_LENGTH or any(character.isdigit() for character in name):
+        raise ValueError("To nie wygląda na imię. Zapytaj o samo imię.")
+    return name
+
+
+def parse_phone(phone: str) -> str:
+    digits = re.sub(r"[^0-9]", "", phone)
     if len(digits) == 11 and digits.startswith("48"):
         digits = digits[2:]
     if len(digits) != 9:
         raise ValueError("Numer telefonu musi mieć dziewięć cyfr. Poproś o cały numer.")
+    return digits
+
+
+def parse_details(car_id: int, name: str, phone: str, day: str, hour: int) -> TrialDetails:
+    """Sprawdza dane przed podsumowaniem. Komunikaty błędów czyta model AI."""
     try:
         parsed_day = date.fromisoformat(day)
-        parsed_time = datetime.strptime(time, "%H:%M").time()
     except ValueError:
-        raise ValueError("Nieprawidłowy dzień lub godzina. Dopytaj o termin.") from None
-    if parsed_day < now.date():
-        raise ValueError("Ten dzień już minął. Poproś o inny termin.")
-    if datetime.combine(parsed_day, parsed_time) <= now:
-        raise ValueError("Ta godzina już minęła. Poproś o późniejszą godzinę lub inny dzień.")
-    return TrialDetails(
-        car=car,
-        name=name.strip(),
-        phone=digits,
-        day=parsed_day.isoformat(),
-        time=parsed_time.strftime("%H:%M"),
-    )
+        raise ValueError("Nieprawidłowy dzień. Dopytaj, który dzień pasuje.") from None
+    if not 0 <= hour <= 23:
+        raise ValueError("Nieprawidłowa godzina. Dopytaj, która godzina pasuje.")
+    return TrialDetails(car_id, parse_name(name), parse_phone(phone), parsed_day, hour)

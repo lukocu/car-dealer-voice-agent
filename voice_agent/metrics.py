@@ -3,7 +3,6 @@
 import json
 import math
 import statistics
-import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,10 +19,6 @@ from livekit.agents import (
 from livekit.agents.llm import ChatMessage
 
 from voice_agent.prompt import FILLER
-
-TEXT_DAYS = 7
-# Pola, z których można odczytać treść rozmowy.
-TEXT_FIELDS = ("text", "calls")
 
 METRIC_NAMES = (
     "e2e_latency",
@@ -51,20 +46,6 @@ def summarize(values: Sequence[float]) -> Summary:
         median=statistics.median(ordered),
         p95=ordered[math.ceil(0.95 * len(ordered)) - 1],
     )
-
-
-def forget_old_texts(folder: Path) -> None:
-    """Usuwa treść rozmów starszych niż 7 dni. Czasy zostają do porównań."""
-    limit = time.time() - TEXT_DAYS * 24 * 3600
-    for path in folder.glob("*.jsonl"):
-        if path.stat().st_mtime > limit:
-            continue
-        lines = path.read_text(encoding="utf-8").splitlines()
-        rows = [json.loads(line) for line in lines]
-        if any(name in row for row in rows for name in TEXT_FIELDS):
-            kept = [{k: v for k, v in row.items() if k not in TEXT_FIELDS} for row in rows]
-            text = "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in kept)
-            path.write_text(text, encoding="utf-8")
 
 
 class SessionRecorder:

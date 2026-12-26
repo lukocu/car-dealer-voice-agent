@@ -6,6 +6,8 @@ from pathlib import Path
 from dotenv import dotenv_values
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+# Zapisy rozmów. Czyta je agent i strona, która usuwa stare teksty.
+SESSIONS_DIR = PROJECT_ROOT / "probe-results" / "sessions"
 # Ta sama nazwa jest w tokenie rozmowy i przy starcie agenta.
 AGENT_NAME = "car-dealer"
 # Strona z FastAPI (8000) i z Vite w trybie pracy (5173).

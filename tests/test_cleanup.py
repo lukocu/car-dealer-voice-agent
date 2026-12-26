@@ -1,0 +1,127 @@
+import json
+import os
+import subprocess
+import sys
+import time
+from datetime import datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from livekit.agents import ConversationItemAddedEvent, FunctionToolsExecutedEvent
+from livekit.agents.llm import ChatMessage, FunctionCall, FunctionCallOutput
+
+from app import main
+from app.calendar_rules import TIMEZONE, slot_start
+from app.cars import create_pool
+from app.cleanup import clean_up, forget_old_texts
+from voice_agent.config import PROJECT_ROOT, ConfigError
+from voice_agent.metrics import SessionRecorder
+
+NO_DATABASE = "postgresql://nikt@127.0.0.1:1/brak"
+
+
+def make_older(path, days):
+    old = time.time() - days * 24 * 3600
+    os.utime(path, (old, old))
+
+
+def old_conversation(folder):
+    path = folder / "a.jsonl"
+    path.write_text('{"type": "message", "text": "Kia"}\n', encoding="utf-8")
+    make_older(path, 8)
+    return path
+
+
+def insert_drive(database, days_ago, car_id):
+    day = datetime.now(TIMEZONE).date() - timedelta(days=days_ago)
+    database.execute(
+        "INSERT INTO trial_drives (car_id, car_name, starts_at, place, client_name, phone)"
+        " VALUES (%s, 'Kia Ceed', %s, 1, 'Anna', '512345678')",
+        [car_id, slot_start(day, 10)],
+    )
+
+
+@pytest.mark.parametrize(("days", "kept"), [(6, True), (8, False)])
+def test_conversation_text_disappears_after_a_week_but_times_stay(days, kept, tmp_path):
+    path = tmp_path / "a.jsonl"
+    recorder = SessionRecorder(path, save_transcript=True)
+    message = ChatMessage(role="assistant", content=["Kia"], metrics={"e2e_latency": 1.0})
+    call = FunctionCall(call_id="1", name="search_cars", arguments='{"brands": ["Kia"]}')
+    recorder.on_item(ConversationItemAddedEvent(item=message))
+    output = FunctionCallOutput(call_id="1", output="", is_error=False)
+    recorder.on_tools(
+        FunctionToolsExecutedEvent(function_calls=[call], function_call_outputs=[output])
+    )
+    assert path.read_text(encoding="utf-8").count("Kia") == 2
+    make_older(path, days)
+
+    forget_old_texts(tmp_path)
+
+    text = path.read_text(encoding="utf-8")
+    assert ("Kia" in text) is kept
+    assert json.loads(text.splitlines()[0])["e2e_latency"] == 1.0
+
+
+def test_line_cut_by_a_crash_disappears_too(tmp_path):
+    path = tmp_path / "a.jsonl"
+    path.write_text('{"type": "message"}\n{"text": "Ki', encoding="utf-8")
+    make_older(path, 8)
+
+    forget_old_texts(tmp_path)
+
+    assert path.read_text(encoding="utf-8") == '{"type": "message"}\n'
+
+
+def test_cleaning_removes_old_drives_and_texts(database, empty_database_url, tmp_path):
+    insert_drive(database, days_ago=7, car_id=1)
+    insert_drive(database, days_ago=8, car_id=2)
+    database.commit()
+    path = old_conversation(tmp_path)
+
+    with create_pool(empty_database_url) as pool:
+        clean_up(pool, tmp_path)
+
+    assert database.execute("SELECT car_id FROM trial_drives").fetchall() == [(1,)]
+    assert "Kia" not in path.read_text(encoding="utf-8")
+
+
+def test_stopped_database_does_not_keep_old_texts(monkeypatch, tmp_path, caplog):
+    monkeypatch.setattr("app.cars.QUERY_TIMEOUT_S", 1)
+    path = old_conversation(tmp_path)
+
+    with create_pool(NO_DATABASE) as pool:
+        clean_up(pool, tmp_path)
+
+    assert "Kia" not in path.read_text(encoding="utf-8")
+    assert "Stare jazdy nie zostały usunięte" in caplog.text
+
+
+def test_server_cleans_at_start_and_repeats(monkeypatch):
+    runs = []
+    monkeypatch.setattr(main, "clean_old_data", lambda: runs.append(1))
+    monkeypatch.setattr(main, "CLEAN_EVERY_S", 0.01)
+
+    with TestClient(main.app) as client:
+        assert client.get("/health").status_code == 200
+        deadline = time.monotonic() + 5
+        while len(runs) < 3 and time.monotonic() < deadline:
+            time.sleep(0.01)
+
+    assert len(runs) >= 3
+
+
+def test_server_works_without_database_settings(monkeypatch, caplog):
+    def fail():
+        raise ConfigError("Uzupełnij w pliku .env: DATABASE_URL")
+
+    monkeypatch.setattr(main, "load_database_url", fail)
+
+    main.clean_old_data()
+
+    assert "DATABASE_URL" in caplog.text
+
+
+def test_server_does_not_load_agent_libraries():
+    code = "import sys, app.main; sys.exit('livekit.agents' in sys.modules)"
+
+    assert subprocess.run([sys.executable, "-c", code], cwd=PROJECT_ROOT).returncode == 0

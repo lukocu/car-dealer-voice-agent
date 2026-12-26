@@ -113,7 +113,7 @@ uv run python -m voice_agent.main console --log-level warn
 - Wiersz `KARTY` pokazuje auta, które klient zobaczyłby na stronie.
 - Agent podaje tylko ceny z oferty. Program zatrzymuje inną kwotę, zanim klient ją usłyszy.
 - Tekst rozmowy, czasy odpowiedzi i zużycie usług trafiają do `probe-results/sessions/`, tylko na tym komputerze. Podawaj wymyślone dane.
-- Tekst starszy niż 7 dni znika przy następnej rozmowie. `PROBE_SAVE_TRANSCRIPT=0` wyłącza jego zapis.
+- Tekst starszy niż 7 dni znika przy następnej rozmowie albo przy starcie strony, a potem raz na dobę. `PROBE_SAVE_TRANSCRIPT=0` wyłącza jego zapis.
 - Listę mikrofonów i głośników pokazuje `--list-devices`. Wybór: `--input-device` i `--output-device` z nazwą.
 
 Scenariusz rozmów do pomiaru jest w `probe/conversation-script.md`. Szybkość i koszt podsumowuje:

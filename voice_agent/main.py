@@ -16,22 +16,23 @@ from livekit.agents import AgentServer, AgentSession, JobContext, cli, inference
 from livekit.agents.voice.room_io import RoomOptions
 
 from app.cars import Car, Offer, format_price
+from app.cleanup import clean_up
 from voice_agent.agent import DealerAgent
 from voice_agent.cards import CardSender, load_photos
 from voice_agent.config import (
     AGENT_NAME,
     PROJECT_ROOT,
+    SESSIONS_DIR,
     ConfigError,
     Settings,
     load_database_url,
     load_livekit_settings,
     load_settings,
 )
-from voice_agent.metrics import SessionRecorder, forget_old_texts
+from voice_agent.metrics import SessionRecorder
 from voice_agent.services import build_llm, build_stt, build_tts
 from voice_agent.speech import speak_naturally
 
-SESSIONS_DIR = PROJECT_ROOT / "probe-results" / "sessions"
 PHOTOS_FILE = PROJECT_ROOT / "design" / "photos.json"
 CLIENT_ABSENCE_LIMIT_S = 60.0
 
@@ -94,13 +95,15 @@ def end_when_client_is_gone(
 async def entrypoint(ctx: JobContext) -> None:
     session = build_session(load_settings())
     path = SESSIONS_DIR / f"{datetime.now():%Y%m%d-%H%M%S}.jsonl"
-    forget_old_texts(SESSIONS_DIR)
     recorder = SessionRecorder(path, os.environ.get("PROBE_SAVE_TRANSCRIPT") != "0")
     recorder.attach(session)
     offer = Offer(load_database_url())
     offer.open()
+    # W tle, żeby klient nie czekał na powitanie.
+    cleaning = asyncio.create_task(asyncio.to_thread(clean_up, offer.pool, SESSIONS_DIR))
 
     async def close_offer() -> None:
+        await cleaning
         await asyncio.to_thread(offer.close)
 
     ctx.add_shutdown_callback(close_offer)

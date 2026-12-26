@@ -1,0 +1,19 @@
+---
+change_id: test-drive-booking
+title: Umówienie jazdy próbnej głosem
+status: implementing
+created: 2026-12-26
+updated: 2026-12-26
+archived_at: null
+---
+
+## Notes
+
+Element S-04 z `context/foundation/roadmap.md` (US-01, FR-004, FR-005). Klient wybiera auto i wolny termin, potwierdza powtórzone dane i zapisuje jazdę. Dane jazdy znikają 7 dni po jej terminie.
+
+- Zasady z PRD: pon.-pt. 9-17 i sob. 9-13, po 60 minut, od następnego dnia do 14 dni naprzód. O tej samej godzinie najwyżej dwie jazdy, każda innym autem. Agent zbiera tylko imię i numer telefonu.
+- Wejście: rozmowa i karty z `context/changes/voice-car-search/`, sprawdzanie danych jazdy w `voice_agent/trial_details.py`, ukryty do tej pory przycisk „Umów jazdę”.
+- Przeniesione z F-01 (F4 w `context/archive/2026-12-25-polish-voice-check/follow-ups/review-fixes.md`): program, a nie tylko instrukcja modelu, wymaga potwierdzenia danych przed zapisem.
+- Przeniesione z S-01: pomiar numerów telefonu i terminów w rozmowie na żywo.
+- Ryzyko: dwie osoby mogą wybrać to samo auto i godzinę, więc podwójną jazdę blokuje sam zapis w bazie.
+- Stan S-01: próby na żywo z części 7 (oraz punkty 4.6, 5.5 i 5.6) są odłożone na prośbę użytkownika z 2026-12-26. Ich wynik może jeszcze zmienić rozmowę, na której opiera się ta zmiana.

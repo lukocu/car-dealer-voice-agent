@@ -1,23 +1,58 @@
+import asyncio
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager, suppress
 from typing import Annotated
 
 from fastapi import FastAPI, Header, HTTPException, Response
 from fastapi.staticfiles import StaticFiles
 
+from app.cars import create_pool
+from app.cleanup import clean_up
 from app.session import create_session
 from voice_agent.config import (
     PROJECT_ROOT,
+    SESSIONS_DIR,
     ConfigError,
     load_allowed_origins,
+    load_database_url,
     load_livekit_settings,
 )
 
 WEB_DIR = PROJECT_ROOT / "web" / "dist"
 PHOTOS_DIR = PROJECT_ROOT / "design" / "photos"
+CLEAN_EVERY_S = 24 * 3600
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="Car Dealer Voice Agent")
+
+def clean_old_data() -> None:
+    try:
+        url = load_database_url()
+    except ConfigError as error:
+        logger.error("Ustawienia: %s", error)
+        return
+    with create_pool(url) as pool:
+        clean_up(pool, SESSIONS_DIR)
+
+
+async def clean_every_day() -> None:
+    while True:
+        await asyncio.to_thread(clean_old_data)
+        await asyncio.sleep(CLEAN_EVERY_S)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    """Dane znikają na czas także wtedy, gdy nikt nie rozmawia. Strona nie czeka na bazę."""
+    cleaning = asyncio.create_task(clean_every_day())
+    yield
+    cleaning.cancel()
+    with suppress(asyncio.CancelledError):
+        await cleaning
+
+
+app = FastAPI(title="Car Dealer Voice Agent", lifespan=lifespan)
 
 
 @app.get("/health")

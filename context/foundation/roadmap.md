@@ -3,7 +3,7 @@ project: "Car Dealer Voice Agent"
 version: 1
 status: draft
 created: 2026-12-25
-updated: 2026-12-25
+updated: 2026-12-26
 prd_version: 1
 main_goal: quality
 top_blocker: time
@@ -46,7 +46,7 @@ Gdy klient chce zapytać o auto po godzinach pracy salonu, nikt nie odbiera. Age
 | S-01 | voice-car-search | klient mówi, czego szuka, słyszy 2-3 pasujące auta i widzi ich karty | F-01, F-02, dane 50 aut z folderu `car-sale-ads` | US-01, FR-002, FR-003 | in-progress |
 | S-02 | access-link | klient zaczyna rozmowę z linku z kodem dostępu | S-01 | US-01, FR-001 | proposed |
 | S-03 | no-match-guidance | klient słyszy, że nic nie pasuje, i ustala, z czego może zrezygnować | S-01 | US-02, FR-002 | proposed |
-| S-04 | test-drive-booking | klient wybiera auto i wolny termin, potwierdza dane i zapisuje jazdę | S-01 | US-01, FR-004, FR-005 | proposed |
+| S-04 | test-drive-booking | klient wybiera auto i wolny termin, potwierdza dane i zapisuje jazdę | S-01 | US-01, FR-004, FR-005 | in-progress |
 | S-05 | staff-conversation-view | pracownik loguje się do panelu i czyta zapis rozmowy | S-01 | US-04, FR-007, FR-008 | proposed |
 | S-06 | contact-request | klient zostawia prośbę o kontakt, a pracownik widzi ją w panelu | S-05 | US-03, FR-006 | proposed |
 | S-07 | sales-chance-summary | pracownik widzi szansę na sprzedaż z uzasadnieniem i powód braku rezerwacji | S-04, S-05 | US-04, FR-008 | proposed |
@@ -155,7 +155,7 @@ Stan kodu na `2026-12-25`, sprawdzony w plikach i potwierdzony przez użytkownik
 - **Blockers:** —
 - **Unknowns:** —
 - **Risk:** Dwie osoby mogą wybrać to samo auto i godzinę jednocześnie, dlatego blokada podwójnej jazdy musi działać przy samym zapisie, a nie tylko w rozmowie.
-- **Status:** proposed
+- **Status:** in-progress
 
 ### S-05: Panel z zapisem rozmowy
 

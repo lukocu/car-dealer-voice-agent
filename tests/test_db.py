@@ -83,7 +83,7 @@ def test_missing_database_url_is_named():
 
 def test_migrations_run_once(empty_database_url):
     with connect(empty_database_url) as connection:
-        assert migrate(connection) == ["001_cars.sql"]
+        assert migrate(connection) == ["001_cars.sql", "002_trial_drives.sql"]
         assert migrate(connection) == []
 
 

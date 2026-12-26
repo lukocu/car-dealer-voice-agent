@@ -127,6 +127,7 @@ def test_entrypoint_never_records_audio_and_saves_text_unless_disabled(
 
     class FakeOffer:
         def __init__(self, url):
+            self.pool = "pula"
             offers.append(self)
 
         def open(self):
@@ -140,18 +141,27 @@ def test_entrypoint_never_records_audio_and_saves_text_unless_disabled(
     monkeypatch.setattr(main, "load_settings", lambda: SETTINGS)
     monkeypatch.setattr(main, "load_database_url", lambda: "adres")
     monkeypatch.setattr(main, "Offer", FakeOffer)
+    cleaned = []
+    monkeypatch.setattr(main, "clean_up", lambda *arguments: cleaned.append(arguments))
     monkeypatch.setattr(main, "build_session", lambda *_: FakeSession())
     context = FakeContext()
-    asyncio.run(main.entrypoint(context))
+    opened = []
+
+    async def run():
+        await main.entrypoint(context)
+        opened.append(offers[0].is_open)
+        await shutdown[0]()
+
+    asyncio.run(run())
 
     assert started["record"] is False
     assert started["room_options"].text_input is False
     # Terminal nie ma pokoju w LiveKit, więc nie ma czego usuwać.
     assert started["room_options"].delete_room_on_close is not in_console
     assert context.connected is not in_console
-    assert offers[0].is_open
-    asyncio.run(shutdown[0]())
+    assert opened == [True]
     assert not offers[0].is_open
+    assert cleaned == [("pula", tmp_path)]
     message = ChatMessage(role="user", content=["Dzień dobry"])
     recorders[0].on_item(ConversationItemAddedEvent(item=message))
     (path,) = tmp_path.iterdir()
