@@ -349,15 +349,15 @@ Pracownik widzi ocenę i hasło na liście, a uzasadnienia po otwarciu rozmowy. 
 
 #### Automated
 
-- [x] 2.1 Migracja działa na nowej i na istniejącej bazie: `uv run python -m app.db migrate`
-- [x] 2.2 Rozmowa jest oceniana raz, także przy dwóch serwerach, a ocena znika razem z nią: `uv run pytest tests/test_conversations.py tests/test_cleanup.py`
-- [x] 2.3 Po awarii ocena jest ponawiana, najwyżej 5 razy, a log nie zawiera treści: `uv run pytest tests/test_rater.py`
-- [x] 2.4 Zwykły start serwera w testach nie wywołuje modelu: `uv run pytest tests/test_rater.py tests/test_cleanup.py`
-- [x] 2.5 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .`
+- [x] 2.1 Migracja działa na nowej i na istniejącej bazie: `uv run python -m app.db migrate` — 3c446ce
+- [x] 2.2 Rozmowa jest oceniana raz, także przy dwóch serwerach, a ocena znika razem z nią: `uv run pytest tests/test_conversations.py tests/test_cleanup.py` — 3c446ce
+- [x] 2.3 Po awarii ocena jest ponawiana, najwyżej 5 razy, a log nie zawiera treści: `uv run pytest tests/test_rater.py` — 3c446ce
+- [x] 2.4 Zwykły start serwera w testach nie wywołuje modelu: `uv run pytest tests/test_rater.py tests/test_cleanup.py` — 3c446ce
+- [x] 2.5 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .` — 3c446ce
 
 #### Manual
 
-- [x] 2.6 Po restarcie serwera zapisane rozmowy z ostatnich 7 dni dostają oceny, a panel działa jak wcześniej
+- [x] 2.6 Po restarcie serwera zapisane rozmowy z ostatnich 7 dni dostają oceny, a panel działa jak wcześniej — 3c446ce
 
 ### Phase 3: Panel i przykłady
 
