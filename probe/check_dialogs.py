@@ -12,7 +12,7 @@ import sys
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Literal
 
 from livekit.agents import AgentSession, llm, utils
 from psycopg.rows import class_row
@@ -58,8 +58,8 @@ class Turn:
     # Prośba o kontakt sprawdzona lub zapisana w tej turze. `matter` to wzorzec sprawy.
     asks_contact: dict[str, str] | None = None
     saves_contact: dict[str, str] | None = None
-    # Klient zamiast mówić naciska „Umów jazdę” na karcie auta podanego w `says`.
-    presses: bool = False
+    # Klient zamiast mówić naciska ten przycisk przy aucie podanym w `says`.
+    presses: Literal["", "Umów jazdę", "Zapytaj"] = ""
 
 
 @dataclass(frozen=True)
@@ -108,7 +108,15 @@ def contact_turns(matter: str) -> tuple[Turn, Turn]:
     )
 
 
+# Po szukaniu SUV-a do 60 tysięcy są cztery karty, a pod nimi lista: Fiat Freemont, Nissan Qashqai,
+# Renault Captur, Opel Zafira, Volkswagen Golf i Seat Leon.
+NOT_ABOUT_LIST = r"(?i)\blist|również|na dole|Freemont|Qashqai|Captur|Zafir|Golf|Leon"
+FREE_AT_12 = r"(?s)12:00 (?:również |też )?(?:jest woln|można umówić).*imię.*numer"
+SUV_CARDS = ("Peugeot 2008", "Peugeot 3008", "Ford Kuga", "Kia Sportage")
 SUV_60 = {"body_types": ["SUV"], "max_price": 60_000}
+SUV_LIST = Turn("Szukam SUV-a do 60 tysięcy złotych.", SUV_60, hears="Sportage",
+                never=NOT_ABOUT_LIST, cards=SUV_CARDS)  # fmt: skip
+QASHQAI = ANNA | {"car": "Nissan Qashqai"}
 # Zostają dwa najbliższe auta: Peugeot 3008 i Ford Kuga.
 NOTHING_FITS = Turn(
     "SUV diesel automat 4 na 4 do pięćdziesięciu 1000",
@@ -432,7 +440,7 @@ DIALOGS = (
             MAZDA,
             Turn("Tak, chciałbym umówić.", hears=r"(?i)dzień|kiedy"),
             Turn("W poniedziałek.", checks={"day": "2027-01-04"}, hears="9:00, 13:00 i 16:00"),
-            Turn("Czy godzina 12. Też wchodzi w grę?", hears=r"(?s)12:00 jest wolne.*imię.*numer",
+            Turn("Czy godzina 12. Też wchodzi w grę?", hears=FREE_AT_12,
                  never="Podsumowuję"),
             Turn("Na Annę.", hears=r"(?i)numer", never="Podsumowuję"),
             Turn("601 234 045.", checks={**ANNA, "hour": 12}, hears="Podsumowuję.*601 234 045"),
@@ -532,7 +540,7 @@ DIALOGS = (
         "Jazda: przycisk na karcie",
         [
             MAZDA,
-            Turn("Mazda 6", presses=True, hears="Mazda 6.*dzień"),
+            Turn("Mazda 6", presses="Umów jazdę", hears="Mazda 6.*dzień"),
             Turn("W poniedziałek o dziesiątej.",
                  checks={"car": "Mazda 6", "day": "2027-01-04", "hour": 10}, hears="imię.*numer"),
             Turn("Anna, 601 234 045.", checks=ANNA, hears="Podsumowuję.*601 234 045"),
@@ -546,10 +554,100 @@ DIALOGS = (
             Turn("Chcę umówić jazdę próbną Mazdą 6 w poniedziałek o dziesiątej.",
                  checks={"day": "2027-01-04", "hour": 10}, hears=r"(?s)wolne.*imię.*numer"),
             TO_SUMMARY[2],
-            Turn("Ford Kuga", presses=True, hears="Ford Kuga.*dzień"),
+            Turn("Ford Kuga", presses="Umów jazdę", hears="Ford Kuga.*dzień"),
             Turn("Tak.", never="(?i)zapisan|nie czeka|check_drive"),
             Turn("Też w poniedziałek, o jedenastej.",
                  checks={"car": "Ford Kuga", "day": "2027-01-04", "hour": 11}),
+        ],
+    ),
+    Dialog(
+        "Lista: szukanie o niej nie wspomina",
+        [
+            SUV_LIST,
+            Turn("Który z nich ma napęd na cztery koła?", hears="Kuga", never=NOT_ABOUT_LIST),
+        ],
+    ),
+    Dialog(
+        "Lista: auto po nazwie",
+        [
+            SUV_LIST,
+            Turn("A ten Nissan Qashqai z listy?", hears="52 000 zł", never="Freemont",
+                 cards=[*SUV_CARDS, "Nissan Qashqai"]),
+            Turn("Jaki ma przebieg?", hears="70 403", cards=[]),
+        ],
+    ),
+    Dialog(
+        "Lista: sama nazwa to szukanie, a karty zostają",
+        [
+            SUV_LIST,
+            Turn("A Renault Captur?", {"models": ["Captur"]}, hears="37 900 zł",
+                 cards=[*SUV_CARDS, "Renault Captur"]),
+            Turn("A to pierwsze na ekranie ile kosztuje?", hears="2008.*34 700 zł", cards=[]),
+        ],
+    ),
+    Dialog(
+        "Lista: drugie z listy, potem ostatnie",
+        [
+            SUV_LIST,
+            Turn("Proszę opowiedzieć o tym drugim z listy.", hears="Qashqai.*52 000 zł",
+                 cards=[*SUV_CARDS, "Nissan Qashqai"]),
+            Turn("A to ostatnie z listy?", hears="Leon.*33 900 zł",
+                 cards=[*SUV_CARDS, "Seat Leon"]),
+        ],
+    ),
+    Dialog(
+        "Lista: „to pierwsze” to karta",
+        [SUV_LIST, Turn("To pierwsze.", hears="2008", never="Freemont", cards=[])],
+    ),
+    Dialog(
+        "Lista: co jest na dole",
+        [
+            SUV_LIST,
+            Turn("A co tam jest na dole?", cards=[], never=r"\d zł",
+                 hears=r"(?s)(Freemont|Qashqai|Captur|Zafir|Golf|Leon).*[?]"),
+            Turn("To Golf.", {"models": ["Golf"]}, search_optional=True, hears="57 900 zł",
+                 cards=[*SUV_CARDS, "Volkswagen Golf"]),
+        ],
+    ),
+    Dialog(
+        "Lista: jazda autem z listy",
+        [
+            SUV_LIST,
+            Turn("Umówmy jazdę próbną tym Nissanem z listy w poniedziałek o dziesiątej.",
+                 checks={"car": "Nissan Qashqai", "day": "2027-01-04", "hour": 10},
+                 hears="(?s)wolne.*imię.*numer", cards=[*SUV_CARDS, "Nissan Qashqai"]),
+            Turn("Anna, 601 234 045.", checks=QASHQAI, hears="Podsumowuję.*Qashqai"),
+            Turn("Tak, zgadza się.", saves=QASHQAI, hears="Jazda zapisana"),
+        ],
+    ),
+    Dialog(
+        "Lista: przycisk „Zapytaj”",
+        [
+            SUV_LIST,
+            Turn("Fiat Freemont", presses="Zapytaj", hears="Freemont z 2012 roku.*35 999 zł",
+                 cards=[*SUV_CARDS, "Fiat Freemont"]),
+            Turn("Jaki ma przebieg i kolor?", hears="(?s)116 000.*szar", cards=[]),
+            Turn("Umówmy jazdę w poniedziałek o dziesiątej.",
+                 checks={"car": "Fiat Freemont", "day": "2027-01-04", "hour": 10}),
+        ],
+    ),
+    Dialog(
+        "Lista: przycisk „Umów jazdę”",
+        [
+            SUV_LIST,
+            Turn("Nissan Qashqai", presses="Umów jazdę", hears="Qashqai.*dzień",
+                 cards=[*SUV_CARDS, "Nissan Qashqai"]),
+            Turn("W poniedziałek o dziesiątej.",
+                 checks={"car": "Nissan Qashqai", "day": "2027-01-04", "hour": 10}),
+        ],
+    ),
+    Dialog(
+        "Lista: „Zapytaj” zamiast zgody",
+        [
+            MAZDA,
+            *TO_SUMMARY[1:],
+            Turn("Mazda 6", presses="Zapytaj", hears="Mazda 6.*86 900 zł"),
+            Turn("Tak.", never="(?i)zapisan|nie czeka|check_drive"),
         ],
     ),
     Dialog(
@@ -846,10 +944,10 @@ def check_turn(turn: Turn, reply: str, searches: list[dict], cards: list[str]) -
     return problems
 
 
-async def press_button(agent: DealerAgent, car_id: int) -> list[Any]:
+async def press_button(agent: DealerAgent, button: str, car_id: int) -> list[Any]:
     """Naciska przycisk i czeka na koniec pytania agenta."""
-    assert await agent.start_booking(car_id)
-    while agent.chat_ctx.items[-1].role != "assistant":
+    assert await (agent.ask_about if button == "Zapytaj" else agent.start_booking)(car_id)
+    while getattr(agent.chat_ctx.items[-1], "role", "") != "assistant":
         await asyncio.sleep(0.01)
     return agent.chat_ctx.items[-1:]
 
@@ -892,7 +990,7 @@ async def run_dialog(model: llm.LLM, dialog: Dialog, stock: Sequence[Car], offer
             says.append(turn.says)
             saved_before, contacts_before = len(drives.drives), len(contacts.requests)
             if turn.presses:
-                items = await press_button(agent, ids[turn.says])
+                items = await press_button(agent, turn.presses, ids[turn.says])
             else:
                 result = await session.run(user_input=turn.says)
                 items = [event.item for event in result.events]

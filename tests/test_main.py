@@ -334,7 +334,7 @@ def test_entrypoint_never_records_audio_and_saves_text_unless_disabled(
     # Terminal nie ma pokoju w LiveKit, więc nie ma czego usuwać.
     assert started["room_options"].delete_room_on_close is not in_console
     assert context.connected is not in_console
-    methods = ["getCurrentCars", "getCurrentDetails", "bookDrive"]
+    methods = ["getCurrentCars", "getCurrentDetails", "bookDrive", "askCar"]
     assert context.room.methods == ([] if in_console else methods)
     # Limit długości ma każda rozmowa w przeglądarce, a próba w terminalu żadnego.
     assert [type(agent) for agent in limited] == ([] if in_console else [DealerAgent])

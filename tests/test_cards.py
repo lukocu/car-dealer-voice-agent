@@ -11,7 +11,7 @@ from voice_agent.booking import DriveView
 from voice_agent.cards import (
     CardSender,
     DetailsSender,
-    accept_bookings,
+    accept_button,
     load_photos,
     tell_time_is_up,
 )
@@ -164,23 +164,24 @@ def test_request_uses_the_same_place_on_the_page():
     assert saved == {**request, "state": "saved"}
 
 
-def press(payload, known=True):
+def press(payload, known=True, method="bookDrive"):
     pressed = []
 
-    async def start_booking(car_id):
+    async def on_press(car_id):
         pressed.append(car_id)
         return known
 
     async def run():
         room = FakeRoom()
-        accept_bookings(room, start_booking)
-        return await room.methods["bookDrive"](SimpleNamespace(payload=payload))
+        accept_button(room, method, on_press)
+        return await room.methods[method](SimpleNamespace(payload=payload))
 
     return asyncio.run(run()), pressed
 
 
-def test_button_sends_the_car_id():
-    assert press('{"car_id": 70}') == ("ok", [70])
+@pytest.mark.parametrize("method", ["bookDrive", "askCar"])
+def test_button_sends_the_car_id(method):
+    assert press('{"car_id": 70}', method=method) == ("ok", [70])
 
 
 @pytest.mark.parametrize(

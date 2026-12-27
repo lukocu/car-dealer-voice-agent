@@ -259,7 +259,8 @@ class Booking:
         if pending is None:
             return hint(
                 "Nic nie czeka na zapis. Jeśli klient umawia nową jazdę lub coś zmienia przed "
-                "zapisem, użyj check_drive. Nie mów, że coś zostało teraz zapisane."
+                "zapisem, użyj check_drive. W innym razie wróć do ostatniego pytania i nie mów o "
+                "zapisie. Nie mów, że coś zostało teraz zapisane."
             )
         answer = CONSENT.read_answer(pending.data, said[pending.said_before :])
         if answer is Answer.NOT_HEARD:

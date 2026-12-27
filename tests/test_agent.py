@@ -225,7 +225,7 @@ def test_list_changes_only_with_cards_and_never_repeats_them(cars):
     agent, offer, cards = make_agent(
         SearchResult(cars[:2], None, 2, others=cars[4:7]),
         SearchResult([], None, 0),
-        SearchResult(cars[4:5], None, 1, others=[cars[0], *cars[6:9]]),
+        SearchResult(cars[3:4], None, 1, others=[cars[0], *cars[6:9]]),
         others=others,
     )
     offer.available = {car.id: car for car in cars}
@@ -234,12 +234,156 @@ def test_list_changes_only_with_cards_and_never_repeats_them(cars):
     search(agent, max_price=1_000)
     assert others == [[5, 6, 7]]
     search(agent, max_price=70_000)
-    # Powrót do auta z pierwszych kart zdejmuje je z listy.
+
+    assert cards == [[1, 2], [4]]
+    assert others == [[5, 6, 7], [1, 7, 8, 9]]
+    assert agent._listed.keys() == {1, 5, 6, 7, 8, 9}
+
+
+def listing_agent(cars, *more, listed=(4, 5, 6)):
+    """Karty aut 1 i 2, a pod nimi lista: domyślnie auta 5, 6 i 7."""
+    others = []
+    first = SearchResult(cars[:2], None, 2, others=[cars[index] for index in listed])
+    agent, offer, cards = make_agent(first, *more, others=others)
+    offer.available = {car.id: car for car in cars}
+    search(agent)
+    return agent, offer, cards, others
+
+
+@pytest.mark.parametrize(
+    ("says", "listed", "reminded"),
+    [
+        ("Proszę opowiedzieć o tym drugim z listy.", (4, 5, 6), True),
+        ("Co jest na dole?", (4, 5, 6), True),
+        ("A to drugie?", (4, 5, 6), False),
+        ("Mam taki z listopada.", (4, 5, 6), False),
+        ("To drugie z listy.", (), False),
+    ],
+)
+def test_model_is_reminded_which_list_the_client_means(monkeypatch, cars, says, listed, reminded):
+    agent, *_ = listing_agent(cars, listed=listed)
+    heard = []
+
+    async def reply(_, chat_ctx, *__):
+        heard.append(chat_ctx.items[-1])
+        yield "Dobrze."
+
+    monkeypatch.setattr(Agent.default, "llm_node", reply)
+    chat = llm.ChatContext.empty()
+    chat.add_message(role="user", content=says)
+
+    async def answer():
+        return [chunk async for chunk in agent.llm_node(chat, [], None)]
+
+    asyncio.run(answer())
+    assert ("show_other_car" in heard[0].text_content) is reminded
+    # W rozmowie zostają tylko słowa klienta, a po narzędziu przypomnienie już nie wraca.
+    assert chat.items[-1].text_content == says
+    output = llm.FunctionCallOutput(call_id="1", output="{}", is_error=False)
+    chat.items.append(output)
+    asyncio.run(answer())
+    assert heard[1] is output
+
+
+def show_other(agent, **which):
+    return json.loads(asyncio.run(agent.show_other_car(**which)))
+
+
+def test_listed_car_gets_the_last_card_and_the_previous_one_returns(cars):
+    agent, _, cards, others = listing_agent(cars)
+
+    answer = show_other(agent, place=2)
+    show_other(agent, model=cars[4].model)
+    # Powtórzone pytanie niczego nie zmienia.
+    show_other(agent, model=cars[4].model)
+    show_other(agent, place=-1)
+
+    assert answer["auto"]["id"] == 6
+    assert answer["karty_na_ekranie"] == [cars[0].name, cars[1].name, cars[5].name]
+    assert cards == [[1, 2], [1, 2, 6], [1, 2, 5], [1, 2, 7]]
+    # Wracające auto zajmuje miejsce tego, które dostało kartę.
+    assert others == [[5, 6, 7], [5, 7], [6, 7], [6, 5]]
+
+
+def test_searching_for_one_listed_car_keeps_the_cards(cars):
+    fits = SearchResult(cars[5:6], None, 1, others=cars[7:9])
+    dearer = SearchResult([], cars[4], 0, others=cars[7:9])
+    many = SearchResult(cars[4:6], None, 2, others=cars[7:9])
+    agent, _, cards, others = listing_agent(cars, fits, fits, dearer, many)
+
+    answer = search(agent, min_year=2001)
+    search(agent, min_year=2002)
+    search(agent, min_year=2003)
+    assert answer["karty_na_ekranie"] == [cars[0].name, cars[1].name, cars[5].name]
+    assert cards == [[1, 2], [1, 2, 6], [1, 2, 5]]
+    assert others == [[5, 6, 7], [5, 7], [6, 7]]
+
+    assert "karty_na_ekranie" not in search(agent, min_year=2004)
+    assert (cards[-1], others[-1]) == ([5, 6], [8, 9])
+
+
+def test_car_shown_before_returns_from_the_list_without_taking_the_cards(cars):
+    second = SearchResult(cars[2:4], None, 2, others=[cars[0], cars[6]])
+    agent, _, cards, others = listing_agent(cars, second)
+    search(agent, min_year=2001)
+
     asyncio.run(agent.show_car(1))
 
-    assert cards == [[1, 2], [5], [1]]
-    assert others == [[5, 6, 7], [1, 7, 8, 9], [7, 8, 9]]
-    assert agent._listed.keys() == {1, 5, 6, 7, 8, 9}
+    assert (cards[-1], others[-1]) == ([3, 4, 1], [7])
+
+
+def test_new_price_of_a_listed_car_reaches_its_card(cars):
+    agent, offer, cards, _ = listing_agent(cars)
+    offer.available[5] = replace(cars[4], price_pln=12_300)
+
+    assert show_other(agent, place=1)["auto"]["cena"] == "12 300 zł"
+    offer.available[5] = replace(cars[4], price_pln=12_400)
+    assert show_other(agent, model=cars[4].model)["auto"]["cena"] == "12 400 zł"
+    show_other(agent, place=1)
+
+    assert agent._cars[5].price_pln == 12_400
+    assert cards == [[1, 2], [1, 2, 5], [1, 2, 5], [1, 2, 6]]
+
+
+def test_unclear_question_about_the_list_gives_names_without_prices(cars):
+    twins = [cars[4], replace(cars[4], id=50, year=1999), cars[6]]
+    agent, offer, cards = make_agent(SearchResult(cars[:2], None, 2, others=twins))
+    assert "nie ma teraz listy" in show_other(agent)["wskazówka"]
+    offer.available = {car.id: car for car in twins}
+    search(agent)
+
+    everything = show_other(agent)
+    same_name = show_other(agent, model=cars[4].model)
+    wrong = [
+        show_other(agent, place=place, brand=brand)
+        for place, brand in ((4, None), (0, None), (-4, None), (3, cars[4].brand))
+    ]
+
+    assert [car["miejsce"] for car in everything["na_liście"]] == [1, 2, 3]
+    assert everything["na_liście"][2] == {
+        "miejsce": 3,
+        "nazwa": cars[6].name,
+        "rocznik": cars[6].year,
+    }
+    assert "najwyżej trzy nazwy" in everything["wskazówka"]
+    assert [car["miejsce"] for car in same_name["na_liście"]] == [1, 2]
+    assert all("nie ma na liście" in answer["wskazówka"] for answer in wrong)
+    assert all(len(answer["na_liście"]) == 3 for answer in wrong)
+    assert cards == [[1, 2]]
+
+
+def test_sold_car_leaves_the_list_and_broken_offer_does_not(cars):
+    agent, offer, cards, others = listing_agent(cars)
+    available, offer.available = offer.available, OfferUnavailable()
+    with pytest.raises(ToolError, match="Nie można teraz sprawdzić oferty"):
+        asyncio.run(agent.show_other_car(place=2))
+    assert others == [[5, 6, 7]]
+
+    offer.available = {**available, 6: None}
+    with pytest.raises(ToolError, match="nie jest już dostępne"):
+        asyncio.run(agent.show_other_car(place=2))
+    assert (cards, others) == ([[1, 2], [1, 2]], [[5, 6, 7], [5, 7]])
+    assert 6 not in agent._listed
 
 
 def test_mentioned_dearer_car_moves_to_the_end_of_the_list(cars):
@@ -385,6 +529,7 @@ def test_greeting_and_instructions_fit_the_offer():
     ("name", "waits"),
     [
         ("show_car", True),
+        ("show_other_car", True),
         ("find_drive_times", True),
         ("check_drive", False),
         ("save_drive", False),
@@ -631,6 +776,153 @@ def test_button_rejects_car_outside_the_conversation(cars):
         assert len(agent.chat_ctx.items) == before
 
     in_session(agent, scenario)
+
+
+def question_about(car):
+    price = f"{car.price_pln:,}".replace(",", " ")
+    return (
+        f"{car.name} z {car.year} roku kosztuje {price} zł. Co chcą Państwo wiedzieć o tym aucie?"
+    )
+
+
+def test_ask_button_says_the_price_once_and_gives_the_model_the_data(cars):
+    agent, _, cards, others = listing_agent(cars)
+
+    async def scenario(session):
+        talking = session.say("Opowiadam o czymś innym.")
+        assert await asyncio.gather(agent.ask_about(6), agent.ask_about(6)) == [True, True]
+        await agent.ask_about(6)
+        assert talking.interrupted
+        await question_end(agent)
+        assert spoken(agent).count(question_about(cars[5])) == 1
+
+        pressed, call, output = agent.chat_ctx.items[-4:-1]
+        assert pressed.text_content == f"(Przycisk „Zapytaj” na liście: {cars[5].name}, id 6)"
+        assert (call.name, json.loads(call.arguments)) == ("show_car", {"car_id": 6})
+        answer = json.loads(output.output)
+        assert output.call_id == call.call_id
+        assert answer["auto"]["przebieg"].endswith("kilometrów")
+        assert answer["karty_na_ekranie"][-1] == cars[5].name
+
+        # Auto ma już kartę i model AI zna jego dane.
+        await agent.ask_about(6)
+        await question_end(agent)
+        assert "Zapytaj” na karcie" in agent.chat_ctx.items[-2].text_content
+
+    in_session(agent, scenario)
+    assert (cards, others) == ([[1, 2], [1, 2, 6]], [[5, 6, 7], [5, 7]])
+
+
+def test_listed_car_can_be_booked_and_the_last_button_wins(cars):
+    agent, _, cards, _ = listing_agent(cars)
+
+    async def scenario(session):
+        await asyncio.gather(
+            agent.ask_about(5), agent.start_booking(6), agent.ask_about(6), agent.start_booking(7)
+        )
+        await question_end(agent)
+        expected = QUESTION.replace("Kia Sportage", cars[6].name)
+        assert [text for text in spoken(agent) if text != GREETING] == [expected]
+        assert agent._car_to_drive(7) == cars[6]
+        with pytest.raises(ToolError):
+            agent._car_to_drive(6)
+
+    in_session(agent, scenario)
+    assert cards == [[1, 2], [1, 2, 7]]
+
+
+def test_car_from_an_earlier_list_can_still_be_asked_about(cars):
+    agent, _, cards, others = listing_agent(
+        cars, SearchResult(cars[2:4], None, 2, others=cars[7:13]), listed=(4, 5)
+    )
+    search(agent, min_year=2001)
+
+    async def scenario(session):
+        assert await agent.ask_about(5)
+        assert await agent.ask_about(6)
+        assert not await agent.ask_about(999)
+
+    in_session(agent, scenario)
+    assert cards[2:] == [[3, 4, 5], [3, 4, 6]]
+    assert others[2:] == [[8, 9, 10, 11, 12, 13], [8, 9, 10, 11, 12, 5]]
+
+
+@pytest.mark.parametrize("button", ["ask_about", "start_booking"])
+def test_button_of_a_sold_car_says_so(cars, button):
+    agent, offer, cards, others = listing_agent(cars)
+    del offer.available[6]
+
+    async def scenario(session):
+        assert not await getattr(agent, button)(6)
+        await question_end(agent)
+        gone = f"{cars[5].name} nie jest już dostępne. Proszę wybrać inne auto."
+        assert spoken(agent)[-1] == gone
+        # Drugie naciśnięcie dotyczy już nieznanego auta.
+        assert not await getattr(agent, button)(6)
+        assert spoken(agent).count(gone) == 1
+        assert SAY not in json.loads(await agent.save_drive())
+
+    in_session(agent, scenario)
+    assert (cards, others) == ([[1, 2], [1, 2]], [[5, 6, 7], [5, 7]])
+
+
+@pytest.mark.parametrize("button", ["ask_about", "start_booking"])
+def test_button_without_the_offer_keeps_the_list(cars, button):
+    agent, offer, _, others = listing_agent(cars)
+    available, offer.available = offer.available, OfferUnavailable()
+
+    async def scenario(session):
+        assert not await getattr(agent, button)(6)
+        await question_end(agent)
+        assert spoken(agent)[-1].startswith("Nie mogę teraz sprawdzić oferty.")
+        offer.available = available
+        assert await getattr(agent, button)(6)
+
+    in_session(agent, scenario)
+    assert others == [[5, 6, 7], [5, 7]]
+
+
+def test_ask_button_drops_the_summary_even_when_it_is_just_being_made(monkeypatch, cars):
+    contacts, views = MemoryContacts(), []
+    agent, drives = booking_agent(cars, views.append, contacts)
+    checking, pressed = threading.Event(), threading.Event()
+    taken = drives.taken
+
+    def slow_taken(*days):
+        checking.set()
+        assert pressed.wait(5)
+        return taken(*days)
+
+    async def yes_saves_nothing():
+        history = agent.chat_ctx.copy()
+        history.add_message(role="user", content="Tak, zgadza się")
+        await agent.update_chat_ctx(history)
+        assert "Nic nie czeka na zapis" in await agent.save_drive()
+        assert "Żadna prośba nie czeka" in await agent.save_contact()
+
+    async def scenario(session):
+        await after_client_data(agent, agent.check_contact(**CONTACT))
+        await agent.ask_about(1)
+        await question_end(agent)
+        await yes_saves_nothing()
+        await after_client_data(agent, agent.check_drive(**DRIVE))
+        assert views[-1].state == "to_confirm"
+        await agent.ask_about(1)
+        await question_end(agent)
+        assert views[-1] is None
+        await yes_saves_nothing()
+
+        monkeypatch.setattr(drives, "taken", slow_taken)
+        check = asyncio.create_task(after_client_data(agent, agent.check_drive(**DRIVE)))
+        await asyncio.to_thread(checking.wait, 5)
+        await agent.ask_about(1)
+        pressed.set()
+        await check
+        assert views[-1] is None
+        await yes_saves_nothing()
+
+    in_session(agent, scenario)
+    assert (drives.drives, contacts.requests) == ([], {})
 
 
 def test_screen_follows_the_booking(monkeypatch, cars):
@@ -987,6 +1279,37 @@ def test_goodbye_tells_the_truth_about_the_data(monkeypatch, cars, turns, result
     assert last_words(monkeypatch, agent, *turns) == FAREWELL.format(result)
 
 
+@pytest.mark.parametrize("button", ["ask_about", "start_booking"])
+def test_button_does_not_lose_a_save_in_progress(monkeypatch, cars, button):
+    views = []
+    agent, drives = booking_agent(cars, views.append)
+    saving, go_on = threading.Event(), threading.Event()
+    save = drives.save
+
+    def slow_save(*data):
+        saving.set()
+        assert go_on.wait(5)
+        return save(*data)
+
+    monkeypatch.setattr(drives, "save", slow_save)
+
+    async def scenario(session):
+        await after_client_data(agent, agent.check_drive(**DRIVE))
+        history = agent.chat_ctx.copy()
+        history.add_message(role="assistant", content=agent._booking._pending.summary)
+        history.add_message(role="user", content="Tak")
+        await agent.update_chat_ctx(history)
+        tool = asyncio.create_task(agent.save_drive())
+        await asyncio.to_thread(saving.wait, 5)
+        assert await getattr(agent, button)(1)
+        go_on.set()
+        await tool
+
+    in_session(agent, scenario)
+    assert len(drives.drives) == 1
+    assert views[-1].state == "saved"
+
+
 @pytest.mark.parametrize("works", [True, False])
 def test_goodbye_waits_for_a_save_in_progress(monkeypatch, cars, works):
     views = []
@@ -1034,6 +1357,7 @@ def test_nothing_new_is_accepted_after_goodbye_starts(monkeypatch, cars):
         await after_client_data(agent, agent.check_drive(**DRIVE))
         agent._ending = True
         assert not await agent.start_booking(1)
+        assert not await agent.ask_about(1)
         for step in (agent.save_drive(), agent.save_contact(), agent.check_contact(**CONTACT)):
             with pytest.raises(StopResponse):
                 await step
@@ -1043,17 +1367,19 @@ def test_nothing_new_is_accepted_after_goodbye_starts(monkeypatch, cars):
     assert drives.drives == []
 
 
-def test_goodbye_wins_with_a_button_pressed_just_before(cars):
-    agent, _ = booking_agent(cars)
+@pytest.mark.parametrize("button", ["ask_about", "start_booking"])
+def test_goodbye_wins_with_a_button_pressed_just_before(cars, button):
+    agent, _, cards, _ = listing_agent(cars)
 
     async def scenario(session):
-        pressed = asyncio.create_task(agent.start_booking(1))
+        pressed = asyncio.create_task(getattr(agent, button)(6))
         await asyncio.sleep(0)
         await agent.say_goodbye()
         assert not await pressed
-        assert QUESTION not in spoken(agent)
+        assert cars[5].name not in " ".join(spoken(agent))
 
     in_session(agent, scenario)
+    assert cards == [[1, 2]]
 
 
 def test_button_interrupts_a_warning_that_the_client_cannot(cars):

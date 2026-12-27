@@ -298,14 +298,14 @@ Baza się nie zmienia. Stara strona pominie pole `others`, a nowa strona przyjmi
 
 #### Automated
 
-- [ ] 2.1 Oba przyciski działają dla aut z listy, a obce i sprzedane auta są odrzucane
-- [ ] 2.2 „Zapytaj” nie zapisuje niepotwierdzonych danych i nie gubi trwającego zapisu
-- [ ] 2.3 Pisane rozmowy o liście przechodzą 3 razy z rzędu, a wcześniejsze nadal działają
-- [ ] 2.4 Wszystkie testy i kontrola stylu przechodzą
+- [x] 2.1 Oba przyciski działają dla aut z listy, a obce i sprzedane auta są odrzucane
+- [x] 2.2 „Zapytaj” nie zapisuje niepotwierdzonych danych i nie gubi trwającego zapisu
+- [x] 2.3 Pisane rozmowy o liście przechodzą 3 razy z rzędu, a wcześniejsze nadal działają
+- [x] 2.4 Wszystkie testy i kontrola stylu przechodzą
 
 #### Manual
 
-- [ ] 2.5 Zdanie po naciśnięciu „Zapytaj” brzmi naturalnie na próbce głosu
+- [x] 2.5 Zdanie po naciśnięciu „Zapytaj” brzmi naturalnie na próbce głosu
 
 ### Phase 3: Lista na ekranie
 

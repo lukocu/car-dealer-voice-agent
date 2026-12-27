@@ -29,9 +29,11 @@ from app.links import AccessLinksUnavailable, LinkStore
 from voice_agent.agent import DealerAgent
 from voice_agent.booking import DriveView
 from voice_agent.cards import (
+    ASK_CAR,
+    BOOK_DRIVE,
     CardSender,
     DetailsSender,
-    accept_bookings,
+    accept_button,
     load_photos,
     tell_time_is_up,
 )
@@ -217,7 +219,8 @@ async def entrypoint(ctx: JobContext) -> None:
         record=False,
     )
     if in_browser:
-        accept_bookings(ctx.room, agent.start_booking)
+        accept_button(ctx.room, BOOK_DRIVE, agent.start_booking)
+        accept_button(ctx.room, ASK_CAR, agent.ask_about)
         limit_time(
             session, agent, lambda: tell_time_is_up(ctx.room), lambda: force_end(ctx, "limit czasu")
         )

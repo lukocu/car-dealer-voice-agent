@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 from collections.abc import AsyncIterator, Callable
 from datetime import datetime
 from typing import Any, Literal
@@ -100,7 +101,7 @@ OFFER_ERROR = (
 
 
 # Po tych narzędziach model odpowiada własnymi słowami, więc cisza trwałaby ponad 1,5 s.
-SLOW_TOOLS = frozenset({"search_cars", "show_car", "find_drive_times"})
+SLOW_TOOLS = frozenset({"search_cars", "show_car", "show_other_car", "find_drive_times"})
 # Tyle czekamy, aż przerwana wypowiedź trafi do historii rozmowy.
 INTERRUPTION_LIMIT_S = 1.0
 # Bez tego agent po prośbie „umówmy jazdę Yarisem w piątek” podawał cenę i pytał o to samo.
@@ -122,6 +123,20 @@ UNKNOWN_CAR = (
     "Nie znasz jeszcze id tego auta. To nie znaczy, że nie ma go w ofercie. Użyj teraz search_cars "
     "z jego modelem, a potem powtórz to polecenie z id z wyniku."
 )
+# „To drugie z listy” model brał za drugą kartę, bo o liście nie wie z żadnego wyniku.
+ABOUT_LIST = re.compile(r"(?i)\b(?:(?:z|na) (?:tej )?li(?:sty|ście)|na (?:samym )?dole)\b")
+LIST_REMINDER = " (Chodzi o listę pod kartami. Jej auta podaje tylko show_other_car.)"
+NO_LIST = "Pod kartami nie ma teraz listy. Powiedz to i zapytaj, jakiego auta klient szuka."
+CHOOSE_FROM_LIST = (
+    "Powiedz najwyżej trzy nazwy z pola na_liście, bez cen, i zapytaj, które auto omówić."
+)
+NOT_ON_LIST = (
+    "Tego auta nie ma na liście. Gdy klient podał nazwę auta, użyj teraz search_cars. W innym "
+    f"razie powiedz, że nie ma go na liście. {CHOOSE_FROM_LIST}"
+)
+OFFER_BROKEN = "Nie mogę teraz sprawdzić oferty. Proszę spróbować ponownie za chwilę."
+
+Button = Literal["Umów jazdę", "Zapytaj"]
 
 
 def describe(car: Car) -> dict[str, Any]:
@@ -186,6 +201,18 @@ def without_lost_rule(chat_ctx: llm.ChatContext) -> llm.ChatContext:
     return chat_ctx
 
 
+def with_list_reminder(chat_ctx: llm.ChatContext) -> llm.ChatContext:
+    """Dopisek do pytania o listę pod kartami. Widzi go tylko model i tylko w tej odpowiedzi."""
+    last = chat_ctx.items[-1] if chat_ctx.items else None
+    if not last or last.type != "message" or last.role != "user":
+        return chat_ctx
+    if not ABOUT_LIST.search(last.text_content or ""):
+        return chat_ctx
+    chat_ctx = chat_ctx.copy()
+    chat_ctx.items[-1] = last.model_copy(update={"content": [*last.content, LIST_REMINDER]})
+    return chat_ctx
+
+
 def to_said(chat_ctx: llm.ChatContext) -> list[Said]:
     return [
         Said(message.role == "user", message.text_content or "")
@@ -217,9 +244,11 @@ class DealerAgent(Agent):
         # Na ekranie są dane do sprawdzenia albo to, co zapisano ostatnio.
         self._visible_details: DriveView | ContactView | None = None
         self._saved: list[DriveView | ContactView] = []
-        # Każde naciśnięcie „Umów jazdę” zaczyna umawianie od nowa.
-        self._booking_round = 0
-        self._asking_about: int | None = None
+        # Każde naciśnięcie przycisku zaczyna nowy temat i odkłada niepotwierdzone dane.
+        self._press_round = 0
+        self._asking_about: tuple[Button, int] | None = None
+        # Po „Umów jazdę” agent czeka na dzień, a po „Zapytaj” nie.
+        self._asks_for_day = False
         # Od początku pożegnania agent niczego już nie przyjmuje.
         self._ending = False
         # Zapisy i sprawdzenia w toku. Pożegnanie czeka na ich wynik.
@@ -233,6 +262,8 @@ class DealerAgent(Agent):
         # dopóki klient o takie auto nie zapyta.
         self._others: list[Car] = []
         self._listed: dict[int, Car] = {}
+        # Auto z listy, które ma teraz kartę obok kart z szukania.
+        self._added: Car | None = None
         self._budgets: set[int] = set()
         self._criteria: SearchCriteria | None = None
         # Pokazane i wspomniane auta, osobno dla każdego zestawu wymagań.
@@ -278,39 +309,103 @@ class DealerAgent(Agent):
     async def start_booking(self, car_id: int) -> bool:
         """Przycisk „Umów jazdę”: agent przerywa i pyta o dzień.
 
-        Fałsz, gdy nie zna tego auta albo już się żegna.
+        Fałsz, gdy nie zna tego auta, auta już nie ma, nie da się go sprawdzić albo już się żegna.
         """
-        car = self._cars.get(car_id)
+        return await self._press("Umów jazdę", car_id)
+
+    async def ask_about(self, car_id: int) -> bool:
+        """Przycisk „Zapytaj”: agent przerywa, podaje cenę i pyta, co klient chce wiedzieć."""
+        return await self._press("Zapytaj", car_id)
+
+    async def _press(self, button: Button, car_id: int) -> bool:
+        car = self._cars.get(car_id) or self._listed.get(car_id)
         if car is None or self._ending:
             return False
-        if self._asking_about == car_id:
+        name = car.name
+        if self._asking_about == (button, car_id):
             return True
-        self._asking_about = car_id
-        self._booking_round += 1
+        self._asking_about = (button, car_id)
+        self._asks_for_day = button == "Umów jazdę"
+        self._press_round += 1
         self._last_save = None
-        this_round = self._booking_round
-        self._booking.cancel()
-        self._contact.set_aside()
+        this_round = self._press_round
+        self._set_data_aside()
         self._show_details()
-        await asyncio.wait({self.session.interrupt(force=True)}, timeout=INTERRUPTION_LIMIT_S)
-        # W tym czasie klient mógł wybrać inne auto.
-        if self._booking_round != this_round:
+        from_list = car_id in self._listed and not self._is_visible(car_id)
+        interruption = asyncio.wait(
+            {self.session.interrupt(force=True)}, timeout=INTERRUPTION_LIMIT_S
+        )
+        if from_list:
+            car, _ = await asyncio.gather(self._check_offer(car), interruption)
+        else:
+            await interruption
+        # W tym czasie klient mógł nacisnąć coś innego.
+        if self._press_round != this_round:
             return True
+        if self._ending:
+            return False
+        if isinstance(car, str):
+            text = car
+            self._asks_for_day = False
+            self._set_data_aside()
+        else:
+            if from_list:
+                self._add_card(car)
+            if self._asks_for_day:
+                text = f"Umawiamy jazdę próbną: {car.name}. {TERM_QUESTION}"
+            else:
+                text = (
+                    f"{car.name} z {car.year} roku kosztuje {format_price(car.price_pln)}. "
+                    "Co chcą Państwo wiedzieć o tym aucie?"
+                )
         # Bez tego model AI nie wiedziałby, o którym aucie mowa.
         history = self.chat_ctx.copy()
-        pressed = f"(Przycisk „Umów jazdę” na karcie: {car.name}, id {car.id})"
+        place = "liście" if from_list else "karcie"
+        pressed = f"(Przycisk „{button}” na {place}: {name}, id {car_id})"
         history.add_message(role="user", content=pressed)
+        if from_list and isinstance(car, Car):
+            # Danych auta z listy model AI jeszcze nie dostał, a klient zaraz o nie zapyta.
+            call = llm.FunctionCall(
+                call_id=f"przycisk_{this_round}",
+                name="show_car",
+                arguments=to_json({"car_id": car.id}),
+            )
+            output = llm.FunctionCallOutput(
+                call_id=call.call_id,
+                name=call.name,
+                output=to_json(self._describe_card(car)),
+                is_error=False,
+            )
+            history.insert([call, output])
         await self.update_chat_ctx(history)
         if self._ending:
             return False
-        question = self.session.say(f"Umawiamy jazdę próbną: {car.name}. {TERM_QUESTION}")
 
         def finish(_: SpeechHandle) -> None:
-            if self._booking_round == this_round:
+            if self._press_round == this_round:
                 self._asking_about = None
 
-        question.add_done_callback(finish)
-        return True
+        self.session.say(text).add_done_callback(finish)
+        return isinstance(car, Car)
+
+    async def _check_offer(self, car: Car) -> Car | str:
+        """Aktualne dane auta z listy albo zdanie, dlaczego nie można o nim rozmawiać."""
+        try:
+            found = await asyncio.to_thread(self._offer.get_car, car.id)
+        except OfferUnavailable:
+            return OFFER_BROKEN
+        if found is None:
+            self._forget(car.id)
+            return f"{car.name} nie jest już dostępne. Proszę wybrać inne auto."
+        return found
+
+    def _set_data_aside(self) -> None:
+        """Dane czekające na zgodę będą potrzebować nowego podsumowania."""
+        if self._asks_for_day:
+            self._booking.cancel()
+        else:
+            self._booking.set_aside()
+        self._contact.set_aside()
 
     async def llm_node(
         self,
@@ -342,6 +437,8 @@ class DealerAgent(Agent):
         needs_filler = not chat_ctx.items or chat_ctx.items[-1].type != "function_call_output"
         if needs_filler:
             self._last_save = None
+            if self._others:
+                chat_ctx = with_list_reminder(chat_ctx)
         else:
             chat_ctx = without_lost_rule(chat_ctx)
         reply = Agent.default.llm_node(self, chat_ctx, tools, model_settings)
@@ -454,7 +551,13 @@ class DealerAgent(Agent):
         if result.over_budget and not dearer:
             # Tym razem nie ma karty, więc wraca na listę jako już pokazane.
             others = [*others[: MAX_OTHERS - 1], result.over_budget]
-        self._show_cards([*result.cars, *([dearer] if dearer else []), *nearest], others)
+        cards = [*result.cars, *([dearer] if dearer else []), *nearest]
+        # Klient zapytał o auto, które widzi na liście, więc pozostałe karty zostają.
+        is_from_list = len(cards) == 1 and self._is_from_list(cards[0].id)
+        if is_from_list:
+            self._add_card(cards[0])
+        else:
+            self._show_cards(cards, others)
 
         if result.cars and dearer:
             hint = (
@@ -486,6 +589,8 @@ class DealerAgent(Agent):
                 {"różnica": describe_unmet(near, criteria), **describe(near.car)}
                 for near in result.nearest
             ]
+        if is_from_list:
+            answer["karty_na_ekranie"] = self._card_names()
         return to_json(answer)
 
     @function_tool
@@ -497,17 +602,59 @@ class DealerAgent(Agent):
         """
         if car_id not in self._cars:
             raise ToolError(UNKNOWN_CAR)
-        try:
-            car = await asyncio.to_thread(self._offer.get_car, car_id)
-        except OfferUnavailable:
-            raise ToolError(OFFER_ERROR) from None
-        if car is None:
-            name = self._cars.pop(car_id).name
-            raise ToolError(f"{name} nie jest już dostępne. Powiedz to i zaproponuj inne auta.")
+        car = await self._get_available(self._cars[car_id])
+        if self._is_from_list(car_id):
+            self._add_card(car)
+            return to_json(self._describe_card(car))
         # Powrót do auta z ekranu nie zabiera pozostałych kart. Strona sama przeniesie na nie ramkę.
         if car not in self._visible:
             self._show_cards([car], self._others)
         return to_json({"auto": describe(car)})
+
+    @function_tool
+    async def show_other_car(
+        self, brand: Brand | None = None, model: Model | None = None, place: int | None = None
+    ) -> str:
+        """Pokazuje auto z listy „Posiadamy również:” pod kartami albo podaje, co na niej jest.
+
+        Użyj zawsze, gdy klient mówi o liście, np. „to drugie z listy” albo „co jest na dole?”, bo
+        tych aut nie ma w wyniku search_cars. W innych sytuacjach nie używaj.
+
+        Args:
+            brand: Marka, gdy klient ją podał.
+            model: Model bez marki, gdy klient go podał.
+            place: Miejsce na liście, od 1. Ostatnie to -1.
+        """
+        listed = self._others
+
+        def matches(car: Car) -> bool:
+            return brand in (None, car.brand) and model in (None, car.model)
+
+        if place is None:
+            found = [car for car in listed if matches(car)]
+            on_cards = [car for car in self._visible if matches(car)]
+            if not found and len(on_cards) == 1 and (brand or model):
+                # To auto mogło przed chwilą przejść z listy na kartę.
+                found = on_cards
+        else:
+            index = place - 1 if place > 0 else len(listed) + place
+            found = [car for number, car in enumerate(listed) if number == index and matches(car)]
+        if len(found) == 1 and (brand or model or place):
+            car = await self._get_available(found[0])
+            self._add_card(car)
+            return to_json({**self._describe_card(car), "wskazówka": ONE_CAR_HINT})
+        if not listed:
+            return to_json({"wskazówka": NO_LIST})
+        return to_json(
+            {
+                "na_liście": [
+                    {"miejsce": number, "nazwa": car.name, "rocznik": car.year}
+                    for number, car in enumerate(listed, 1)
+                    if car in found or not found
+                ],
+                "wskazówka": CHOOSE_FROM_LIST if found else NOT_ON_LIST,
+            }
+        )
 
     @function_tool
     async def find_drive_times(self, car_id: int, day: str, hour: int | None = None) -> str:
@@ -572,16 +719,15 @@ class DealerAgent(Agent):
     ) -> str:
         if self._ending:
             raise StopResponse
-        this_round = self._booking_round
+        this_round = self._press_round
         work = asyncio.ensure_future(asyncio.to_thread(step, *arguments))
         self._steps.add(work)
         work.add_done_callback(self._steps.discard)
         # Przerwanie wypowiedzi nie zatrzymuje zapisu, więc jego wynik nadal ma znaczenie.
         answer = await asyncio.shield(work)
         # Przycisk naciśnięty w czasie sprawdzania unieważnia także to podsumowanie.
-        if self._booking_round != this_round:
-            self._booking.cancel()
-            self._contact.set_aside()
+        if self._press_round != this_round:
+            self._set_data_aside()
         # Jedno „tak” może dotyczyć tylko jednej rzeczy, więc nowe podsumowanie odkłada drugie.
         elif instead_of is self._contact and self._booking.question:
             self._contact.set_aside()
@@ -616,6 +762,58 @@ class DealerAgent(Agent):
             self._visible_details = details
             self._on_details(details)
 
+    def _is_visible(self, car_id: int) -> bool:
+        return any(car.id == car_id for car in self._visible)
+
+    def _is_from_list(self, car_id: int) -> bool:
+        """Czy auto jest teraz na liście albo właśnie z niej dostało kartę."""
+        return any(car.id == car_id for car in (*self._others, self._added) if car)
+
+    def _card_names(self) -> list[str]:
+        return [car.name for car in self._visible]
+
+    def _describe_card(self, car: Car) -> dict[str, Any]:
+        return {"auto": describe(car), "karty_na_ekranie": self._card_names()}
+
+    async def _get_available(self, car: Car) -> Car:
+        try:
+            found = await asyncio.to_thread(self._offer.get_car, car.id)
+        except OfferUnavailable:
+            raise ToolError(OFFER_ERROR) from None
+        if found is None:
+            self._forget(car.id)
+            raise ToolError(f"{car.name} nie jest już dostępne. Powiedz to i zaproponuj inne auta.")
+        return found
+
+    def _forget(self, car_id: int) -> None:
+        """Auta nie ma już w ofercie, więc znika też z listy."""
+        self._cars.pop(car_id, None)
+        self._listed.pop(car_id, None)
+        others = [car for car in self._others if car.id != car_id]
+        if len(others) < len(self._others):
+            self._others = others
+            self._on_cards(self._visible, others)
+
+    def _add_card(self, car: Car) -> None:
+        """Auto z listy dostaje ostatnią kartę. Poprzednie takie auto wraca na listę."""
+        previous = self._added
+        if self._is_visible(car.id):
+            # Nowa cena musi trafić na kartę, bo agent poda ją na głos.
+            if car not in self._visible:
+                cards = [car if one.id == car.id else one for one in self._visible]
+                self._show_cards(cards, self._others)
+                self._added = car if previous and previous.id == car.id else previous
+            return
+        cards = [one for one in self._visible if one != previous]
+        others = self._others
+        if previous and any(one.id == car.id for one in others):
+            # Zamiana miejsc: pozostałe auta z listy zostają tam, gdzie klient je widział.
+            others = [previous if one.id == car.id else one for one in others]
+        elif previous:
+            others = [*others[: MAX_OTHERS - 1], previous]
+        self._show_cards([*cards, car], others)
+        self._added = car
+
     def _show_cards(self, cars: list[Car], others: list[Car]) -> None:
         """Bez nowych kart ekran się nie zmienia, więc lista też zostaje."""
         if not cars:
@@ -623,6 +821,7 @@ class DealerAgent(Agent):
         on_cards = {car.id: car for car in cars}
         self._cars |= on_cards
         self._visible = cars
+        self._added = None
         self._others = [car for car in others if car.id not in on_cards]
         self._listed |= {car.id: car for car in self._others}
         self._on_cards(cars, self._others)

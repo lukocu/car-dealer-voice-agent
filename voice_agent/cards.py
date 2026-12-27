@@ -1,4 +1,4 @@
-"""Wymiana danych ze stroną klienta: karty, dane do sprawdzenia, „Umów jazdę” i koniec."""
+"""Wymiana danych ze stroną klienta: karty, dane do sprawdzenia, przyciski i koniec."""
 
 import asyncio
 import json
@@ -18,6 +18,7 @@ GET_CURRENT_CARS = "getCurrentCars"
 SHOW_DETAILS = "showDetails"
 GET_CURRENT_DETAILS = "getCurrentDetails"
 BOOK_DRIVE = "bookDrive"
+ASK_CAR = "askCar"
 END_CONVERSATION = "endConversation"
 TIME_LIMIT = "time_limit"
 # Własne kody błędów dla strony. LiveKit zajmuje 1001-1999.
@@ -132,18 +133,18 @@ def read_car_id(payload: str) -> int | None:
     return car_id if type(car_id) is int else None
 
 
-def accept_bookings(room: rtc.Room, start_booking: Callable[[int], Awaitable[bool]]) -> None:
-    """Przycisk „Umów jazdę”. Strona może przysłać cokolwiek, więc dane są sprawdzane."""
+def accept_button(room: rtc.Room, method: str, press: Callable[[int], Awaitable[bool]]) -> None:
+    """Przycisk przy aucie. Strona może przysłać cokolwiek, więc dane są sprawdzane."""
 
-    async def book(data: rtc.RpcInvocationData) -> str:
+    async def answer(data: rtc.RpcInvocationData) -> str:
         car_id = read_car_id(data.payload)
         if car_id is None:
             raise rtc.RpcError(BAD_REQUEST, "Nieprawidłowy numer auta")
-        if not await start_booking(car_id):
-            raise rtc.RpcError(UNKNOWN_CAR, "Tego auta nie było w rozmowie")
+        if not await press(car_id):
+            raise rtc.RpcError(UNKNOWN_CAR, "Tego auta nie ma w rozmowie albo w ofercie")
         return "ok"
 
-    room.local_participant.register_rpc_method(BOOK_DRIVE, book)
+    room.local_participant.register_rpc_method(method, answer)
 
 
 async def tell_time_is_up(room: rtc.Room) -> None:
