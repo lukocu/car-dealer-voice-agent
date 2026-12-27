@@ -1,10 +1,10 @@
 ---
 change_id: access-link
 title: Wejście z linku
-status: impl_reviewed
+status: archived
 created: 2026-12-27
 updated: 2026-12-27
-archived_at: null
+archived_at: 2026-12-27T17:55:22Z
 ---
 
 ## Notes

@@ -44,7 +44,7 @@ Gdy klient chce zapytać o auto po godzinach pracy salonu, nikt nie odbiera. Age
 | F-01 | polish-voice-check | (foundation) zmierzona próba rozmowy po polsku potwierdza jakość, szybkość i koszt | — | FR-002, NFR: czas odpowiedzi, NFR: koszt miesięczny | done |
 | F-02 | visual-direction | (foundation) wybrany kierunek wyglądu na podstawie inspiracji | — | FR-003, Success Criteria: Secondary (UI/UX), NFR: komputer i telefon | done |
 | S-01 | voice-car-search | klient mówi, czego szuka, słyszy 2-3 pasujące auta i widzi ich karty | F-01, F-02, dane 50 aut z folderu `car-sale-ads` | US-01, FR-002, FR-003 | in-progress |
-| S-02 | access-link | klient zaczyna rozmowę z linku z kodem dostępu | S-01 | US-01, FR-001 | in-progress |
+| S-02 | access-link | klient zaczyna rozmowę z linku z kodem dostępu | S-01 | US-01, FR-001 | done |
 | S-03 | no-match-guidance | klient słyszy, że nic nie pasuje, i ustala, z czego może zrezygnować | S-01 | US-02, FR-002 | done |
 | S-04 | test-drive-booking | klient wybiera auto i wolny termin, potwierdza dane i zapisuje jazdę | S-01 | US-01, FR-004, FR-005 | in-progress |
 | S-05 | staff-conversation-view | pracownik loguje się do panelu i czyta zapis rozmowy | S-01 | US-04, FR-007, FR-008 | in-progress |
@@ -131,7 +131,7 @@ Stan kodu na `2026-12-25`, sprawdzony w plikach i potwierdzony przez użytkownik
 - **Blockers:** —
 - **Unknowns:** —
 - **Risk:** Bez limitu rozmów przesłany dalej link mógłby przekroczyć budżet, więc ten element musi być gotowy przed pierwszym pokazem na zewnątrz.
-- **Status:** in-progress
+- **Status:** done
 
 ### S-03: Gdy nic nie pasuje
 
@@ -247,3 +247,4 @@ Stan kodu na `2026-12-25`, sprawdzony w plikach i potwierdzony przez użytkownik
 - **S-06: klient zostawia prośbę o kontakt z człowiekiem, a pracownik widzi ją w panelu.** — Archived 2026-12-27 → `context/archive/2026-12-26-contact-request/`. Lesson: —.
 - **S-07: pracownik widzi przy rozmowie szansę na sprzedaż (gorący, ciepły lub zimny klient) z uzasadnieniem oraz powód, jeśli klient się nie umówił.** — Archived 2026-12-27 → `context/archive/2026-12-27-sales-chance-summary/`. Lesson: —.
 - **S-08: pracownik widzi umówione jazdy w kalendarzu, z którego już korzysta. Wpis znika 7 dni po terminie jazdy.** — Archived 2026-12-27 → `context/archive/2026-12-27-staff-calendar/`. Lesson: —.
+- **S-02: klient zaczyna rozmowę z linku z kodem dostępu, bez zakładania konta. Link pozwala na 5 rozmów i działa 14 dni.** — Archived 2026-12-27 → `context/archive/2026-12-27-access-link/`. Lesson: —.
