@@ -384,14 +384,14 @@ Panel pokazuje aktualny stan jazd i problemy z kalendarzem.
 
 #### Automated
 
-- [ ] 4.1 Stan kalendarza wymaga zalogowania i nie zawiera imienia ani telefonu: `uv run pytest tests/test_staff_api.py`
-- [ ] 4.2 Rozmowa pokazuje aktualny stan jazdy, a starsze zapisy działają jak dotąd: `uv run pytest tests/test_conversations.py tests/test_transcript.py`
-- [ ] 4.3 Typy, styl, testy i budowanie obu stron przechodzą: `npm run check` w `web/`
-- [ ] 4.4 Panel przechodzi testy na komputerze i telefonie, z klawiaturą i dostępnością: `npm run e2e` w `web/`
-- [ ] 4.5 Wszystkie testy Pythona i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .`
+- [x] 4.1 Stan kalendarza wymaga zalogowania i nie zawiera imienia ani telefonu: `uv run pytest tests/test_staff_api.py` — f8a0782
+- [x] 4.2 Rozmowa pokazuje aktualny stan jazdy, a starsze zapisy działają jak dotąd: `uv run pytest tests/test_conversations.py tests/test_transcript.py` — f8a0782
+- [x] 4.3 Typy, styl, testy i budowanie obu stron przechodzą: `npm run check` w `web/` — f8a0782
+- [x] 4.4 Panel przechodzi testy na komputerze i telefonie, z klawiaturą i dostępnością: `npm run e2e` w `web/` — f8a0782
+- [x] 4.5 Wszystkie testy Pythona i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .` — f8a0782
 
 #### Manual
 
-- [ ] 4.6 Komunikaty i trzy stany jazdy są czytelne na komputerze i telefonie
+- [x] 4.6 Komunikaty i trzy stany jazdy są czytelne na komputerze i telefonie — f8a0782
 - [ ] 4.7 Jazda umówiona głosem pojawia się w kalendarzu, a jej przeniesienie i usunięcie widać w panelu
-- [ ] 4.8 Przy odłączonym kalendarzu jazda nadal się zapisuje, panel pokazuje zaległość, a po powrocie wpis się pojawia
+- [x] 4.8 Przy odłączonym kalendarzu jazda nadal się zapisuje, panel pokazuje zaległość, a po powrocie wpis się pojawia — f8a0782
