@@ -337,13 +337,13 @@ Pracownik widzi ocenę i hasło na liście, a uzasadnienia po otwarciu rozmowy. 
 
 #### Automated
 
-- [x] 1.1 Zasady oceny i kontrola odpowiedzi działają bez sieci: `uv run pytest tests/test_rating.py`
-- [x] 1.2 Zestaw rozmów osiąga co najmniej 90% zgodnych ocen i powodów, bez zamian „gorący” z „zimny”: `uv run python -m probe.check_ratings`
-- [x] 1.3 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .`
+- [x] 1.1 Zasady oceny i kontrola odpowiedzi działają bez sieci: `uv run pytest tests/test_rating.py` — c59162f
+- [x] 1.2 Zestaw rozmów osiąga co najmniej 90% zgodnych ocen i powodów, bez zamian „gorący” z „zimny”: `uv run python -m probe.check_ratings` — c59162f
+- [x] 1.3 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .` — c59162f
 
 #### Manual
 
-- [ ] 1.4 Użytkownik czyta kilka ocen zmyślonych rozmów i uznaje je za trafne i zrozumiałe
+- [x] 1.4 Użytkownik czyta kilka ocen zmyślonych rozmów i uznaje je za trafne i zrozumiałe — c59162f
 
 ### Phase 2: Ocena w tle
 
