@@ -50,7 +50,7 @@ Gdy klient chce zapytać o auto po godzinach pracy salonu, nikt nie odbiera. Age
 | S-05 | staff-conversation-view | pracownik loguje się do panelu i czyta zapis rozmowy | S-01 | US-04, FR-007, FR-008 | in-progress |
 | S-06 | contact-request | klient zostawia prośbę o kontakt, a pracownik widzi ją w panelu | S-05 | US-03, FR-006 | done |
 | S-07 | sales-chance-summary | pracownik widzi szansę na sprzedaż z uzasadnieniem i powód braku rezerwacji | S-04, S-05 | US-04, FR-008 | done |
-| S-08 | staff-calendar | pracownik widzi umówione jazdy w swoim kalendarzu | S-04 | US-01, FR-009 | in-progress |
+| S-08 | staff-calendar | pracownik widzi umówione jazdy w swoim kalendarzu | S-04 | US-01, FR-009 | done |
 
 ## Streams
 
@@ -203,7 +203,7 @@ Stan kodu na `2026-12-25`, sprawdzony w plikach i potwierdzony przez użytkownik
 - **Blockers:** —
 - **Unknowns:** —
 - **Risk:** Zewnętrzny kalendarz może chwilowo nie działać, więc stoi po rezerwacji, która musi zapisać się poprawnie także bez niego.
-- **Status:** in-progress
+- **Status:** done
 
 ## Backlog Handoff
 
@@ -246,3 +246,4 @@ Stan kodu na `2026-12-25`, sprawdzony w plikach i potwierdzony przez użytkownik
 - **S-03: klient słyszy wprost, że nie ma takiego auta, i ustala z agentem, z czego może zrezygnować.** — Archived 2026-12-26 → `context/archive/2026-12-26-no-match-guidance/`. Lesson: —.
 - **S-06: klient zostawia prośbę o kontakt z człowiekiem, a pracownik widzi ją w panelu.** — Archived 2026-12-27 → `context/archive/2026-12-26-contact-request/`. Lesson: —.
 - **S-07: pracownik widzi przy rozmowie szansę na sprzedaż (gorący, ciepły lub zimny klient) z uzasadnieniem oraz powód, jeśli klient się nie umówił.** — Archived 2026-12-27 → `context/archive/2026-12-27-sales-chance-summary/`. Lesson: —.
+- **S-08: pracownik widzi umówione jazdy w kalendarzu, z którego już korzysta. Wpis znika 7 dni po terminie jazdy.** — Archived 2026-12-27 → `context/archive/2026-12-27-staff-calendar/`. Lesson: —.
