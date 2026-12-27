@@ -8,6 +8,7 @@ from fastapi import FastAPI, Header, HTTPException, Response
 from fastapi.staticfiles import StaticFiles
 from psycopg_pool import ConnectionPool
 
+from app.calendar_sync import sync_calendar
 from app.cars import create_pool
 from app.cleanup import clean_up
 from app.rater import rate_conversations
@@ -17,6 +18,7 @@ from voice_agent.config import (
     PROJECT_ROOT,
     SESSIONS_DIR,
     ConfigError,
+    calendar_enabled,
     load_allowed_origins,
     load_database_url,
     load_livekit_settings,
@@ -64,6 +66,8 @@ async def lifespan(server: FastAPI) -> AsyncIterator[None]:
     tasks = [asyncio.create_task(clean_every_day())]
     if pool and ratings_enabled():
         tasks.append(asyncio.create_task(rate_conversations(pool)))
+    if pool and calendar_enabled():
+        tasks.append(asyncio.create_task(sync_calendar(pool)))
     yield
     for task in tasks:
         task.cancel()

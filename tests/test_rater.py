@@ -152,7 +152,8 @@ def test_missing_settings_turn_off_only_rating(monkeypatch, caplog):
 
 def test_usage_is_visible_in_server_log():
     code = (
-        "from app import rater; rater.show_usage(); rater.show_usage();"
+        "from app import rater; from app.logs import show_info;"
+        " show_info(rater.logger); show_info(rater.logger);"
         "rater.logger.info('tokeny: 400 + 60')"
     )
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)

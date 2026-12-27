@@ -129,6 +129,19 @@ def test_stopped_database_does_not_keep_old_texts(monkeypatch, tmp_path, caplog)
     assert "Stare prośby o kontakt nie zostały usunięte" in caplog.text
 
 
+def test_calendar_link_outlives_the_drive(database, empty_database_url, tmp_path):
+    """Bez niego dane klienta zostałyby w kalendarzu Google."""
+    insert_drive(database, days_ago=8, car_id=1)
+    database.execute("INSERT INTO calendar_events VALUES (1, 'abcde', now())")
+    database.commit()
+
+    with create_pool(empty_database_url) as pool:
+        clean_up(pool, tmp_path)
+
+    assert database.execute("SELECT count(*) FROM trial_drives").fetchone() == (0,)
+    assert database.execute("SELECT event_id FROM calendar_events").fetchall() == [("abcde",)]
+
+
 @pytest.mark.parametrize("missing", ["trial_drives", "conversations", "contact_requests"])
 def test_one_failed_step_does_not_stop_the_others(database, empty_database_url, tmp_path, missing):
     insert_drive(database, days_ago=8, car_id=1)

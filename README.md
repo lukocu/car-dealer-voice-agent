@@ -145,6 +145,13 @@ Próba dodaje jeden zmyślony wpis, przenosi go i usuwa. Innych wpisów nie zmie
 uv run python -m probe.check_calendar
 ```
 
+Gdy działa strona, każda umówiona jazda pojawia się w kalendarzu zwykle w ciągu minuty. Awaria Google nie przeszkadza w umawianiu, a zaległe wpisy pojawią się po jej ustąpieniu.
+
+- Do Google trafiają: auto, termin, imię i telefon klienta.
+- Po 7 dniach od jazdy program usuwa te dane z wpisu, także z kosza, a potem usuwa wpis. Robi to tylko wtedy, gdy strona działa.
+- Kopie wpisów i wpisy przeniesione do innego kalendarza trzeba usunąć ręcznie.
+- Przed wyłączeniem albo zmianą kalendarza usuń w Google cały kalendarz „Jazdy próbne”, bo program przestanie go czyścić.
+
 `kod 404` oznacza zły identyfikator albo brak udostępnienia, a `kod 403` za małe uprawnienia lub wyłączone API.
 
 ## Rozmowa w przeglądarce

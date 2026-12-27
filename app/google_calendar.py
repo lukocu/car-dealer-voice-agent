@@ -21,6 +21,8 @@ ADDRESS = "https://www.googleapis.com/calendar/v3/calendars"
 TIMEOUT_S = 10
 DRIVE_LENGTH = timedelta(hours=1)
 PAGE_SIZE = 2500
+# Złe konto, za wolno, za dużo zapytań: kolejne zapytanie też się nie uda.
+FAILURE_CODES = (401, 408, 429)
 # Imię i telefon zostają w Google, bo do porównań są niepotrzebne.
 EVENT_FIELDS = "id,etag,status,start"
 ERASED = {"summary": "Usunięta jazda próbna", "description": "", "location": ""}
@@ -37,6 +39,10 @@ class Event:
 
 class CalendarUnavailable(Exception):
     """Kalendarz nie działa. Komunikat to rodzaj lub kod błędu, bez danych klienta."""
+
+
+class EventRefused(CalendarUnavailable):
+    """Google odrzuciło to jedno zapytanie. Inne wpisy mogą działać."""
 
 
 class EventChanged(Exception):
@@ -118,7 +124,9 @@ class GoogleCalendar:
             # Treść błędu zawiera adres, a w nim identyfikator kalendarza.
             raise CalendarUnavailable(type(error).__name__) from None
         if not answer.ok and answer.status_code not in expected:
-            raise CalendarUnavailable(f"kod {answer.status_code}")
+            code = answer.status_code
+            refused = 400 <= code < 500 and code not in FAILURE_CODES
+            raise (EventRefused if refused else CalendarUnavailable)(f"kod {code}")
         return answer
 
 
@@ -138,6 +146,8 @@ def new_event_id() -> str:
 
 
 def term(starts_at: datetime) -> dict[str, Any]:
+    # Baza oddaje czas w swojej strefie, a wpis ma mieć polską.
+    starts_at = starts_at.astimezone(TIMEZONE)
     # Puste `date` zamienia wpis całodniowy z powrotem na godzinny.
     return {
         name: {"dateTime": at.isoformat(), "timeZone": TIMEZONE.key, "date": None}

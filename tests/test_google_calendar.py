@@ -12,6 +12,7 @@ from app.google_calendar import (
     CalendarUnavailable,
     Event,
     EventChanged,
+    EventRefused,
     GoogleCalendar,
     new_event_id,
     open_calendar,
@@ -180,6 +181,7 @@ def test_other_answers_mean_the_calendar_is_unavailable(code, caplog):
         calendar.add("abc", "Škoda", "Anna 601234567", STARTS_AT)
 
     assert str(caught.value) == f"kod {code}"
+    assert isinstance(caught.value, EventRefused) is (code in (403, 404))
     assert caplog.text == ""
 
 
