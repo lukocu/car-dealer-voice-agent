@@ -4,7 +4,7 @@ import { missingDrivesText, MOVE_PROBLEM_TEXT, shortTermText } from "./format.ts
 /** Problemy z kalendarzem. Gdy ich nie ma, nic nie zajmuje miejsca. */
 export function CalendarNotice({ status }: { status: CalendarStatus | null }) {
   if (!status) return null;
-  const { waiting, out_of_date, refused_moves } = status;
+  const { waiting, out_of_date, changes_refused, refused_moves } = status;
   return (
     <>
       <div className="list__alerts" role="status">
@@ -14,6 +14,12 @@ export function CalendarNotice({ status }: { status: CalendarStatus | null }) {
             {out_of_date
               ? "Nie mam połączenia z kalendarzem, więc przeniesienia i odwołania jazd jeszcze nie dotarły."
               : "Program próbuje ponownie."}
+          </p>
+        )}
+        {changes_refused && (
+          <p>
+            Google nie przyjmuje części zmian w kalendarzu, więc mogą w nim zostać stare terminy i dane klientów.
+            Sprawdź, czy program nadal ma prawo zmieniać wydarzenia.
           </p>
         )}
       </div>

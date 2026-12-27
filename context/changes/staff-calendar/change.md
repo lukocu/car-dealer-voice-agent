@@ -1,7 +1,7 @@
 ---
 change_id: staff-calendar
 title: Jazdy w kalendarzu pracownika
-status: implemented
+status: impl_reviewed
 created: 2026-12-27
 updated: 2026-12-27
 archived_at: null

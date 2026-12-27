@@ -316,6 +316,7 @@ def test_calendar_that_is_off_has_no_problems(client, database, monkeypatch):
         "enabled": False,
         "waiting": 0,
         "out_of_date": False,
+        "changes_refused": False,
         "refused_moves": [],
     }
 
@@ -333,6 +334,8 @@ def test_calendar_problems_have_no_client_data(client, database, monkeypatch):
     book_drive(database, 5, 60, **refused_at(NOW - day + timedelta(seconds=1), "closed"))
     book_drive(database, 6, 60, **refused_at(NOW, "car_busy"))
     book_drive(database, 7, 60, **refused_at(NOW - day, "past"))
+    # Ta jazda już się zaczęła.
+    book_drive(database, 0, 60, **refused_at(NOW, "closed"))
     log_in(client)
 
     answer = client.get(CALENDAR)
@@ -359,6 +362,17 @@ def test_calendar_without_answer_for_over_five_minutes_is_out_of_date(
     log_in(client)
 
     assert client.get(CALENDAR).json()["out_of_date"] is out_of_date
+
+
+@pytest.mark.parametrize(("minutes", "shown"), [(None, False), (5, False), (6, True)])
+def test_changes_refused_for_over_five_minutes_are_shown(client, monkeypatch, minutes, shown):
+    since = None if minutes is None else NOW - timedelta(minutes=minutes)
+    monkeypatch.setattr(app.state, "calendar", SyncHealth(NOW, since), raising=False)
+    log_in(client)
+
+    status = client.get(CALENDAR).json()
+
+    assert (status["changes_refused"], status["out_of_date"]) == (shown, False)
 
 
 def test_no_answer_is_kept_by_the_browser(client):

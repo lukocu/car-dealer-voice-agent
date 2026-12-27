@@ -78,6 +78,8 @@ class SyncHealth:
     """Ostatnie udane porównanie, a przed pierwszym start serwera."""
 
     checked_at: datetime
+    # Od kiedy Google bez przerwy odrzuca część zmian, np. po odebraniu uprawnień.
+    refused_since: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -96,6 +98,8 @@ class CalendarStatus:
     # Nadchodzące jazdy, które za długo nie mają wpisu.
     waiting: int = 0
     out_of_date: bool = False
+    # Kalendarz da się odczytać, ale część zmian nie przechodzi, także usuwanie danych.
+    changes_refused: bool = False
     refused_moves: tuple[RefusedMove, ...] = ()
 
 
@@ -203,9 +207,16 @@ class CalendarSync:
         self._remember(
             link, refused_reason=problem.value, refused_starts_at=event.starts_at, refused_at=now
         )
+        with self._connection() as connection:
+            row = connection.execute(
+                "SELECT starts_at FROM trial_drives WHERE id = %s", [link.drive_id]
+            ).fetchone()
+        if row is None:
+            return
+        # Drugi serwer mógł w tym czasie przyjąć inne przeniesienie, więc wraca termin z bazy.
         # Nowszą zmianę pracownika odbierze następne porównanie.
         with suppress(EventChanged):
-            self._calendar.move(event, link.starts_at)
+            self._calendar.move(event, row[0])
 
     def _remember(self, link: Link, **fields: object) -> None:
         names = ", ".join(f"{name} = %s" for name in fields)
@@ -281,13 +292,14 @@ def read_status(pool: ConnectionPool, health: SyncHealth | None, now: datetime) 
         refused = connection.execute(
             "SELECT car_name, starts_at, refused_reason"
             " FROM trial_drives JOIN calendar_events ON drive_id = id"
-            " WHERE refused_at > %s ORDER BY refused_at DESC, id",
-            [now - REFUSAL_SHOWN_FOR],
+            " WHERE refused_at > %s AND starts_at > %s ORDER BY refused_at DESC, id",
+            [now - REFUSAL_SHOWN_FOR, now],
         ).fetchall()
     return CalendarStatus(
         enabled=True,
         waiting=waiting,
         out_of_date=now - health.checked_at > REPORT_AFTER,
+        changes_refused=bool(health.refused_since and now - health.refused_since > REPORT_AFTER),
         refused_moves=tuple(
             RefusedMove(car_name, starts_at, MoveProblem(reason))
             for car_name, starts_at, reason in refused
@@ -334,6 +346,9 @@ async def keep_syncing(sync: CalendarSync, health: SyncHealth) -> None:
             pause = min(max(pause * 2, PAUSE_AFTER_FAILURE_S), LONGEST_PAUSE_S)
         else:
             health.checked_at = datetime.now(TIMEZONE)
+            health.refused_since = (
+                (health.refused_since or health.checked_at) if changes.refused else None
+            )
             pause = CHECK_EVERY_S
             if done := changes.describe():
                 logger.info("Kalendarz: %s", done)

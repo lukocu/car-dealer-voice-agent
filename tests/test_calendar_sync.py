@@ -495,6 +495,23 @@ def test_old_list_does_not_undo_a_newer_move(sync, google, database, booked):
     assert drives(database) == {number: slot_start(TOMORROW, 12)}
 
 
+def test_refused_move_returns_to_the_hour_accepted_by_the_other_server(
+    sync, google, database, booked, monkeypatch
+):
+    number, event_id = booked
+    old_links = sync._links()
+    accepted = slot_start(TOMORROW, 12)
+    sync._drives.move(number, accepted, NOW)
+    drag(google, event_id, slot_start(TOMORROW, 20))
+    with monkeypatch.context() as patch:
+        patch.setattr(sync, "_links", lambda: old_links)
+        assert sync.run(NOW).reverted == 1
+
+    assert shown_at(google, event_id) == accepted
+    assert sync.run(NOW) == NOTHING
+    assert drives(database) == {number: accepted}
+
+
 def test_deleted_event_cancels_the_drive_after_a_minute(sync, google, database, booked):
     number, event_id = booked
     google.change(event_id, status="cancelled")
@@ -641,6 +658,21 @@ def test_only_a_finished_comparison_counts_as_fresh(monkeypatch):
 
     pauses(monkeypatch, NOTHING, health=health)
     assert datetime.now(TIMEZONE) - health.checked_at < timedelta(minutes=1)
+
+
+def test_health_remembers_since_when_changes_are_refused(monkeypatch):
+    health = SyncHealth(NOW, refused_since=NOW)
+
+    # Przerwa w działaniu Google nie znaczy, że zmiany znów przechodzą.
+    outage = calendar_sync.CalendarUnavailable("kod 503")
+    pauses(monkeypatch, Changes(refused=1), outage, Changes(refused=2), health=health)
+    assert health.refused_since == NOW
+
+    pauses(monkeypatch, NOTHING, health=health)
+    assert health.refused_since is None
+
+    pauses(monkeypatch, Changes(refused=1), health=health)
+    assert health.refused_since == health.checked_at
 
 
 def test_log_has_numbers_and_codes_but_no_client_data(monkeypatch, caplog):

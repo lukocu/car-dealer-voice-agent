@@ -150,10 +150,12 @@ Gdy działa strona, każda umówiona jazda pojawia się w kalendarzu zwykle w ci
 Zmiany w kalendarzu działają też w drugą stronę:
 
 - Przeciągnięcie wpisu zmienia termin jazdy. Musi to być pełna, wolna godzina, w której salon jest otwarty. Inaczej wpis wraca na poprzednie miejsce.
+- Dwóch jazd tym samym autem nie da się od razu zamienić godzinami. Najpierw przenieś jedną na wolną godzinę, a każdy następny ruch zrób po około minucie.
 - Usunięcie wpisu odwołuje jazdę i zwalnia godzinę. Przez minutę można je cofnąć, więc inną jazdę przenieś w to miejsce dopiero po około dwóch minutach.
+- Przeniesienie wpisu do innego kalendarza działa jak usunięcie, więc też odwołuje jazdę.
 - Usunięcie wpisu jazdy, która się już odbyła, niczego nie odwołuje.
 - Program nie powiadamia klienta o zmianie. Robi to pracownik.
-- Panel pokazuje przy rozmowie, czy jazda jest umówiona, przeniesiona czy odwołana. Na górze mówi o jazdach bez wpisu, braku połączenia i przeniesieniach, których nie dało się przyjąć.
+- Panel pokazuje przy rozmowie, czy jazda jest umówiona, przeniesiona czy odwołana. Na górze mówi o jazdach bez wpisu, braku połączenia, zmianach odrzucanych przez Google i przeniesieniach, których nie dało się przyjąć.
 - Wpisy dodane ręcznie nie tworzą jazd, a zmiana tytułu, opisu lub długości nie zmienia danych jazdy.
 
 Dane klientów w kalendarzu:

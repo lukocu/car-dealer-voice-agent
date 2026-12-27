@@ -6,7 +6,7 @@ import type { CalendarStatus, ContactRequest, Conversation, ConversationRow, Dri
 const NOW = new Date("2026-01-08T15:00:00+01:00");
 const PHONE = "500100200";
 const DRIVE: DriveTerm = { car_name: "Kia Sportage", starts_at: "2026-01-10T10:00:00+01:00", state: "booked" };
-const CALENDAR: CalendarStatus = { enabled: true, waiting: 0, out_of_date: false, refused_moves: [] };
+const CALENDAR: CalendarStatus = { enabled: true, waiting: 0, out_of_date: false, changes_refused: false, refused_moves: [] };
 const CREDIT: ContactRequest = {
   id: 3,
   client_name: "Marek",
@@ -505,6 +505,7 @@ test.describe("kalendarz", () => {
     ["jedna jazda czeka", { waiting: 1 }, "1 jazdy nie ma jeszcze w kalendarzu. Program próbuje ponownie."],
     ["dwie jazdy czekają", { waiting: 2 }, "2 jazd nie ma jeszcze w kalendarzu. Program próbuje ponownie."],
     ["kalendarz nie odpowiada", { out_of_date: true }, "Nie mam połączenia z kalendarzem, więc przeniesienia i odwołania jazd jeszcze nie dotarły."],
+    ["Google odrzuca zmiany", { changes_refused: true }, "Google nie przyjmuje części zmian w kalendarzu, więc mogą w nim zostać stare terminy i dane klientów. Sprawdź, czy program nadal ma prawo zmieniać wydarzenia."],
     ["obie rzeczy naraz", { waiting: 5, out_of_date: true }, "5 jazd nie ma jeszcze w kalendarzu. Nie mam połączenia z kalendarzem, więc przeniesienia i odwołania jazd jeszcze nie dotarły."],
   ];
   for (const [name, problem, text] of PROBLEMS) {

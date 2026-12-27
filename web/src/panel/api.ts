@@ -104,6 +104,8 @@ export interface CalendarStatus {
   /** Jazdy, które za długo nie mają wpisu w kalendarzu. */
   waiting: number;
   out_of_date: boolean;
+  /** Google odrzuca część zmian, także usuwanie danych klientów. */
+  changes_refused: boolean;
   refused_moves: RefusedMove[];
 }
 
