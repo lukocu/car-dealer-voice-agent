@@ -305,14 +305,14 @@ Migracja tylko dodaje tabele i nie zmienia istniejących danych. Po fazie 3 doty
 
 #### Automated
 
-- [x] 1.1 Agent uprzedza, żegna się i kończy na czas, także przy zawieszonym głosie
-- [x] 1.2 Pożegnanie zgadza się ze stanem danych, a trwający zapis się kończy
-- [x] 1.3 Strona odróżnia limit czasu od awarii
-- [x] 1.4 Wszystkie testy i kontrola stylu przechodzą
+- [x] 1.1 Agent uprzedza, żegna się i kończy na czas, także przy zawieszonym głosie — cfa1ce8
+- [x] 1.2 Pożegnanie zgadza się ze stanem danych, a trwający zapis się kończy — cfa1ce8
+- [x] 1.3 Strona odróżnia limit czasu od awarii — cfa1ce8
+- [x] 1.4 Wszystkie testy i kontrola stylu przechodzą — cfa1ce8
 
 #### Manual
 
-- [x] 1.5 W rozmowie z limitem skróconym tylko na czas próby zapowiedź i pożegnanie brzmią naturalnie, a strona pokazuje właściwy koniec
+- [x] 1.5 W rozmowie z limitem skróconym tylko na czas próby zapowiedź i pożegnanie brzmią naturalnie, a strona pokazuje właściwy koniec — cfa1ce8
 
 ### Phase 2: Linki w panelu
 
