@@ -50,7 +50,7 @@ Gdy klient chce zapytać o auto po godzinach pracy salonu, nikt nie odbiera. Age
 | S-05 | staff-conversation-view | pracownik loguje się do panelu i czyta zapis rozmowy | S-01 | US-04, FR-007, FR-008 | in-progress |
 | S-06 | contact-request | klient zostawia prośbę o kontakt, a pracownik widzi ją w panelu | S-05 | US-03, FR-006 | done |
 | S-07 | sales-chance-summary | pracownik widzi szansę na sprzedaż z uzasadnieniem i powód braku rezerwacji | S-04, S-05 | US-04, FR-008 | done |
-| S-08 | staff-calendar | pracownik widzi umówione jazdy w swoim kalendarzu | S-04 | US-01, FR-009 | proposed |
+| S-08 | staff-calendar | pracownik widzi umówione jazdy w swoim kalendarzu | S-04 | US-01, FR-009 | in-progress |
 
 ## Streams
 
@@ -203,7 +203,7 @@ Stan kodu na `2026-12-25`, sprawdzony w plikach i potwierdzony przez użytkownik
 - **Blockers:** —
 - **Unknowns:** —
 - **Risk:** Zewnętrzny kalendarz może chwilowo nie działać, więc stoi po rezerwacji, która musi zapisać się poprawnie także bez niego.
-- **Status:** proposed
+- **Status:** in-progress
 
 ## Backlog Handoff
 
@@ -218,7 +218,7 @@ Stan kodu na `2026-12-25`, sprawdzony w plikach i potwierdzony przez użytkownik
 | S-05 | staff-conversation-view | Panel pracownika z zapisem rozmowy | no | Czeka na S-01 |
 | S-06 | contact-request | Prośba o kontakt z człowiekiem | no | Czeka na S-05 |
 | S-07 | sales-chance-summary | Szansa na sprzedaż i powód braku rezerwacji | no | Czeka na S-04 i S-05 |
-| S-08 | staff-calendar | Umówione jazdy w kalendarzu pracownika | no | Czeka na S-04 |
+| S-08 | staff-calendar | Umówione jazdy w kalendarzu pracownika | yes | Plan gotowy: `context/changes/staff-calendar/plan.md` |
 
 ## Open Roadmap Questions
 

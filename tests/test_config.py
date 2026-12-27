@@ -2,7 +2,14 @@ from pathlib import Path
 
 import pytest
 
-from voice_agent.config import ConfigError, load_allowed_origins, load_settings, ratings_enabled
+from voice_agent.config import (
+    ConfigError,
+    calendar_enabled,
+    load_allowed_origins,
+    load_calendar_settings,
+    load_settings,
+    ratings_enabled,
+)
 
 
 @pytest.fixture
@@ -73,3 +80,25 @@ def test_own_page_addresses_are_added_to_local_ones():
     assert "*" not in local
     added = load_allowed_origins({"ALLOWED_ORIGINS": "https://a.test, https://b.test,"}) - local
     assert added == {"https://a.test", "https://b.test"}
+
+
+def test_empty_or_zero_calendar_is_off():
+    for env in ({}, {"GOOGLE_CALENDAR_ID": " "}, {"GOOGLE_CALENDAR_ID": " 0 "}):
+        assert not calendar_enabled(env)
+    assert calendar_enabled({"GOOGLE_CALENDAR_ID": "jazdy@test"})
+
+
+def test_tests_never_use_the_real_calendar():
+    assert not calendar_enabled()
+
+
+def test_calendar_needs_only_its_own_fields_and_hides_the_address(env):
+    names = ("DEEPGRAM_API_KEY", "GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION")
+    env = {name: value for name, value in env.items() if name not in names}
+
+    settings = load_calendar_settings(env | {"GOOGLE_CALENDAR_ID": "jazdy@test"})
+
+    assert settings.calendar_id == "jazdy@test"
+    assert "jazdy@test" not in repr(settings)
+    with pytest.raises(ConfigError, match="GOOGLE_CALENDAR_ID"):
+        load_calendar_settings(env)

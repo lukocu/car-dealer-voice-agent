@@ -16,6 +16,8 @@ from voice_agent.config import ConfigError, load_database_url
 TEST_DATABASE = os.getenv("TEST_DATABASE", "car_dealer_test")
 # Testy uruchamiają prawdziwy serwer, a on nie może wysyłać rozmów do AI.
 os.environ["RATE_CONVERSATIONS"] = "0"
+# Nie może też dotknąć prawdziwego kalendarza pracownika.
+os.environ["GOOGLE_CALENDAR_ID"] = "0"
 CARS_FILE = Path(__file__).parent / "fixtures" / "cars.json"
 
 

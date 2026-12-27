@@ -130,6 +130,23 @@ Sprawdzenie prawdziwych usług (zużywa ułamek centa):
 uv run python -m probe.check_services
 ```
 
+## Kalendarz pracownika
+
+Program łączy się z osobnym kalendarzem Google „Jazdy próbne” tym samym kontem usługi co głos. Bez tego ustawienia reszta działa normalnie.
+
+1. W projekcie Google Cloud włącz Google Calendar API. Jest bezpłatne.
+2. Na komputerze otwórz [Kalendarz Google](https://calendar.google.com) i utwórz kalendarz „Jazdy próbne”.
+3. W ustawieniach tego kalendarza, w części „Udostępnione dla”, dodaj adres konta usługi (pole `client_email` w `secrets/voice-agent.json`) z prawem „Wprowadzanie zmian i wyświetlanie szczegółów wydarzeń”.
+4. Z części „Integrowanie kalendarza” skopiuj identyfikator kalendarza do `GOOGLE_CALENDAR_ID` w `.env`. Puste pole lub `0` wyłącza kalendarz.
+
+Próba dodaje jeden zmyślony wpis, przenosi go i usuwa. Innych wpisów nie zmienia:
+
+```
+uv run python -m probe.check_calendar
+```
+
+`kod 404` oznacza zły identyfikator albo brak udostępnienia, a `kod 403` za małe uprawnienia lub wyłączone API.
+
 ## Rozmowa w przeglądarce
 
 Dźwięk między stroną a agentem przenosi [LiveKit Cloud](https://cloud.livekit.io). Darmowy plan wystarcza do prób.

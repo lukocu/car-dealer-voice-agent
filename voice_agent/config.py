@@ -35,6 +35,13 @@ class LiveKitSettings:
     api_secret: str = field(repr=False)
 
 
+@dataclass(frozen=True)
+class CalendarSettings:
+    google_credentials_file: Path
+    # Może zawierać adres e-mail pracownika.
+    calendar_id: str = field(repr=False)
+
+
 def read_env() -> dict[str, str | None]:
     """Czyta `.env`. Zmienne systemowe mają pierwszeństwo."""
     system = {name: value for name, value in os.environ.items() if value.strip()}
@@ -74,6 +81,28 @@ def ratings_enabled(env: Mapping[str, str | None] | None = None) -> bool:
     return value.strip() in ("", "1")
 
 
+def calendar_enabled(env: Mapping[str, str | None] | None = None) -> bool:
+    """Puste lub `0` wyłącza. Pusta zmienna systemowa nie przesłania `.env`, a `0` tak."""
+    value = (read_env() if env is None else env).get("GOOGLE_CALENDAR_ID") or ""
+    return value.strip() not in ("", "0")
+
+
+def load_calendar_settings(env: Mapping[str, str | None] | None = None) -> CalendarSettings:
+    values = require(env, "GOOGLE_CALENDAR_ID", "GOOGLE_APPLICATION_CREDENTIALS")
+    return CalendarSettings(
+        google_credentials_file=find_credentials(values["GOOGLE_APPLICATION_CREDENTIALS"]),
+        calendar_id=values["GOOGLE_CALENDAR_ID"],
+    )
+
+
+def find_credentials(path: str) -> Path:
+    # Ścieżka względna liczy się od folderu projektu, nie od miejsca uruchomienia.
+    file = PROJECT_ROOT / path
+    if not file.is_file():
+        raise ConfigError("GOOGLE_APPLICATION_CREDENTIALS nie wskazuje istniejącego pliku")
+    return file
+
+
 def load_settings(env: Mapping[str, str | None] | None = None) -> Settings:
     values = require(
         env,
@@ -82,15 +111,9 @@ def load_settings(env: Mapping[str, str | None] | None = None) -> Settings:
         "GOOGLE_CLOUD_PROJECT",
         "GOOGLE_CLOUD_LOCATION",
     )
-
-    # Ścieżka względna liczy się od folderu projektu, nie od miejsca uruchomienia.
-    credentials_file = PROJECT_ROOT / values["GOOGLE_APPLICATION_CREDENTIALS"]
-    if not credentials_file.is_file():
-        raise ConfigError("GOOGLE_APPLICATION_CREDENTIALS nie wskazuje istniejącego pliku")
-
     return Settings(
         deepgram_api_key=values["DEEPGRAM_API_KEY"],
-        google_credentials_file=credentials_file,
+        google_credentials_file=find_credentials(values["GOOGLE_APPLICATION_CREDENTIALS"]),
         google_cloud_project=values["GOOGLE_CLOUD_PROJECT"],
         google_cloud_location=values["GOOGLE_CLOUD_LOCATION"],
     )
