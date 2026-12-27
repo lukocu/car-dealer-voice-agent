@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { listConversations, logIn, logOut, readConversation, setContactHandled } from "./api.ts";
+import { createLink, disableLink, listConversations, logIn, logOut, readConversation, setContactHandled } from "./api.ts";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -55,4 +55,24 @@ test("zmiana prośby wysyła tylko jej numer i nowy stan", async () => {
   const [address, options] = fetch.mock.calls[0]!;
   expect(address).toBe("/api/staff/contacts/3/handled");
   expect(options).toMatchObject({ method: "PUT", body: '{"handled":false}' });
+});
+
+test("nowy link wysyła tylko podpis i zwraca kod", async () => {
+  const link = { id: 3, label: "Zofia", code: "zmyslony" };
+  const fetch = answerWith(201, link);
+  expect(await createLink("Zofia")).toEqual({ data: link });
+
+  const [address, options] = fetch.mock.calls[0]!;
+  expect(address).toBe("/api/staff/links");
+  expect(options).toMatchObject({ method: "POST", body: '{"label":"Zofia"}' });
+});
+
+test("wyłączenie wysyła tylko numer linku", async () => {
+  const fetch = answerWith(204);
+  expect(await disableLink(3)).toEqual({ data: undefined });
+
+  const [address, options] = fetch.mock.calls[0]!;
+  expect(address).toBe("/api/staff/links/3/disabled");
+  expect(options.method).toBe("PUT");
+  expect(options.body).toBeUndefined();
 });

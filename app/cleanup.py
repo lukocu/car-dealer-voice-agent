@@ -1,4 +1,4 @@
-"""Usuwanie danych klientów po 7 dniach: rozmów, jazd i próśb o kontakt.
+"""Usuwanie danych klientów po 7 dniach: rozmów, jazd, próśb o kontakt i linków.
 
 Usuwa też wygasłe sesje panelu.
 """
@@ -15,6 +15,7 @@ from app.calendar_rules import TIMEZONE
 from app.contacts import ContactStore, ContactsUnavailable
 from app.conversations import ConversationStore, ConversationsUnavailable
 from app.drives import DriveStore, DrivesUnavailable
+from app.links import AccessLinksUnavailable, LinkStore
 from app.staff import StaffStore, StaffUnavailable
 
 TEXT_DAYS = 7
@@ -43,6 +44,10 @@ def clean_up(pool: ConnectionPool, sessions_dir: Path) -> None:
         ContactStore(pool).delete_old(now)
     except ContactsUnavailable:
         logger.error("Stare prośby o kontakt nie zostały usunięte, następna próba później")
+    try:
+        LinkStore(pool).delete_old(now)
+    except AccessLinksUnavailable:
+        logger.error("Stare linki nie zostały usunięte, następna próba później")
     try:
         StaffStore(pool).delete_expired(now)
     except StaffUnavailable:

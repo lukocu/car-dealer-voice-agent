@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef } from "react";
-import { conversationAddress } from "./address.ts";
+import { conversationAddress, LINKS_ADDRESS, type Place, placeAddress } from "./address.ts";
 import type { ConversationRow } from "./api.ts";
 import { LevelTag } from "./Chance.tsx";
 import { dayText, DRIVE_TEXT, lengthText, REASON_TEXT, shortTermText, timeText } from "./format.ts";
@@ -10,7 +10,7 @@ interface ListProps {
   /** `null`, gdy rozmów nie udało się jeszcze pobrać. */
   rows: ConversationRow[] | null;
   now: Date;
-  openId: number | null;
+  place: Place;
   stale: boolean;
   contactsStale: boolean;
   calendarStale: boolean;
@@ -33,25 +33,25 @@ function groupByDay(rows: ConversationRow[], now: Date) {
 }
 
 export function ConversationList(props: ListProps) {
-  const { rows, now, openId, stale, contactsStale, calendarStale } = props;
+  const { rows, now, place, stale, contactsStale, calendarStale } = props;
   const { logOutFailed, onLogOut, onRetry, children } = props;
   const list = useRef<HTMLElement>(null);
-  const previousId = useRef(openId);
+  const previous = useRef(place);
   const clicked = useRef<HTMLElement | null>(null);
 
-  // Po powrocie z rozmowy zaznaczenie wraca na link, który ją otworzył, albo na jej wiersz.
+  // Po powrocie zaznaczenie wraca na link, który otworzył rozmowę lub zakładkę, albo na wiersz rozmowy.
   useEffect(() => {
-    if (openId === null && previousId.current !== null) {
-      const address = conversationAddress(previousId.current);
+    if (place === null && previous.current !== null) {
+      const address = placeAddress(previous.current);
       const link = clicked.current;
       const back =
         link?.isConnected && link.getAttribute("href") === address
           ? link
-          : list.current?.querySelector<HTMLElement>(`.row[href="${address}"]`);
+          : list.current?.querySelector<HTMLElement>(`.row[href="${address}"], .list__head [href="${address}"]`);
       back?.focus();
     }
-    previousId.current = openId;
-  }, [openId]);
+    previous.current = place;
+  }, [place]);
 
   return (
     <section
@@ -64,6 +64,9 @@ export function ConversationList(props: ListProps) {
     >
       <header className="list__head">
         <h1 id="list-title">Rozmowy</h1>
+        <a className="quiet-button" href={LINKS_ADDRESS} aria-current={place === "links" ? "page" : undefined}>
+          Linki
+        </a>
         <button type="button" className="quiet-button" onClick={onLogOut}>
           Wyloguj
         </button>
@@ -94,7 +97,7 @@ export function ConversationList(props: ListProps) {
           <ul>
             {group.rows.map((row) => (
               <li key={row.id}>
-                <Row row={row} open={row.id === openId} />
+                <Row row={row} open={row.id === place} />
               </li>
             ))}
           </ul>

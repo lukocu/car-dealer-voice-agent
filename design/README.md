@@ -88,6 +88,7 @@ Osobna strona `/panel/`, z tymi samymi kolorami i czcionką. Kod: `web/src/panel
 - Urwana wypowiedź ma dopisek „przerwane”. Zmyślona rozmowa ma napis „Przykład”, a jej numeru nie da się kliknąć.
 - Wczytywanie, pusta lista, brak rozmowy i awaria mają osobne napisy. Awaria nigdy nie wygląda jak pusta lista.
 - Po powrocie z rozmowy zaznaczenie wraca na link, który ją otworzył.
+- Zakładka „Linki” zajmuje miejsce otwartej rozmowy, a lista rozmów zostaje obok. Nowy link jest w jasnozielonym polu z przyciskiem „Kopiuj” i znika po wyjściu z zakładki. Stan linku to słowo, a zielone tło ma tylko „Działa”. Wyłączenie wymaga drugiego kliknięcia.
 
 ## Ruch
 

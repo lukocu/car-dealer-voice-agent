@@ -17,6 +17,7 @@ from app.cleanup import clean_up, forget_old_texts
 from voice_agent.config import PROJECT_ROOT, ConfigError
 from voice_agent.metrics import SessionRecorder
 
+CLEANED = ("trial_drives", "conversations", "contact_requests", "access_links")
 NO_DATABASE = "postgresql://nikt@127.0.0.1:1/brak"
 
 
@@ -89,6 +90,16 @@ def insert_contact(database, days_ago):
     )
 
 
+def insert_link(database, days_ago):
+    """Link wyłączony przed podaną liczbą dni."""
+    ended_at = datetime.now(TIMEZONE) - timedelta(days=days_ago)
+    database.execute(
+        "INSERT INTO access_links (label, code_hash, created_at, expires_at, disabled_at)"
+        " VALUES ('Zofia', sha256(%s), %s, %s, %s)",
+        [str(days_ago).encode(), ended_at, ended_at + timedelta(days=14), ended_at],
+    )
+
+
 def test_cleaning_removes_old_data_of_every_kind(database, empty_database_url, tmp_path):
     insert_drive(database, days_ago=7, car_id=1)
     insert_drive(database, days_ago=8, car_id=2)
@@ -97,6 +108,8 @@ def test_cleaning_removes_old_data_of_every_kind(database, empty_database_url, t
     insert_conversation(database, days_ago=8, is_example=True)
     insert_contact(database, days_ago=6)
     insert_contact(database, days_ago=8)
+    insert_link(database, days_ago=6)
+    insert_link(database, days_ago=8)
     database.execute(
         "INSERT INTO staff_sessions (token_hash, expires_at) VALUES"
         " (sha256('a'), now() - interval '1 minute'), (sha256('b'), now() + interval '1 hour')"
@@ -110,6 +123,7 @@ def test_cleaning_removes_old_data_of_every_kind(database, empty_database_url, t
     assert database.execute("SELECT car_id FROM trial_drives").fetchall() == [(1,)]
     assert database.execute("SELECT id FROM conversations ORDER BY id").fetchall() == [(1,), (3,)]
     assert database.execute("SELECT id FROM contact_requests").fetchall() == [(1,)]
+    assert database.execute("SELECT id FROM access_links").fetchall() == [(1,)]
     assert database.execute("SELECT token_hash = sha256('b') FROM staff_sessions").fetchall() == [
         (True,)
     ]
@@ -127,6 +141,7 @@ def test_stopped_database_does_not_keep_old_texts(monkeypatch, tmp_path, caplog)
     assert "Stare jazdy nie zostały usunięte" in caplog.text
     assert "Stare rozmowy nie zostały usunięte" in caplog.text
     assert "Stare prośby o kontakt nie zostały usunięte" in caplog.text
+    assert "Stare linki nie zostały usunięte" in caplog.text
 
 
 def test_calendar_link_outlives_the_drive(database, empty_database_url, tmp_path):
@@ -142,18 +157,19 @@ def test_calendar_link_outlives_the_drive(database, empty_database_url, tmp_path
     assert database.execute("SELECT event_id FROM calendar_events").fetchall() == [("abcde",)]
 
 
-@pytest.mark.parametrize("missing", ["trial_drives", "conversations", "contact_requests"])
+@pytest.mark.parametrize("missing", CLEANED)
 def test_one_failed_step_does_not_stop_the_others(database, empty_database_url, tmp_path, missing):
     insert_drive(database, days_ago=8, car_id=1)
     insert_conversation(database, days_ago=8)
     insert_contact(database, days_ago=8)
+    insert_link(database, days_ago=8)
     database.execute(f"DROP TABLE {missing} CASCADE")
     database.commit()
 
     with create_pool(empty_database_url) as pool:
         clean_up(pool, tmp_path)
 
-    for other in {"trial_drives", "conversations", "contact_requests"} - {missing}:
+    for other in {*CLEANED} - {missing}:
         assert database.execute(f"SELECT count(*) FROM {other}").fetchone() == (0,)
 
 

@@ -1,5 +1,5 @@
 /** Napisy panelu. Daty są zawsze w czasie salonu, także gdy telefon ma inną strefę. */
-import type { DriveState, Level, MoveProblem, Reason } from "./api.ts";
+import type { DriveState, Level, LinkState, MoveProblem, Reason } from "./api.ts";
 
 const TIME_ZONE = "Europe/Warsaw";
 const format = (options: Intl.DateTimeFormatOptions) =>
@@ -81,3 +81,10 @@ export const MOVE_PROBLEM_TEXT: Record<MoveProblem, string> = {
 /** Po „nie ma” liczby od dwóch w górę mają zawsze tę samą formę: „2 jazd”, „22 jazd”. */
 export const missingDrivesText = (count: number) =>
   `${count} ${count === 1 ? "jazdy" : "jazd"} nie ma jeszcze w kalendarzu.`;
+
+export const LINK_TEXT: Record<LinkState, string> = {
+  active: "Działa",
+  used_up: "Wykorzystany",
+  expired: "Wygasł",
+  disabled: "Wyłączony",
+};

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { LIST_ADDRESS, useOpenConversation } from "./address.ts";
+import { LIST_ADDRESS, usePlace } from "./address.ts";
 import {
   type CalendarStatus,
   type ContactRow,
@@ -13,6 +13,7 @@ import { CalendarNotice } from "./CalendarNotice.tsx";
 import { ContactList } from "./ContactList.tsx";
 import { ConversationList } from "./ConversationList.tsx";
 import { ConversationPage } from "./ConversationPage.tsx";
+import { LinksPage } from "./LinksPage.tsx";
 import { StateBox } from "./StateBox.tsx";
 
 /** Nowa rozmowa pojawia się sama, a po końcu sesji treść znika z ekranu bez klikania. */
@@ -37,7 +38,7 @@ export function Workspace({ onLeave }: { onLeave: (expired: boolean) => void }) 
   const changeCount = useRef(0);
   const loaded = useRef(false);
   const present = useRef(true);
-  const openId = useOpenConversation();
+  const place = usePlace();
 
   const refresh = useCallback(async () => {
     const before = changeCount.current;
@@ -118,15 +119,15 @@ export function Workspace({ onLeave }: { onLeave: (expired: boolean) => void }) 
   }
 
   // Zmiana jazdy w kalendarzu albo prośby na liście odświeża też otwartą rozmowę.
-  const openDrives = shown.rows?.find(({ id }) => id === openId)?.drives;
+  const openDrives = shown.rows?.find(({ id }) => id === place)?.drives;
   const version = `${changes} ${JSON.stringify(openDrives)}`;
 
   return (
-    <main className="workspace" data-open={openId !== null}>
+    <main className="workspace" data-open={place !== null}>
       <ConversationList
         rows={shown.rows}
         now={shown.readAt}
-        openId={openId}
+        place={place}
         stale={shown.rowsFailed}
         contactsStale={shown.contactsFailed}
         calendarStale={shown.calendarFailed}
@@ -144,14 +145,15 @@ export function Workspace({ onLeave }: { onLeave: (expired: boolean) => void }) 
         />
       </ConversationList>
       <div className="workspace__page">
-        {openId !== null ? (
-          <ConversationPage key={openId} id={openId} version={version} onExpired={expire} />
-        ) : (
+        {place === "links" && <LinksPage onExpired={expire} />}
+        {typeof place === "number" && (
+          <ConversationPage key={place} id={place} version={version} onExpired={expire} />
+        )}
+        {place === null &&
           shown.rows &&
           shown.rows.length > 0 && (
             <StateBox title="Wybierz rozmowę" text="Pokażę tu cały zapis i umówioną jazdę." />
-          )
-        )}
+          )}
       </div>
     </main>
   );

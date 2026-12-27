@@ -20,6 +20,7 @@ from app.conversations import (
     ConversationStore,
     ConversationsUnavailable,
 )
+from app.links import AccessLink, AccessLinksUnavailable, InvalidLabel, LinkStore, NewLink
 from app.staff import (
     SESSION_LIFETIME,
     FailedLogins,
@@ -38,6 +39,7 @@ DATABASE_FAILURES = (
     ConversationsUnavailable,
     ContactsUnavailable,
     LinksUnavailable,
+    AccessLinksUnavailable,
 )
 
 
@@ -50,7 +52,7 @@ class PrivateRoute(APIRoute):
         async def run(request: Request) -> Response:
             try:
                 response = await handle(request)
-            except RequestValidationError:
+            except (RequestValidationError, InvalidLabel):
                 response = problem(422, "Niepoprawne dane")
             except DATABASE_FAILURES:
                 response = problem(503, "Baza chwilowo nie działa")
@@ -191,3 +193,20 @@ def set_contact_handled(
 ) -> None:
     if not ContactStore(pool).set_handled(number, handled, clock()):
         raise HTTPException(404, NO_CONTACT)
+
+
+@router.get("/links")
+def list_links(pool: Pool) -> list[AccessLink]:
+    return LinkStore(pool).list(clock())
+
+
+@router.post("/links", status_code=201, dependencies=[Depends(require_our_page)])
+def create_link(pool: Pool, label: Annotated[str, Body(embed=True)]) -> NewLink:
+    """Jedyna odpowiedź z kodem."""
+    return LinkStore(pool).create(label, clock())
+
+
+@router.put("/links/{number}/disabled", status_code=204, dependencies=[Depends(require_our_page)])
+def disable_link(pool: Pool, number: int) -> None:
+    if not LinkStore(pool).disable(number, clock()):
+        raise HTTPException(404, "Nie ma takiego linku")

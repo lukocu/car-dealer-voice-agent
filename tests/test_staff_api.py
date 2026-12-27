@@ -13,6 +13,7 @@ from app.calendar_sync import SyncHealth
 from app.cars import create_pool
 from app.contacts import ContactStore
 from app.conversations import BookedDrive, ConversationStore, Message
+from app.links import LinkStore
 from app.main import app
 from app.rating import Rating
 from app.staff import StaffStore
@@ -26,6 +27,7 @@ LOGOUT = "/api/staff/logout"
 LIST = "/api/staff/conversations"
 CONTACTS = "/api/staff/contacts"
 CALENDAR = "/api/staff/calendar"
+LINKS = "/api/staff/links"
 
 
 @pytest.fixture
@@ -91,6 +93,8 @@ def test_every_staff_address_except_login_needs_a_session(client, pool):
     address = f"{CONTACTS}/{contact}/handled"
     assert client.put(address, json=handled, headers=OUR_PAGE).status_code == 401
     assert ContactStore(pool).get(contact, NOW).handled_at is None
+    assert client.post(LINKS, json={"label": "Zofia"}, headers=OUR_PAGE).status_code == 401
+    assert LinkStore(pool).list(NOW) == []
 
 
 def test_session_ends_after_logout_time_and_pin_change(client, pool, monkeypatch):
@@ -286,6 +290,60 @@ def test_unknown_conversation_is_not_found(client, number):
     assert client.get(f"{LIST}/{number}").status_code == 404
 
 
+def create_link(client, label="Zofia", headers=OUR_PAGE):
+    return client.post(LINKS, json={"label": label}, headers=headers)
+
+
+def test_only_the_answer_to_creating_has_the_code(client, pool):
+    log_in(client)
+
+    created = create_link(client, "  Zofia ")
+    rows = client.get(LINKS)
+
+    link = created.json()
+    code = link.pop("code")
+    assert (created.status_code, created.headers["cache-control"]) == (201, "no-store")
+    assert LinkStore(pool).find(code, NOW).id == link["id"]
+    assert (link["label"], link["state"], link["remaining"]) == ("Zofia", "active", 5)
+    (row,) = rows.json()
+    assert (row.keys(), row["id"]) == (link.keys(), link["id"])
+    assert datetime.fromisoformat(row["expires_at"]) == NOW + timedelta(days=14)
+    assert code not in rows.text
+
+
+def test_link_can_be_disabled_twice(client):
+    log_in(client)
+    number = create_link(client).json()["id"]
+
+    for _ in range(2):
+        answer = client.put(f"{LINKS}/{number}/disabled", headers=OUR_PAGE)
+        assert (answer.status_code, answer.headers["cache-control"]) == (204, "no-store")
+        assert client.get(LINKS).json()[0]["state"] == "disabled"
+    for unknown in (number + 1, 0, -1, 2**63, "9" * 60):
+        answer = client.put(f"{LINKS}/{unknown}/disabled", headers=OUR_PAGE)
+        assert answer.status_code == 404
+
+
+@pytest.mark.parametrize("headers", [{}, {"Origin": "https://obca.example"}])
+def test_foreign_page_cannot_create_or_disable_a_link(client, headers):
+    log_in(client)
+    number = create_link(client).json()["id"]
+
+    assert create_link(client, headers=headers).status_code == 403
+    assert client.put(f"{LINKS}/{number}/disabled", headers=headers).status_code == 403
+    assert [link["state"] for link in client.get(LINKS).json()] == ["active"]
+
+
+@pytest.mark.parametrize("label", ["", "  ", "Zofia" * 13, None, 5, ["Zofia"]])
+def test_wrong_label_is_refused_without_repeating_it(client, label):
+    log_in(client)
+
+    answer = create_link(client, label)
+
+    assert (answer.status_code, answer.json()) == (422, {"detail": "Niepoprawne dane"})
+    assert client.get(LINKS).json() == []
+
+
 def book_drive(database, days, minutes_ago, **link):
     """Jazda zapisana przed podaną liczbą minut, z wpisem w podanym stanie."""
     (number,) = database.execute(
@@ -416,6 +474,7 @@ def test_panel_without_a_pin_is_closed(client, database):
         ("conversations", LIST),
         ("contact_requests", CONTACTS),
         ("calendar_events", CALENDAR),
+        ("access_links", LINKS),
     ],
 )
 def test_failed_database_gives_a_short_answer(client, database, monkeypatch, table, address):

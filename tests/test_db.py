@@ -92,6 +92,7 @@ def test_migrations_run_once(empty_database_url):
             "006_conversation_ratings.sql",
             "007_calendar_events.sql",
             "008_calendar_changes.sql",
+            "009_access_links.sql",
         ]
         assert migrate(connection) == []
 

@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page, type Route } from "@playwright/test";
-import type { CalendarStatus, ContactRequest, Conversation, ConversationRow, DriveTerm, MoveProblem, Rating } from "../src/panel/api.ts";
+import type { AccessLink, CalendarStatus, ContactRequest, Conversation, ConversationRow, DriveTerm, MoveProblem, Rating } from "../src/panel/api.ts";
 
 // Wszystkie rozmowy, imiona i numery są zmyślone.
 const NOW = new Date("2026-01-08T15:00:00+01:00");
@@ -72,6 +72,13 @@ const ROWS: ConversationRow[] = [
   { id: 5, started_at: "2026-01-07T17:40:00+01:00", ended_at: "2026-01-07T17:43:00+01:00", first_words: "Ile kosztuje najtańsze auto z automatem?", drives: [], has_contact: false, is_example: true, rating: { level: "warm", reason: "price" } },
   { id: 4, started_at: "2026-01-05T09:15:00+01:00", ended_at: "2026-01-05T09:20:00+01:00", first_words: "Chciałbym obejrzeć Golfa.", drives: [{ car_name: "Volkswagen Golf", starts_at: "2026-01-09T12:00:00+01:00", state: "booked" }], has_contact: false, is_example: false, rating: { level: "hot", reason: null } },
 ];
+const LINKS: AccessLink[] = [
+  { id: 4, label: "Zofia, Kia Ceed", created_at: "2026-01-08T10:00:00+01:00", expires_at: "2026-01-22T10:00:00+01:00", state: "active", remaining: 4 },
+  { id: 3, label: "Tomasz", created_at: "2026-01-06T10:00:00+01:00", expires_at: "2026-01-20T10:00:00+01:00", state: "used_up", remaining: 0 },
+  { id: 2, label: "Komis Pod Lipą", created_at: "2026-01-05T10:00:00+01:00", expires_at: "2026-01-19T10:00:00+01:00", state: "disabled", remaining: 5 },
+  { id: 1, label: "Hanna", created_at: "2025-12-20T10:00:00+01:00", expires_at: "2026-01-03T10:00:00+01:00", state: "expired", remaining: 3 },
+];
+const CODE = "zmyslony-kod-do-testu1";
 const MANY = Array.from({ length: 40 }, (_, index) => ({ ...ROWS[1]!, id: 100 - index }));
 
 /** Udawany serwer. Test może zmienić każdą odpowiedź, także na kod błędu. */
@@ -82,6 +89,10 @@ class Server {
   talk: Conversation | number = TALK;
   contacts: ContactRequest[] = [];
   calendar: CalendarStatus | number = CALENDAR;
+  links: AccessLink[] = [];
+  linksProblem = 0;
+  linkChangeProblem = 0;
+  linkRequests: unknown[] = [];
   contactsProblem = 0;
   changeProblem = 0;
   login = 0;
@@ -109,7 +120,23 @@ class Server {
     }
     if (path.startsWith("/contacts")) return send(this.answerContact(path, request.postDataJSON()));
     if (path === "/calendar") return send(this.calendar);
+    if (path.startsWith("/links")) return send(this.answerLink(request.method(), path, request.postDataJSON()));
     return send(path === "/conversations" ? this.rows : this.talk);
+  }
+
+  answerLink(method: string, path: string, body: { label: string } | null): unknown {
+    if (method === "GET") return this.linksProblem || structuredClone(this.links);
+    this.linkRequests.push([path, body]);
+    if (this.linkChangeProblem) return this.linkChangeProblem;
+    if (body) {
+      const link: AccessLink = { ...LINKS[0]!, id: 9 + this.links.length, label: body.label, remaining: 5 };
+      this.links = [link, ...this.links];
+      return { ...link, code: CODE };
+    }
+    const link = this.links.find(({ id }) => path === `/links/${id}/disabled`);
+    if (!link) return 404;
+    link.state = "disabled";
+    return 204;
   }
 
   answerContact(path: string, body: { handled: boolean } | null): unknown {
@@ -778,6 +805,207 @@ test.describe("prośby o kontakt", () => {
     server.contacts = Array.from({ length: 12 }, (_, id) => ({ ...CREDIT, id, matter: "bardzodługiesłowo".repeat(7) }));
     await open(page, server);
     await expect(contact(page, "Marek")).toHaveCount(12);
+    await expectGoodScreen(page);
+  });
+});
+
+test.describe("linki", () => {
+  const link = (page: Page, label: string) => page.locator(".link").filter({ hasText: label });
+  const createLink = async (page: Page, label: string) => {
+    await page.getByLabel("Podpis linku").fill(label);
+    await page.keyboard.press("Enter");
+  };
+
+  test("zakładka otwiera się z listy, a powrót wraca na przycisk", async ({ page, server }) => {
+    server.links = structuredClone(LINKS);
+    await open(page, server);
+    const tab = page.getByRole("link", { name: "Linki" });
+    await tab.focus();
+    await page.keyboard.press("Enter");
+
+    await expect(page).toHaveURL(/#\/linki$/);
+    await expect(page.getByRole("article", { name: "Linki dla klientów" })).toBeFocused();
+    await expect(page.getByText("Na razie rozmowę można zacząć także bez linku.")).toBeVisible();
+    await expect(row(page, "Szukam rodzinnego")).toBeVisible({ visible: isWide() });
+    for (const [label, state, remaining] of [
+      ["Zofia", "Działa", "Pozostałe rozmowy: 4. Ważny do: czw., 22 sty, 10:00"],
+      ["Tomasz", "Wykorzystany", "Pozostałe rozmowy: 0."],
+      ["Komis", "Wyłączony", "Pozostałe rozmowy: 5."],
+      ["Hanna", "Wygasł", "Ważny do: sob., 3 sty, 10:00"],
+    ] as const) {
+      await expect(link(page, label)).toContainText(state);
+      await expect(link(page, label)).toContainText(remaining);
+    }
+    await expect(page.getByRole("button", { name: /^Wyłącz/ })).toHaveCount(2);
+    await expectGoodScreen(page);
+
+    await page.goBack();
+    await expect(tab).toBeFocused();
+  });
+
+  test("nowy link widać raz i można go skopiować", async ({ page, server }) => {
+    await page.addInitScript(() => {
+      const clipboard = { writeText: async (text: string) => void Object.assign(window, { copied: text }) };
+      Object.defineProperty(navigator, "clipboard", { value: clipboard });
+    });
+    await open(page, server, "#/linki");
+    await expect(heading(page, "Nie ma jeszcze linków")).toBeVisible();
+    await expectGoodScreen(page);
+    await createLink(page, "Zofia");
+
+    const address = `${new URL(page.url()).origin}/#kod=${CODE}`;
+    await expect(heading(page, "Link gotowy: Zofia")).toBeVisible();
+    await expect(page.getByLabel("Link do wysłania")).toHaveValue(address);
+    await expect(page.getByText("Później nie da się go ponownie pokazać.")).toBeVisible();
+    await expect(page.getByText("Ten link zadziała tylko na tym komputerze")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Kopiuj" })).toBeFocused();
+    await expect(page.getByLabel("Podpis linku")).toHaveValue("");
+    await expect(link(page, "Zofia")).toContainText("Pozostałe rozmowy: 5.");
+    expect(server.linkRequests).toEqual([["/links", { label: "Zofia" }]]);
+
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Skopiowano.")).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe(address);
+    await expectGoodScreen(page);
+
+    // Odświeżenie listy nie zabiera linku, ale wyjście z zakładki już tak.
+    await page.clock.runFor(10_000);
+    await expect(page.getByLabel("Link do wysłania")).toBeVisible();
+    await page.evaluate(() => (location.hash = "#/"));
+    await page.evaluate(() => (location.hash = "#/linki"));
+    await expect(link(page, "Zofia")).toBeVisible();
+    await expect(page.getByLabel("Link do wysłania")).toHaveCount(0);
+  });
+
+  for (const blocked of ["brak schowka", "odmowa"]) {
+    test(`bez dostępu do schowka link jest zaznaczony: ${blocked}`, async ({ page, server }) => {
+      await page.addInitScript((missing) => {
+        const refuse = { writeText: () => Promise.reject(new DOMException("nie", "NotAllowedError")) };
+        Object.defineProperty(navigator, "clipboard", { value: missing ? undefined : refuse });
+      }, blocked === "brak schowka");
+      await open(page, server, "#/linki");
+      await createLink(page, "Zofia");
+      await click(page, "Kopiuj");
+
+      await expect(page.getByText("Przeglądarka nie pozwala kopiować.")).toBeVisible();
+      await expect(page.getByText("Skopiowano.")).toHaveCount(0);
+      const field = page.getByLabel("Link do wysłania");
+      await expect(field).toBeFocused();
+      const selected = await field.evaluate((element: HTMLInputElement) =>
+        element.value.slice(element.selectionStart!, element.selectionEnd!),
+      );
+      expect(selected).toMatch(new RegExp(`/#kod=${CODE}$`));
+      await expectGoodScreen(page);
+    });
+  }
+
+  test("wyłączenie wymaga drugiego kliknięcia", async ({ page, server }) => {
+    await open(page, server, "#/linki");
+    await createLink(page, "Zofia");
+    const first = page.getByRole("button", { name: "Wyłącz: Zofia" });
+    const second = page.getByRole("button", { name: "Potwierdź wyłączenie: Zofia" });
+    server.linkRequests = [];
+
+    // Szybkie podwójne kliknięcie to jeszcze nie potwierdzenie.
+    await first.dblclick();
+    await expect(second).toBeVisible();
+    await expectGoodScreen(page);
+    await click(page, "Anuluj: Zofia");
+    await expect(first).toBeFocused();
+    expect(server.linkRequests).toEqual([]);
+
+    await page.keyboard.press("Enter");
+    await expect(second).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(link(page, "Zofia")).toContainText("Wyłączony");
+    await expect(link(page, "Zofia")).toBeFocused();
+    await expect(link(page, "Zofia").getByRole("button")).toHaveCount(0);
+    // Wyłączonego linku nie ma już po co kopiować.
+    await expect(page.getByLabel("Link do wysłania")).toHaveCount(0);
+    expect(server.linkRequests).toHaveLength(1);
+  });
+
+  test("lista pobrana przed wyłączeniem nie przywraca linku", async ({ page, server }) => {
+    server.links = structuredClone(LINKS);
+    await open(page, server, "#/linki");
+    await expect(link(page, "Zofia")).toBeVisible();
+    let finish = () => {};
+    const late = new Promise<void>((resolve) => (finish = resolve));
+    await page.route("**/api/staff/links", async (route) => {
+      await late;
+      await route.fulfill({ json: LINKS });
+    }, { times: 1 });
+    await page.clock.runFor(10_000);
+    await page.getByRole("button", { name: "Wyłącz: Zofia" }).focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await expect(link(page, "Zofia")).toContainText("Wyłączony");
+    const answered = page.waitForResponse(async (response) => (await response.text()).includes('"active"'));
+    finish();
+    await answered;
+    await page.clock.runFor(100);
+    await expect(link(page, "Zofia")).toContainText("Wyłączony");
+  });
+
+  test("nieudane zmiany mówią o tym i niczego nie udają", async ({ page, server }) => {
+    server.links = structuredClone(LINKS);
+    server.linkChangeProblem = 503;
+    await open(page, server, "#/linki");
+    await createLink(page, "  ");
+    await expect(page.getByRole("alert").filter({ hasText: "Wpisz podpis." })).toBeVisible();
+    expect(server.linkRequests).toEqual([]);
+
+    await createLink(page, "Zofia");
+    await expect(page.getByText("Nie udało się utworzyć linku. Spróbuj ponownie.")).toBeVisible();
+    await expect(page.getByLabel("Podpis linku")).toHaveValue("Zofia");
+    await expect(page.getByLabel("Podpis linku")).toBeFocused();
+    await expect(page.getByLabel("Link do wysłania")).toHaveCount(0);
+
+    await click(page, "Wyłącz: Tomasz");
+    await page.getByRole("button", { name: "Potwierdź wyłączenie: Tomasz" }).press("Enter");
+    await expect(link(page, "Tomasz")).toContainText("Nie udało się wyłączyć linku. Spróbuj ponownie.");
+    await expect(link(page, "Tomasz")).toContainText("Wykorzystany");
+    await expectGoodScreen(page);
+  });
+
+  test("awaria linków nie chowa rozmów i nie wygląda jak pusta lista", async ({ page, server }) => {
+    server.linksProblem = 503;
+    await open(page, server, "#/linki");
+    await expect(heading(page, "Nie mogę teraz pokazać linków")).toBeVisible();
+    await expect(page.getByText("Nie ma jeszcze linków")).toHaveCount(0);
+    await expect(row(page, "Szukam rodzinnego")).toBeVisible({ visible: isWide() });
+    await expectGoodScreen(page);
+
+    server.links = structuredClone(LINKS);
+    server.linksProblem = 0;
+    await click(page, "Spróbuj ponownie");
+    await expect(link(page, "Zofia")).toBeVisible();
+    server.linksProblem = 503;
+    await page.clock.runFor(10_000);
+    await expect(page.getByText("Nie mogę odświeżyć linków.")).toBeVisible();
+    await expect(link(page, "Zofia")).toBeVisible();
+    await page.evaluate(() => (location.hash = "#/"));
+    await expect(row(page, "Szukam rodzinnego")).toBeVisible();
+  });
+
+  test("koniec sesji zamyka zakładkę", async ({ page, server }) => {
+    await open(page, server, "#/linki");
+    await createLink(page, "Zofia");
+    await expect(page.getByLabel("Link do wysłania")).toBeVisible();
+    server.session = false;
+    await page.clock.runFor(10_000);
+
+    await expect(page.getByText("Sesja się skończyła. Zaloguj się ponownie.")).toBeVisible();
+    await expect(page.getByText("Zofia")).toHaveCount(0);
+  });
+
+  test("długie podpisy i wiele linków mieszczą się na ekranie", async ({ page, server }) => {
+    server.links = Array.from({ length: 25 }, (_, id) => ({ ...LINKS[0]!, id, label: "bardzodługipodpis".repeat(4).slice(0, 60) }));
+    await open(page, server, "#/linki");
+    await expect(page.locator(".link")).toHaveCount(25);
+    await createLink(page, "b".repeat(80));
+    await expect(heading(page, `Link gotowy: ${"b".repeat(60)}`)).toBeVisible();
+    await page.getByRole("button", { name: /^Wyłącz/ }).first().click();
     await expectGoodScreen(page);
   });
 });

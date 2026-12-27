@@ -104,6 +104,17 @@ uv run python -m app.staff set-pin
 - Po zalogowaniu dostęp trwa 12 godzin. Po 5 błędnych próbach z jednego urządzenia trzeba odczekać 15 minut.
 - Krótki PIN wystarcza do pokazu na własnym komputerze i w prywatnej sieci. Przed publikacją w internecie potrzebne jest długie hasło.
 
+### Linki dla klientów
+
+Po zalogowaniu wybierz „Linki”, wpisz podpis, na przykład imię klienta, i utwórz link.
+
+- Jeden link wystarcza na 5 rozmów i działa 14 dni od utworzenia.
+- Skopiuj link od razu. W bazie jest tylko jego skrót, więc później nie da się go pokazać. Zgubiony link wyłącz i utwórz nowy.
+- Wyłączonego linku nie można włączyć ponownie.
+- Link i podpis znikają 7 dni po wygaśnięciu lub wyłączeniu.
+- Link ma adres, pod którym otwarto panel. Utworzony pod `127.0.0.1` lub `localhost` działa tylko na tym komputerze.
+- Na razie rozmowę można zacząć także bez linku.
+
 ### Przykładowe rozmowy
 
 ```

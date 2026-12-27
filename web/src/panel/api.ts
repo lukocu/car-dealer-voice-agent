@@ -109,6 +109,23 @@ export interface CalendarStatus {
   refused_moves: RefusedMove[];
 }
 
+export type LinkState = "active" | "used_up" | "expired" | "disabled";
+
+export interface AccessLink {
+  id: number;
+  label: string;
+  created_at: string;
+  expires_at: string;
+  state: LinkState;
+  /** Liczba rozmów, które można jeszcze zacząć. */
+  remaining: number;
+}
+
+/** Kod przychodzi tylko raz, zaraz po utworzeniu. */
+export interface NewLink extends AccessLink {
+  code: string;
+}
+
 /** `no-session` przy logowaniu oznacza zły PIN. */
 export type Problem = "no-session" | "blocked" | "missing" | "not-ready" | "failure";
 export type Answer<T> = { data: T } | { problem: Problem };
@@ -141,8 +158,8 @@ async function ask<T>(path: string, options: RequestInit = {}): Promise<Answer<T
   }
 }
 
-const send = (method: "POST" | "PUT", path: string, body: object) =>
-  ask<void>(path, {
+const send = <T = void>(method: "POST" | "PUT", path: string, body: object) =>
+  ask<T>(path, {
     method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -158,3 +175,6 @@ export const listContacts = () => ask<ContactRow[]>("/contacts");
 export const readContact = (id: number) => ask<ContactRequest>(`/contacts/${id}`);
 export const setContactHandled = (id: number, handled: boolean) =>
   send("PUT", `/contacts/${id}/handled`, { handled });
+export const listLinks = () => ask<AccessLink[]>("/links");
+export const createLink = (label: string) => send<NewLink>("POST", "/links", { label });
+export const disableLink = (id: number) => ask<void>(`/links/${id}/disabled`, { method: "PUT" });
