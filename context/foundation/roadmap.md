@@ -49,7 +49,7 @@ Gdy klient chce zapytać o auto po godzinach pracy salonu, nikt nie odbiera. Age
 | S-04 | test-drive-booking | klient wybiera auto i wolny termin, potwierdza dane i zapisuje jazdę | S-01 | US-01, FR-004, FR-005 | in-progress |
 | S-05 | staff-conversation-view | pracownik loguje się do panelu i czyta zapis rozmowy | S-01 | US-04, FR-007, FR-008 | in-progress |
 | S-06 | contact-request | klient zostawia prośbę o kontakt, a pracownik widzi ją w panelu | S-05 | US-03, FR-006 | done |
-| S-07 | sales-chance-summary | pracownik widzi szansę na sprzedaż z uzasadnieniem i powód braku rezerwacji | S-04, S-05 | US-04, FR-008 | in-progress |
+| S-07 | sales-chance-summary | pracownik widzi szansę na sprzedaż z uzasadnieniem i powód braku rezerwacji | S-04, S-05 | US-04, FR-008 | done |
 | S-08 | staff-calendar | pracownik widzi umówione jazdy w swoim kalendarzu | S-04 | US-01, FR-009 | proposed |
 
 ## Streams
@@ -191,7 +191,7 @@ Stan kodu na `2026-12-25`, sprawdzony w plikach i potwierdzony przez użytkownik
 - **Blockers:** —
 - **Unknowns:** —
 - **Risk:** Ocena bez informacji o rezerwacji byłaby zgadywaniem, dlatego element czeka na rezerwację i panel.
-- **Status:** in-progress
+- **Status:** done
 
 ### S-08: Jazdy w kalendarzu pracownika
 
@@ -245,3 +245,4 @@ Stan kodu na `2026-12-25`, sprawdzony w plikach i potwierdzony przez użytkownik
 - **F-02: (foundation) kierunek wyglądu jest wybrany na podstawie inspiracji i spisany w krótkich zasadach dla ekranu rozmowy i karty auta, na telefon i komputer.** — Archived 2026-12-25 → `context/archive/2026-12-25-visual-direction/`. Lesson: —.
 - **S-03: klient słyszy wprost, że nie ma takiego auta, i ustala z agentem, z czego może zrezygnować.** — Archived 2026-12-26 → `context/archive/2026-12-26-no-match-guidance/`. Lesson: —.
 - **S-06: klient zostawia prośbę o kontakt z człowiekiem, a pracownik widzi ją w panelu.** — Archived 2026-12-27 → `context/archive/2026-12-26-contact-request/`. Lesson: —.
+- **S-07: pracownik widzi przy rozmowie szansę na sprzedaż (gorący, ciepły lub zimny klient) z uzasadnieniem oraz powód, jeśli klient się nie umówił.** — Archived 2026-12-27 → `context/archive/2026-12-27-sales-chance-summary/`. Lesson: —.

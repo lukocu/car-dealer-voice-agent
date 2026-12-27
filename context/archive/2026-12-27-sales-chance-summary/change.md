@@ -1,10 +1,10 @@
 ---
 change_id: sales-chance-summary
 title: Ocena szansy na sprzedaż
-status: impl_reviewed
+status: archived
 created: 2026-12-27
 updated: 2026-12-27
-archived_at: null
+archived_at: 2026-12-27T12:01:17Z
 ---
 
 ## Notes
