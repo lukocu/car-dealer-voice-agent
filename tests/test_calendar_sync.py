@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from app import calendar_sync, main
 from app.calendar_rules import TIMEZONE, slot_start
-from app.calendar_sync import CalendarSync, Changes
+from app.calendar_sync import CalendarSync, Changes, SyncHealth
 from app.cars import create_pool
 from app.cleanup import clean_up
 from app.google_calendar import GoogleCalendar
@@ -609,8 +609,9 @@ class FakeSync:
         return result
 
 
-def pauses(monkeypatch, *results):
+def pauses(monkeypatch, *results, health=None):
     """Przerwy po kolejnych porównaniach, bez czekania."""
+    health = health or SyncHealth(NOW)
     found = []
 
     async def sleep(seconds):
@@ -620,7 +621,7 @@ def pauses(monkeypatch, *results):
 
     monkeypatch.setattr(calendar_sync.asyncio, "sleep", sleep)
     with pytest.raises(asyncio.CancelledError):
-        asyncio.run(calendar_sync.keep_syncing(FakeSync(*results)))
+        asyncio.run(calendar_sync.keep_syncing(FakeSync(*results), health))
     return found
 
 
@@ -630,6 +631,16 @@ def test_pause_grows_during_an_outage_and_returns_to_normal(monkeypatch):
     assert pauses(monkeypatch, NOTHING, *outage, NOTHING, outage[0]) == [
         *(30, 60, 120, 240, 480, 600, 600, 30, 60)
     ]
+
+
+def test_only_a_finished_comparison_counts_as_fresh(monkeypatch):
+    health = SyncHealth(NOW)
+
+    pauses(monkeypatch, calendar_sync.CalendarUnavailable("kod 503"), RuntimeError(), health=health)
+    assert health.checked_at == NOW
+
+    pauses(monkeypatch, NOTHING, health=health)
+    assert datetime.now(TIMEZONE) - health.checked_at < timedelta(minutes=1)
 
 
 def test_log_has_numbers_and_codes_but_no_client_data(monkeypatch, caplog):
@@ -662,7 +673,7 @@ def serve(monkeypatch, url):
 def test_server_in_tests_does_not_touch_the_calendar(database, empty_database_url, monkeypatch):
     database.commit()
 
-    def fail(_):
+    def fail(*_):
         raise AssertionError("prawdziwy kalendarz")
 
     monkeypatch.setattr(main, "sync_calendar", fail)

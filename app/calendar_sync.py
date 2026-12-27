@@ -30,6 +30,9 @@ PAUSE_AFTER_FAILURE_S = 60
 LONGEST_PAUSE_S = 600
 # Tyle czasu pracownik ma na cofnięcie przypadkowego usunięcia.
 UNDO_TIME = timedelta(minutes=1)
+# Krótka przerwa mija sama, więc panel mówi dopiero o dłuższej.
+REPORT_AFTER = timedelta(minutes=5)
+REFUSAL_SHOWN_FOR = timedelta(hours=24)
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +71,32 @@ class Changes:
             "wyczyszczone": self.erased,
         }
         return ", ".join(f"{name} {count}" for name, count in counts.items() if count)
+
+
+@dataclass
+class SyncHealth:
+    """Ostatnie udane porównanie, a przed pierwszym start serwera."""
+
+    checked_at: datetime
+
+
+@dataclass(frozen=True)
+class RefusedMove:
+    car_name: str
+    # Termin, który nadal obowiązuje.
+    starts_at: datetime
+    reason: MoveProblem
+
+
+@dataclass(frozen=True)
+class CalendarStatus:
+    """Stan dla panelu, bez imion i telefonów."""
+
+    enabled: bool = False
+    # Nadchodzące jazdy, które za długo nie mają wpisu.
+    waiting: int = 0
+    out_of_date: bool = False
+    refused_moves: tuple[RefusedMove, ...] = ()
 
 
 class CalendarSync:
@@ -240,6 +269,32 @@ class CalendarSync:
             connection.execute("DELETE FROM calendar_events WHERE event_id = %s", [event_id])
 
 
+def read_status(pool: ConnectionPool, health: SyncHealth | None, now: datetime) -> CalendarStatus:
+    if health is None:
+        return CalendarStatus()
+    with private_transaction(pool, "Baza kalendarza", LinksUnavailable) as connection:
+        (waiting,) = connection.execute(
+            "SELECT count(*) FROM trial_drives LEFT JOIN calendar_events ON drive_id = id"
+            " WHERE added_at IS NULL AND starts_at > %s AND created_at < %s",
+            [now, now - REPORT_AFTER],
+        ).fetchone()
+        refused = connection.execute(
+            "SELECT car_name, starts_at, refused_reason"
+            " FROM trial_drives JOIN calendar_events ON drive_id = id"
+            " WHERE refused_at > %s ORDER BY refused_at DESC, id",
+            [now - REFUSAL_SHOWN_FOR],
+        ).fetchall()
+    return CalendarStatus(
+        enabled=True,
+        waiting=waiting,
+        out_of_date=now - health.checked_at > REPORT_AFTER,
+        refused_moves=tuple(
+            RefusedMove(car_name, starts_at, MoveProblem(reason))
+            for car_name, starts_at, reason in refused
+        ),
+    )
+
+
 @contextmanager
 def one_event(changes: Changes) -> Iterator[None]:
     """Jeden odrzucony wpis nie zatrzymuje pozostałych. Awaria całości przerywa porównanie."""
@@ -255,7 +310,7 @@ def describe(drive: Drive) -> tuple[str, str]:
     return f"{drive.car_name}, {drive.client_name}", f"Telefon: {phone}"
 
 
-async def sync_calendar(pool: ConnectionPool) -> None:
+async def sync_calendar(pool: ConnectionPool, health: SyncHealth) -> None:
     """Działa do zamknięcia serwera. Złe ustawienia wyłączają tylko kalendarz."""
     try:
         calendar = open_calendar(load_calendar_settings())
@@ -263,10 +318,10 @@ async def sync_calendar(pool: ConnectionPool) -> None:
         logger.error("Kalendarz wyłączony. Ustawienia: %s", error)
         return
     show_info(logger)
-    await keep_syncing(CalendarSync(pool, calendar))
+    await keep_syncing(CalendarSync(pool, calendar), health)
 
 
-async def keep_syncing(sync: CalendarSync) -> None:
+async def keep_syncing(sync: CalendarSync, health: SyncHealth) -> None:
     pause = CHECK_EVERY_S
     refused = 0
     while True:
@@ -278,6 +333,7 @@ async def keep_syncing(sync: CalendarSync) -> None:
             logger.error("Kalendarz: %s", error if known else type(error).__name__)
             pause = min(max(pause * 2, PAUSE_AFTER_FAILURE_S), LONGEST_PAUSE_S)
         else:
+            health.checked_at = datetime.now(TIMEZONE)
             pause = CHECK_EVERY_S
             if done := changes.describe():
                 logger.info("Kalendarz: %s", done)

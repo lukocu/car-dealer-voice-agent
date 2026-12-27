@@ -1,5 +1,6 @@
 import logging
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import datetime, timedelta
 from threading import Barrier
 from uuid import uuid4
@@ -101,6 +102,74 @@ def test_failed_link_does_not_leave_half_a_save(store, database, empty_database_
 
     assert store.list(NOW) == []
     assert linked(database) == [(contact, None)]
+
+
+def book(database, day=1):
+    """Jazda w bazie i jej kopia, taka jak w zapisie rozmowy."""
+    starts_at = NOW + timedelta(days=day)
+    (number,) = database.execute(
+        "INSERT INTO trial_drives (car_id, car_name, starts_at, place, client_name, phone)"
+        " VALUES (1, 'Kia Ceed', %s, 1, 'Anna', %s) RETURNING id",
+        [starts_at, PHONE],
+    ).fetchone()
+    database.commit()
+    return replace(DRIVE, starts_at=starts_at, id=number)
+
+
+def test_conversation_shows_what_happened_to_the_drive_later(store, database):
+    same, moved, cancelled, returned = (book(database, day) for day in (1, 2, 3, 4))
+    number = save(store, drives=[same, moved, cancelled, returned, DRIVE])
+    later = NOW + timedelta(days=9)
+
+    def change(drive, starts_at):
+        database.execute(
+            "UPDATE trial_drives SET starts_at = %s WHERE id = %s", [starts_at, drive.id]
+        )
+        database.commit()
+
+    change(moved, later)
+    change(returned, later + timedelta(hours=1))
+    change(returned, returned.starts_at)
+    database.execute("DELETE FROM trial_drives WHERE id = %s", [cancelled.id])
+    database.commit()
+
+    expected = [
+        ("booked", same.starts_at),
+        ("moved", later),
+        ("cancelled", cancelled.starts_at),
+        ("booked", returned.starts_at),
+        ("booked", DRIVE.starts_at),
+    ]
+    conversation, (row,) = store.get(number, NOW), store.list(NOW)
+    assert [(drive.state, drive.starts_at) for drive in conversation.drives] == expected
+    assert [(drive.state, drive.starts_at) for drive in row.drives] == expected
+    assert conversation.rating.level == row.rating.level == "hot"
+
+
+def test_only_cancelled_drive_keeps_the_conversation_hot(store, database):
+    number = save(store, drives=[book(database)])
+    database.execute("DELETE FROM trial_drives")
+    database.commit()
+
+    assert store.get(number, NOW).rating.level == "hot"
+    assert store.claim_unrated(NOW) is None
+
+
+def test_copy_has_the_drive_number_but_no_state(store, database):
+    save(store, drives=[book(database)])
+
+    ((copies,),) = database.execute("SELECT drives FROM conversations").fetchall()
+
+    assert set(copies[0]) == {"id", "car_name", "starts_at", "client_name", "phone"}
+
+
+def test_conversation_saved_before_drive_numbers_still_opens(store, database):
+    number = save(store, drives=[DRIVE])
+    database.execute("UPDATE conversations SET drives = drives #- '{0,id}'")
+    database.commit()
+
+    assert store.get(number, NOW).drives == (DRIVE,)
+    assert store.list(NOW)[0].drives == (DriveTerm("Kia Ceed", DRIVE.starts_at),)
 
 
 def test_list_has_client_words_and_drive_but_no_contact_data(store):
@@ -246,7 +315,7 @@ def test_drive_is_hot_and_never_goes_to_ai(store):
     number = save(store, drives=[DRIVE])
 
     assert store.claim_unrated(NOW) is None
-    assert store.get(number, NOW).rating == Rating("hot", "Umówiona jazda próbna: Kia Ceed.")
+    assert store.get(number, NOW).rating == Rating("hot", "Klient umówił jazdę próbną: Kia Ceed.")
     assert store.list(NOW)[0].rating.level == "hot"
 
 

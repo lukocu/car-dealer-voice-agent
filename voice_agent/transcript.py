@@ -49,7 +49,7 @@ class Transcript:
 
     def add_drive(self, drive: Drive) -> None:
         self._drives[drive.id] = BookedDrive(
-            drive.car_name, drive.starts_at, drive.client_name, drive.phone
+            drive.car_name, drive.starts_at, drive.client_name, drive.phone, drive.id
         )
 
     def add_contact(self, contact: ContactRequest) -> None:

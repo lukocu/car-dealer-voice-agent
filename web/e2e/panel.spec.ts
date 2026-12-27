@@ -1,11 +1,12 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page, type Route } from "@playwright/test";
-import type { ContactRequest, Conversation, ConversationRow, Rating } from "../src/panel/api.ts";
+import type { CalendarStatus, ContactRequest, Conversation, ConversationRow, DriveTerm, MoveProblem, Rating } from "../src/panel/api.ts";
 
 // Wszystkie rozmowy, imiona i numery są zmyślone.
 const NOW = new Date("2026-01-08T15:00:00+01:00");
 const PHONE = "500100200";
-const DRIVE = { car_name: "Kia Sportage", starts_at: "2026-01-10T10:00:00+01:00" };
+const DRIVE: DriveTerm = { car_name: "Kia Sportage", starts_at: "2026-01-10T10:00:00+01:00", state: "booked" };
+const CALENDAR: CalendarStatus = { enabled: true, waiting: 0, out_of_date: false, refused_moves: [] };
 const CREDIT: ContactRequest = {
   id: 3,
   client_name: "Marek",
@@ -28,7 +29,7 @@ const PRICE: ContactRequest = {
 };
 const DRIVE_RATING: Rating = {
   level: "hot",
-  basis: "Umówiona jazda próbna: Kia Sportage.",
+  basis: "Klient umówił jazdę próbną: Kia Sportage.",
   reason: null,
   reason_detail: null,
   by_ai: false,
@@ -69,7 +70,7 @@ const ROWS: ConversationRow[] = [
   { id: 7, started_at: TALK.started_at, ended_at: TALK.ended_at, first_words: TALK.messages[1]!.text, drives: [DRIVE], has_contact: false, is_example: false, rating: { level: "hot", reason: null } },
   { id: 6, started_at: "2026-01-08T11:05:00+01:00", ended_at: "2026-01-08T11:05:40+01:00", first_words: "Dzień dobry, czy macie Octavię w kombi z automatem i hakiem, najlepiej z niskim przebiegiem i od pierwszego właściciela?", drives: [], has_contact: false, is_example: false, rating: null },
   { id: 5, started_at: "2026-01-07T17:40:00+01:00", ended_at: "2026-01-07T17:43:00+01:00", first_words: "Ile kosztuje najtańsze auto z automatem?", drives: [], has_contact: false, is_example: true, rating: { level: "warm", reason: "price" } },
-  { id: 4, started_at: "2026-01-05T09:15:00+01:00", ended_at: "2026-01-05T09:20:00+01:00", first_words: "Chciałbym obejrzeć Golfa.", drives: [{ car_name: "Volkswagen Golf", starts_at: "2026-01-09T12:00:00+01:00" }], has_contact: false, is_example: false, rating: { level: "hot", reason: null } },
+  { id: 4, started_at: "2026-01-05T09:15:00+01:00", ended_at: "2026-01-05T09:20:00+01:00", first_words: "Chciałbym obejrzeć Golfa.", drives: [{ car_name: "Volkswagen Golf", starts_at: "2026-01-09T12:00:00+01:00", state: "booked" }], has_contact: false, is_example: false, rating: { level: "hot", reason: null } },
 ];
 const MANY = Array.from({ length: 40 }, (_, index) => ({ ...ROWS[1]!, id: 100 - index }));
 
@@ -80,6 +81,7 @@ class Server {
   rows: ConversationRow[] | number = ROWS;
   talk: Conversation | number = TALK;
   contacts: ContactRequest[] = [];
+  calendar: CalendarStatus | number = CALENDAR;
   contactsProblem = 0;
   changeProblem = 0;
   login = 0;
@@ -106,6 +108,7 @@ class Server {
       return send(this.logout);
     }
     if (path.startsWith("/contacts")) return send(this.answerContact(path, request.postDataJSON()));
+    if (path === "/calendar") return send(this.calendar);
     return send(path === "/conversations" ? this.rows : this.talk);
   }
 
@@ -432,7 +435,7 @@ test.describe("szansa na sprzedaż", () => {
 
   test("jazda, przykład i za krótka rozmowa mają własne napisy", async ({ page, server }) => {
     await open(page, server, "#/rozmowa/7");
-    await expect(chance(page)).toContainText("Umówiona jazda próbna: Kia Sportage.");
+    await expect(chance(page)).toContainText("Klient umówił jazdę próbną: Kia Sportage.");
     await expect(chance(page)).not.toContainText("AI");
     await expect(chance(page)).not.toContainText("Powód braku jazdy");
 
@@ -496,6 +499,116 @@ test.describe("szansa na sprzedaż", () => {
 
 const contact = (page: Page, name: string) => page.getByRole("listitem").filter({ hasText: name });
 const section = (page: Page) => page.getByRole("region", { name: "Do kontaktu" });
+
+test.describe("kalendarz", () => {
+  const PROBLEMS: [string, Partial<CalendarStatus>, string][] = [
+    ["jedna jazda czeka", { waiting: 1 }, "1 jazdy nie ma jeszcze w kalendarzu. Program próbuje ponownie."],
+    ["dwie jazdy czekają", { waiting: 2 }, "2 jazd nie ma jeszcze w kalendarzu. Program próbuje ponownie."],
+    ["kalendarz nie odpowiada", { out_of_date: true }, "Nie mam połączenia z kalendarzem, więc przeniesienia i odwołania jazd jeszcze nie dotarły."],
+    ["obie rzeczy naraz", { waiting: 5, out_of_date: true }, "5 jazd nie ma jeszcze w kalendarzu. Nie mam połączenia z kalendarzem, więc przeniesienia i odwołania jazd jeszcze nie dotarły."],
+  ];
+  for (const [name, problem, text] of PROBLEMS) {
+    test(name, async ({ page, server }) => {
+      server.calendar = { ...CALENDAR, ...problem };
+      await open(page, server);
+
+      await expect(page.getByText(text, { exact: true })).toBeVisible();
+      await expect(row(page, "Szukam rodzinnego")).toBeVisible();
+      await expectGoodScreen(page);
+
+      server.calendar = CALENDAR;
+      await page.clock.runFor(10_000);
+      await expect(page.getByText(text)).toHaveCount(0);
+    });
+  }
+
+  test("odrzucone przeniesienie ma auto, obowiązujący termin i powód", async ({ page, server }) => {
+    const reasons: [MoveProblem, string][] = [
+      ["past", "wybrany termin już minął"],
+      ["not_full_hour", "jazda musi zaczynać się o pełnej godzinie"],
+      ["closed", "w wybranym czasie salon jest zamknięty"],
+      ["all_day", "wpis całodniowy nie ma godziny"],
+      ["car_busy", "w wybranym czasie to auto ma inną jazdę"],
+      ["client_busy", "w wybranym czasie ten klient ma inną jazdę"],
+      ["full", "w wybranym czasie są już dwie jazdy"],
+    ];
+    const refused_moves = reasons.map(([reason], index) => ({
+      car_name: `Kia Ceed ${index}`,
+      starts_at: DRIVE.starts_at,
+      reason,
+    }));
+    server.calendar = { ...CALENDAR, refused_moves };
+    await open(page, server);
+
+    const box = page.getByRole("region", { name: "Tych jazd nie da się przenieść" });
+    await expect(box.getByRole("listitem")).toHaveText(
+      reasons.map(([, text], index) => `Kia Ceed ${index} Zostaje sob., 10 sty, 10:00, bo ${text}.`),
+    );
+    await expectGoodScreen(page);
+  });
+
+  for (const calendar of [CALENDAR, { ...CALENDAR, enabled: false }]) {
+    test(`bez problemu nie ma komunikatu, włączony: ${calendar.enabled}`, async ({ page, server }) => {
+      server.calendar = calendar;
+      await open(page, server);
+
+      await expect(row(page, "Szukam rodzinnego")).toBeVisible();
+      await expect(page.getByText(/kalendarz/i)).toHaveCount(0);
+      await expect(page.locator(".refused")).toHaveCount(0);
+    });
+  }
+
+  test("awaria tej części nie chowa rozmów ani próśb", async ({ page, server }) => {
+    server.contacts = [structuredClone(CREDIT)];
+    server.calendar = 503;
+    await open(page, server);
+
+    await expect(page.getByText("Nie mogę sprawdzić stanu kalendarza.")).toBeVisible();
+    await expect(row(page, "Szukam rodzinnego")).toBeVisible();
+    await expect(heading(page, "Do kontaktu 1")).toBeVisible();
+    await expectGoodScreen(page);
+  });
+
+  test("jazda umówiona, przeniesiona i odwołana różnią się słowami", async ({ page, server }) => {
+    const drives = (["booked", "moved", "cancelled"] as const).map((state, index) => ({
+      ...TALK.drives[0]!,
+      state,
+      car_name: ["Kia Sportage", "Skoda Octavia", "Audi A3"][index]!,
+    }));
+    server.rows = [{ ...ROWS[0]!, drives }];
+    server.talk = { ...TALK, drives };
+    await open(page, server);
+
+    const link = row(page, "Szukam rodzinnego");
+    for (const text of ["Jazda umówiona: Kia", "Jazda przeniesiona: Skoda", "Jazda odwołana: Audi"]) {
+      await expect(link).toContainText(text);
+    }
+    await expect(link).toContainText("Gorący");
+    // Zmianę widać, a zwykłą jazdę nazywa słowami tylko czytnik ekranu.
+    await expect(link.locator(".sr-only", { hasText: /^Jazda/ })).toHaveText(["Jazda umówiona: "]);
+    await expectGoodScreen(page);
+
+    await link.focus();
+    await page.keyboard.press("Enter");
+    await expect(heading(page, "Jazda umówiona")).toBeVisible();
+    await expect(heading(page, "Jazda przeniesiona")).toBeVisible();
+    await expect(heading(page, "Jazda odwołana")).toBeVisible();
+    await expectGoodScreen(page);
+  });
+
+  test("zmiana w kalendarzu odświeża otwartą rozmowę", async ({ page, server }) => {
+    await open(page, server, "#/rozmowa/7");
+    await expect(heading(page, "Jazda umówiona")).toBeVisible();
+
+    const moved = { state: "moved", starts_at: "2026-01-12T13:00:00+01:00" } as const;
+    server.rows = [{ ...ROWS[0]!, drives: [{ ...DRIVE, ...moved }] }];
+    server.talk = { ...TALK, drives: [{ ...TALK.drives[0]!, ...moved }] };
+    await page.clock.runFor(10_000);
+
+    await expect(heading(page, "Jazda przeniesiona")).toBeVisible();
+    await expect(page.getByText("Poniedziałek, 12 stycznia, 13:00")).toBeVisible();
+  });
+});
 
 test.describe("prośby o kontakt", () => {
   test.beforeEach(({ server }) => {

@@ -82,6 +82,8 @@ Osobna strona `/panel/`, z tymi samymi kolorami i czcionką. Kod: `web/src/panel
 - Prośby o kontakt są nad rozmowami w jasnozielonym polu, tylko gdy jakaś czeka. Numer pojawia się po rozwinięciu. Załatwiona prośba zostaje z przyciskiem „Cofnij” do odświeżenia strony.
 - Szansa na sprzedaż to znacznik przy godzinie: „Gorący” na zielonym tle, „Ciepły” na jasnozielonym, „Zimny” na szarym, „Za mało danych” w samej ramce. Rozmowa bez oceny nie ma znacznika. Czerwony zostaje tylko dla problemów.
 - W otwartej rozmowie część „Szansa na sprzedaż” wyjaśnia ocenę i powód braku jazdy. Ocena od AI jest podpisana. Przez 15 minut od rozmowy brak oceny to „Ocena w przygotowaniu”, a nowa ocena nie przesuwa czytanego tekstu.
+- Jazda ma podpis „Jazda umówiona”, „Jazda przeniesiona” albo „Jazda odwołana” i aktualny termin. Odwołana ma szare tło i krzyżyk. Na liście zwykła jazda ma tylko ptaszek, auto i termin.
+- Problem z kalendarzem jest nad prośbami: jazdy bez wpisu, brak połączenia albo przeniesienia, których nie da się przyjąć, z autem, obowiązującym terminem i powodem. Bez problemu nie ma tam nic.
 - Rozmowa zaczyna się od oceny, umówionej jazdy i prośby o kontakt. Wypowiedzi klienta są w białych polach po prawej, a agenta zwykłym tekstem po lewej. Każda jest podpisana.
 - Urwana wypowiedź ma dopisek „przerwane”. Zmyślona rozmowa ma napis „Przykład”, a jej numeru nie da się kliknąć.
 - Wczytywanie, pusta lista, brak rozmowy i awaria mają osobne napisy. Awaria nigdy nie wygląda jak pusta lista.

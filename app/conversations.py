@@ -31,6 +31,8 @@ PHONE = re.compile(
     r"(?:[1-9](?:[\s–-]*\d){8}|[1-9]\d{2}[\s.,–-]+\d{3}[\s.,–-]+\d{3})"
     r"(?!\d|\s\d{3}(?!\d))"
 )
+# Mówi, co stało się z jazdą po rozmowie, np. w kalendarzu pracownika.
+DriveState = Literal["booked", "moved", "cancelled"]
 VISIBLE = "(is_example OR ended_at >= %(oldest)s)"
 
 
@@ -49,6 +51,10 @@ class BookedDrive:
     starts_at: datetime
     client_name: str = field(repr=False)
     phone: str = field(repr=False)
+    # Starsze rozmowy i przykłady nie mają numeru jazdy, więc ich stan się nie zmienia.
+    id: int | None = None
+    # Wynika z bazy przy odczycie i nie jest zapisywany.
+    state: DriveState = "booked"
 
 
 @dataclass(frozen=True)
@@ -88,6 +94,7 @@ class Example:
 class DriveTerm:
     car_name: str
     starts_at: datetime
+    state: DriveState = "booked"
 
 
 @dataclass(frozen=True)
@@ -180,10 +187,11 @@ class ConversationStore:
                 f" WHERE {VISIBLE} ORDER BY ended_at DESC, id DESC",
                 {"oldest": now - KEEP_FOR},
             ).fetchall()
+            add_current_state(connection, [drive for row in rows for drive in row["drives"]])
         found = []
         for row in rows:
             drives = tuple(
-                DriveTerm(drive["car_name"], datetime.fromisoformat(drive["starts_at"]))
+                DriveTerm(drive["car_name"], drive["starts_at"], drive["state"])
                 for drive in row["drives"]
             )
             words = first_words(row["first_words"] or "")
@@ -204,6 +212,7 @@ class ConversationStore:
             ).fetchone()
             if row is None:
                 return None
+            add_current_state(connection, row["drives"])
             cursor.row_factory = class_row(ContactRequest)
             contacts = cursor.execute(
                 f"SELECT {CONTACT_FIELDS} FROM contact_requests"
@@ -211,7 +220,7 @@ class ConversationStore:
                 {"id": number, "oldest": now - KEEP_FOR},
             ).fetchall()
         messages = tuple(Message(**from_json(message, "at")) for message in row["messages"])
-        drives = tuple(BookedDrive(**from_json(drive, "starts_at")) for drive in row["drives"])
+        drives = tuple(BookedDrive(**drive) for drive in row["drives"])
         rating = take_rating(row, drives)
         changed = {"messages": messages, "drives": drives, "contacts": tuple(contacts)}
         return Conversation(**row | changed | {"rating": rating})
@@ -265,12 +274,34 @@ def take_rating(row: dict[str, Any], drives: Sequence[BookedDrive | DriveTerm]) 
     return drive_rating(drives) or Rating(*fields, by_ai=not row["is_example"])
 
 
+def add_current_state(connection: psycopg.Connection, drives: Sequence[dict[str, Any]]) -> None:
+    """Uzupełnia kopie jazd o aktualny termin i stan.
+
+    Jazda jest w bazie dłużej niż rozmowa, więc jej brak oznacza odwołanie.
+    """
+    numbers = [drive["id"] for drive in drives if drive.get("id")]
+    terms = dict(
+        connection.execute(
+            "SELECT id, starts_at FROM trial_drives WHERE id = ANY(%s)", [numbers]
+        ).fetchall()
+    )
+    for drive in drives:
+        booked_at = datetime.fromisoformat(drive["starts_at"])
+        # Bez numeru nie wiadomo, która to jazda, więc zostaje termin z rozmowy.
+        known = drive.get("id") is None or drive["id"] in terms
+        drive["starts_at"] = terms.get(drive.get("id"), booked_at)
+        drive["state"] = "cancelled"
+        if known:
+            drive["state"] = "booked" if drive["starts_at"] == booked_at else "moved"
+
+
 def to_json(items: Sequence[Message | BookedDrive]) -> Jsonb:
     return Jsonb(
         [
             {
                 name: value.isoformat() if isinstance(value, datetime) else value
                 for name, value in vars(item).items()
+                if name != "state"
             }
             for item in items
         ]

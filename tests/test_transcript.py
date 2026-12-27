@@ -109,9 +109,9 @@ def test_repeated_drive_is_in_the_conversation_once():
     finish(transcript)
 
     ((*_, drives, _),) = store.saved
-    assert [(d.car_name, d.starts_at.hour, d.client_name, d.phone) for d in drives] == [
-        ("Kia Ceed", 10, "Anna", "512345678"),
-        ("Seat Leon", 11, "Anna", "512345678"),
+    assert [(d.id, d.car_name, d.starts_at.hour, d.client_name, d.phone) for d in drives] == [
+        (1, "Kia Ceed", 10, "Anna", "512345678"),
+        (2, "Seat Leon", 11, "Anna", "512345678"),
     ]
 
 

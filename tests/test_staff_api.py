@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from app import staff, staff_api
 from app.calendar_rules import TIMEZONE
+from app.calendar_sync import SyncHealth
 from app.cars import create_pool
 from app.contacts import ContactStore
 from app.conversations import BookedDrive, ConversationStore, Message
@@ -24,6 +25,7 @@ LOGIN = "/api/staff/login"
 LOGOUT = "/api/staff/logout"
 LIST = "/api/staff/conversations"
 CONTACTS = "/api/staff/contacts"
+CALENDAR = "/api/staff/calendar"
 
 
 @pytest.fixture
@@ -73,7 +75,9 @@ def test_every_staff_address_except_login_needs_a_session(client, pool):
     save_conversation(pool)
     contact = save_contact(pool)
     addresses = staff_addresses()
-    assert {("GET", LIST), ("GET", f"{LIST}/1"), ("POST", LOGOUT)} <= set(addresses)
+    assert {("GET", LIST), ("GET", f"{LIST}/1"), ("GET", CALENDAR), ("POST", LOGOUT)} <= set(
+        addresses
+    )
 
     for method, path in addresses:
         if path == LOGIN:
@@ -191,7 +195,7 @@ def test_booked_drive_is_hot_without_ai(client, pool):
     assert client.get(LIST).json()[0]["rating"] == {"level": "hot", "reason": None}
     assert client.get(f"{LIST}/{number}").json()["rating"] == {
         "level": "hot",
-        "basis": "Umówiona jazda próbna: Kia Ceed.",
+        "basis": "Klient umówił jazdę próbną: Kia Ceed.",
         "reason": None,
         "reason_detail": None,
         "by_ai": False,
@@ -282,6 +286,81 @@ def test_unknown_conversation_is_not_found(client, number):
     assert client.get(f"{LIST}/{number}").status_code == 404
 
 
+def book_drive(database, days, minutes_ago, **link):
+    """Jazda zapisana przed podaną liczbą minut, z wpisem w podanym stanie."""
+    (number,) = database.execute(
+        "INSERT INTO trial_drives (car_id, car_name, starts_at, place, client_name, phone,"
+        " created_at) VALUES (1, 'Kia Ceed', %s, 1, 'Anna', %s, %s) RETURNING id",
+        [NOW + timedelta(days=days), PHONE, NOW - timedelta(minutes=minutes_ago)],
+    ).fetchone()
+    if link:
+        fields = {"drive_id": number, "event_id": f"abc{number:05}"} | link
+        database.execute(
+            f"INSERT INTO calendar_events ({', '.join(fields)})"
+            f" VALUES ({', '.join(['%s'] * len(fields))})",
+            [*fields.values()],
+        )
+    database.commit()
+
+
+def refused_at(at, reason):
+    return {"added_at": NOW, "refused_at": at, "refused_reason": reason}
+
+
+def test_calendar_that_is_off_has_no_problems(client, database, monkeypatch):
+    monkeypatch.setattr(app.state, "calendar", None, raising=False)
+    book_drive(database, days=1, minutes_ago=60)
+    log_in(client)
+
+    assert client.get(CALENDAR).json() == {
+        "enabled": False,
+        "waiting": 0,
+        "out_of_date": False,
+        "refused_moves": [],
+    }
+
+
+def test_calendar_problems_have_no_client_data(client, database, monkeypatch):
+    monkeypatch.setattr(app.state, "calendar", SyncHealth(NOW), raising=False)
+    # Czekają za długo: bez powiązania i z niepotwierdzonym wpisem.
+    book_drive(database, days=1, minutes_ago=6)
+    book_drive(database, days=2, minutes_ago=6, added_at=None)
+    # Te nie są problemem: świeża, dodana i miniona.
+    book_drive(database, days=3, minutes_ago=4)
+    book_drive(database, days=4, minutes_ago=6, added_at=NOW)
+    book_drive(database, days=-1, minutes_ago=6)
+    day = timedelta(hours=24)
+    book_drive(database, 5, 60, **refused_at(NOW - day + timedelta(seconds=1), "closed"))
+    book_drive(database, 6, 60, **refused_at(NOW, "car_busy"))
+    book_drive(database, 7, 60, **refused_at(NOW - day, "past"))
+    log_in(client)
+
+    answer = client.get(CALENDAR)
+
+    status = answer.json()
+    assert (status["enabled"], status["waiting"], status["out_of_date"]) == (True, 2, False)
+    assert [
+        (move["car_name"], datetime.fromisoformat(move["starts_at"]), move["reason"])
+        for move in status["refused_moves"]
+    ] == [
+        ("Kia Ceed", NOW + timedelta(days=6), "car_busy"),
+        ("Kia Ceed", NOW + timedelta(days=5), "closed"),
+    ]
+    assert "Anna" not in answer.text
+    assert PHONE not in answer.text
+
+
+@pytest.mark.parametrize(("minutes", "out_of_date"), [(5, False), (6, True)])
+def test_calendar_without_answer_for_over_five_minutes_is_out_of_date(
+    client, monkeypatch, minutes, out_of_date
+):
+    health = SyncHealth(NOW - timedelta(minutes=minutes))
+    monkeypatch.setattr(app.state, "calendar", health, raising=False)
+    log_in(client)
+
+    assert client.get(CALENDAR).json()["out_of_date"] is out_of_date
+
+
 def test_no_answer_is_kept_by_the_browser(client):
     answers = [client.get(LIST), log_in(client, "0000"), log_in(client)]
     answers += [client.get(LIST), client.get(f"{LIST}/999"), client.get(f"{LIST}/abc")]
@@ -318,9 +397,15 @@ def test_panel_without_a_pin_is_closed(client, database):
 
 @pytest.mark.parametrize(
     ("table", "address"),
-    [("staff_sessions", LIST), ("conversations", LIST), ("contact_requests", CONTACTS)],
+    [
+        ("staff_sessions", LIST),
+        ("conversations", LIST),
+        ("contact_requests", CONTACTS),
+        ("calendar_events", CALENDAR),
+    ],
 )
-def test_failed_database_gives_a_short_answer(client, database, table, address):
+def test_failed_database_gives_a_short_answer(client, database, monkeypatch, table, address):
+    monkeypatch.setattr(app.state, "calendar", SyncHealth(NOW), raising=False)
     log_in(client)
     database.execute(f"DROP TABLE {table} CASCADE")
     database.commit()

@@ -1,8 +1,12 @@
 /** Pytania do serwera. Odpowiedzi zostają tylko w pamięci otwartej strony. */
 
+/** Co stało się z jazdą po rozmowie, np. w kalendarzu pracownika. */
+export type DriveState = "booked" | "moved" | "cancelled";
+
 export interface DriveTerm {
   car_name: string;
   starts_at: string;
+  state: DriveState;
 }
 
 export type Level = "hot" | "warm" | "cold" | "unclear";
@@ -79,6 +83,30 @@ export interface ContactRequest extends ContactRow {
   handled_at: string | null;
 }
 
+export type MoveProblem =
+  | "past"
+  | "not_full_hour"
+  | "closed"
+  | "all_day"
+  | "car_busy"
+  | "client_busy"
+  | "full";
+
+/** Jazda, której nie dało się przenieść. Podany termin nadal obowiązuje. */
+export interface RefusedMove {
+  car_name: string;
+  starts_at: string;
+  reason: MoveProblem;
+}
+
+export interface CalendarStatus {
+  enabled: boolean;
+  /** Jazdy, które za długo nie mają wpisu w kalendarzu. */
+  waiting: number;
+  out_of_date: boolean;
+  refused_moves: RefusedMove[];
+}
+
 /** `no-session` przy logowaniu oznacza zły PIN. */
 export type Problem = "no-session" | "blocked" | "missing" | "not-ready" | "failure";
 export type Answer<T> = { data: T } | { problem: Problem };
@@ -123,6 +151,7 @@ export const logIn = (pin: string) => send("POST", "/login", { pin });
 export const logOut = () => ask<void>("/logout", { method: "POST" });
 export const listConversations = () => ask<ConversationRow[]>("/conversations");
 export const readConversation = (id: number) => ask<Conversation>(`/conversations/${id}`);
+export const readCalendar = () => ask<CalendarStatus>("/calendar");
 export const listContacts = () => ask<ContactRow[]>("/contacts");
 export const readContact = (id: number) => ask<ContactRequest>(`/contacts/${id}`);
 export const setContactHandled = (id: number, handled: boolean) =>

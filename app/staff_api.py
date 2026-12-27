@@ -12,6 +12,7 @@ from fastapi.routing import APIRoute
 from psycopg_pool import ConnectionPool
 
 from app.calendar_rules import TIMEZONE
+from app.calendar_sync import CalendarStatus, LinksUnavailable, read_status
 from app.contacts import ContactRequest, ContactRow, ContactStore, ContactsUnavailable
 from app.conversations import (
     Conversation,
@@ -32,6 +33,12 @@ PREFIX = "/api/staff"
 COOKIE = "staff_session"
 MAX_LOGIN_BYTES = 4096
 NO_CONTACT = "Nie ma takiej prośby"
+DATABASE_FAILURES = (
+    StaffUnavailable,
+    ConversationsUnavailable,
+    ContactsUnavailable,
+    LinksUnavailable,
+)
 
 
 class PrivateRoute(APIRoute):
@@ -45,7 +52,7 @@ class PrivateRoute(APIRoute):
                 response = await handle(request)
             except RequestValidationError:
                 response = problem(422, "Niepoprawne dane")
-            except (StaffUnavailable, ConversationsUnavailable, ContactsUnavailable):
+            except DATABASE_FAILURES:
                 response = problem(503, "Baza chwilowo nie działa")
             except HTTPException as error:
                 response = problem(error.status_code, error.detail)
@@ -157,6 +164,12 @@ def read_conversation(pool: Pool, number: int) -> Conversation:
     if conversation is None:
         raise HTTPException(404, "Nie ma takiej rozmowy")
     return conversation
+
+
+@router.get("/calendar")
+def read_calendar(request: Request, pool: Pool) -> CalendarStatus:
+    # Bez włączonego kalendarza start serwera niczego tu nie wpisuje.
+    return read_status(pool, getattr(request.app.state, "calendar", None), clock())
 
 
 @router.get("/contacts")

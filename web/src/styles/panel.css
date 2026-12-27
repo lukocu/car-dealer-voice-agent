@@ -270,6 +270,34 @@
   width: 1rem;
 }
 
+.row__drive[data-state="cancelled"] {
+  color: var(--color-text-muted);
+}
+
+/* Przeniesienia odrzucone w kalendarzu */
+.refused {
+  margin: 0 var(--space-3) var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-card);
+}
+
+.refused h2 {
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-strong);
+  line-height: var(--line-height-tight);
+}
+
+.refused li {
+  margin-top: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.refused strong {
+  display: block;
+  font-weight: var(--font-weight-medium);
+}
+
 /* Prośby o kontakt nad rozmowami */
 .contacts {
   margin: 0 var(--space-3);
@@ -512,6 +540,16 @@
 
 .booked h2 .icon {
   color: var(--color-accent);
+}
+
+/* Odwołana jazda nie wygląda jak termin, na który ktoś czeka. */
+.booked[data-state="cancelled"] {
+  background: var(--color-surface-muted);
+}
+
+.booked[data-state="cancelled"] h2 .icon,
+.booked[data-state="cancelled"] dt {
+  color: var(--color-text-muted);
 }
 
 .booked dl {

@@ -9,8 +9,8 @@ import {
   readConversation,
 } from "./api.ts";
 import { Chance } from "./Chance.tsx";
-import { dayText, lengthText, termText, timeText } from "./format.ts";
-import { Back, Check, Handset } from "./Icons.tsx";
+import { dayText, DRIVE_TEXT, lengthText, termText, timeText } from "./format.ts";
+import { Back, Check, Cross, Handset } from "./Icons.tsx";
 import { Phone } from "./Phone.tsx";
 import { StateBox } from "./StateBox.tsx";
 
@@ -23,12 +23,12 @@ const waitsForRating = ({ rating, ended_at }: Conversation, now: Date) =>
 
 interface PageProps {
   id: number;
-  /** Rośnie, gdy pracownik zmieni prośbę na liście obok. Rozmowa pokazuje wtedy nowy stan. */
-  changes: number;
+  /** Inna, gdy zmieni się prośba lub jazda na liście obok. Rozmowa pokazuje wtedy nowy stan. */
+  version: string;
   onExpired: () => void;
 }
 
-export function ConversationPage({ id, changes, onExpired }: PageProps) {
+export function ConversationPage({ id, version, onExpired }: PageProps) {
   const [result, setResult] = useState<{ answer: Answer<Conversation>; readAt: Date } | null>(null);
   const page = useRef<HTMLElement>(null);
   const present = useRef(true);
@@ -63,7 +63,7 @@ export function ConversationPage({ id, changes, onExpired }: PageProps) {
     };
   }, []);
 
-  useEffect(load, [load, changes]);
+  useEffect(load, [load, version]);
 
   const answer = result?.answer;
   const waiting = result !== null && "data" in result.answer && waitsForRating(result.answer.data, result.readAt);
@@ -133,8 +133,8 @@ function Content({ conversation, now, waiting }: ContentProps) {
         {is_example && <p>Ta rozmowa jest zmyślona, razem z imieniem i numerem.</p>}
       </header>
       <Chance rating={rating} waiting={waiting} />
-      {drives.map((drive) => (
-        <Drive key={drive.car_name + drive.starts_at} drive={drive} isExample={is_example} />
+      {drives.map((drive, position) => (
+        <Drive key={position} drive={drive} isExample={is_example} />
       ))}
       {drives.length === 0 && !rating?.reason && <p className="page__no-drive">Bez umówionej jazdy</p>}
       {contacts.map((contact) => (
@@ -152,10 +152,10 @@ function Content({ conversation, now, waiting }: ContentProps) {
 
 function Drive({ drive, isExample }: { drive: BookedDrive; isExample: boolean }) {
   return (
-    <section className="booked" aria-label={`Jazda próbna: ${drive.car_name}`}>
+    <section className="booked" data-state={drive.state} aria-label={`Jazda próbna: ${drive.car_name}`}>
       <h2>
-        <Check />
-        Jazda umówiona
+        {drive.state === "cancelled" ? <Cross /> : <Check />}
+        {DRIVE_TEXT[drive.state]}
       </h2>
       <dl>
         <div>

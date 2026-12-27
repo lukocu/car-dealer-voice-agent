@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LIST_ADDRESS, useOpenConversation } from "./address.ts";
-import { type ContactRow, type ConversationRow, listContacts, listConversations, logOut } from "./api.ts";
+import {
+  type CalendarStatus,
+  type ContactRow,
+  type ConversationRow,
+  listContacts,
+  listConversations,
+  logOut,
+  readCalendar,
+} from "./api.ts";
+import { CalendarNotice } from "./CalendarNotice.tsx";
 import { ContactList } from "./ContactList.tsx";
 import { ConversationList } from "./ConversationList.tsx";
 import { ConversationPage } from "./ConversationPage.tsx";
@@ -9,12 +18,14 @@ import { StateBox } from "./StateBox.tsx";
 /** Nowa rozmowa pojawia się sama, a po końcu sesji treść znika z ekranu bez klikania. */
 const REFRESH_MS = 10_000;
 
-/** Każda lista ma osobną awarię, więc jedna nie chowa drugiej. */
+/** Każda część ma osobną awarię, więc jedna nie chowa drugiej. */
 interface Shown {
   rows: ConversationRow[] | null;
   waiting: ContactRow[] | null;
+  calendar: CalendarStatus | null;
   rowsFailed: boolean;
   contactsFailed: boolean;
+  calendarFailed: boolean;
   readAt: Date;
 }
 
@@ -30,10 +41,15 @@ export function Workspace({ onLeave }: { onLeave: (expired: boolean) => void }) 
 
   const refresh = useCallback(async () => {
     const before = changeCount.current;
-    const [rows, contacts] = await Promise.all([listConversations(), listContacts()]);
+    const [rows, contacts, calendar] = await Promise.all([
+      listConversations(),
+      listContacts(),
+      readCalendar(),
+    ]);
     // Odpowiedź, która przyszła po wylogowaniu, nikogo już nie dotyczy.
     if (!present.current) return;
-    if ([rows, contacts].some((answer) => "problem" in answer && answer.problem === "no-session")) {
+    const answers = [rows, contacts, calendar];
+    if (answers.some((answer) => "problem" in answer && answer.problem === "no-session")) {
       return onLeave(loaded.current);
     }
     if ("data" in rows || "data" in contacts) loaded.current = true;
@@ -43,8 +59,10 @@ export function Workspace({ onLeave }: { onLeave: (expired: boolean) => void }) 
     setShown((old) => ({
       rows: "data" in rows ? rows.data : (old?.rows ?? null),
       waiting: fresh ?? old?.waiting ?? null,
+      calendar: "data" in calendar ? calendar.data : (old?.calendar ?? null),
       rowsFailed: "problem" in rows,
       contactsFailed: "problem" in contacts,
+      calendarFailed: "problem" in calendar,
       readAt: new Date(),
     }));
   }, [onLeave]);
@@ -99,6 +117,10 @@ export function Workspace({ onLeave }: { onLeave: (expired: boolean) => void }) 
     );
   }
 
+  // Zmiana jazdy w kalendarzu albo prośby na liście odświeża też otwartą rozmowę.
+  const openDrives = shown.rows?.find(({ id }) => id === openId)?.drives;
+  const version = `${changes} ${JSON.stringify(openDrives)}`;
+
   return (
     <main className="workspace" data-open={openId !== null}>
       <ConversationList
@@ -107,10 +129,12 @@ export function Workspace({ onLeave }: { onLeave: (expired: boolean) => void }) 
         openId={openId}
         stale={shown.rowsFailed}
         contactsStale={shown.contactsFailed}
+        calendarStale={shown.calendarFailed}
         logOutFailed={logOutFailed}
         onLogOut={leave}
         onRetry={refresh}
       >
+        <CalendarNotice status={shown.calendar} />
         <ContactList
           waiting={shown.waiting ?? []}
           done={done}
@@ -121,7 +145,7 @@ export function Workspace({ onLeave }: { onLeave: (expired: boolean) => void }) 
       </ConversationList>
       <div className="workspace__page">
         {openId !== null ? (
-          <ConversationPage key={openId} id={openId} changes={changes} onExpired={expire} />
+          <ConversationPage key={openId} id={openId} version={version} onExpired={expire} />
         ) : (
           shown.rows &&
           shown.rows.length > 0 && (

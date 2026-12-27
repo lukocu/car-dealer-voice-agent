@@ -1,5 +1,5 @@
 /** Napisy panelu. Daty są zawsze w czasie salonu, także gdy telefon ma inną strefę. */
-import type { Level, Reason } from "./api.ts";
+import type { DriveState, Level, MoveProblem, Reason } from "./api.ts";
 
 const TIME_ZONE = "Europe/Warsaw";
 const format = (options: Intl.DateTimeFormatOptions) =>
@@ -60,3 +60,24 @@ export const REASON_TEXT: Record<Reason, string> = {
   not_said: "Nie podano powodu",
   other: "Inny powód",
 };
+
+export const DRIVE_TEXT: Record<DriveState, string> = {
+  booked: "Jazda umówiona",
+  moved: "Jazda przeniesiona",
+  cancelled: "Jazda odwołana",
+};
+
+/** Dalszy ciąg zdania „Zostaje sob., 10 sty, 10:00, bo…”. */
+export const MOVE_PROBLEM_TEXT: Record<MoveProblem, string> = {
+  past: "wybrany termin już minął",
+  not_full_hour: "jazda musi zaczynać się o pełnej godzinie",
+  closed: "w wybranym czasie salon jest zamknięty",
+  all_day: "wpis całodniowy nie ma godziny",
+  car_busy: "w wybranym czasie to auto ma inną jazdę",
+  client_busy: "w wybranym czasie ten klient ma inną jazdę",
+  full: "w wybranym czasie są już dwie jazdy",
+};
+
+/** Po „nie ma” liczby od dwóch w górę mają zawsze tę samą formę: „2 jazd”, „22 jazd”. */
+export const missingDrivesText = (count: number) =>
+  `${count} ${count === 1 ? "jazdy" : "jazd"} nie ma jeszcze w kalendarzu.`;

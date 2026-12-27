@@ -73,7 +73,7 @@ def ask(conversation=TALK, **changes):
 
 def test_booked_drive_is_hot_without_ai():
     drives = [BookedDrive(car, NOW, "Anna", "501234567") for car in ("Kia Ceed", "Kia Ceed")]
-    assert drive_rating(drives) == Rating("hot", "Umówiona jazda próbna: Kia Ceed.")
+    assert drive_rating(drives) == Rating("hot", "Klient umówił jazdę próbną: Kia Ceed.")
     assert drive_rating([]) is None
 
 

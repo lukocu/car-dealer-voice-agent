@@ -41,4 +41,13 @@ Około 10 minut, na komputerze i telefonie. Wszystkie dane są zmyślone.
 | 6 | W czwartej rozmowie powiedz tylko „Halo” i zakończ | Po chwili widać „Za mało danych” |
 | 7 | Otwórz panel na telefonie, przeczytaj rozmowę, wróć do listy i wyloguj się | Wszystko da się przeczytać i kliknąć, a po wylogowaniu przycisk „wstecz” nie pokazuje rozmowy |
 
-Umówiona jazda zajmuje prawdziwy termin w kalendarzu tego projektu, więc po próbie powiedz, że trzeba ją usunąć.
+Gdy kalendarz Google jest włączony, zrób jeszcze to z jazdą z kroku 2:
+
+| Krok | Co robisz | Co powinno się stać |
+|---|---|---|
+| 8 | Zajrzyj do kalendarza „Jazdy próbne” | Jest wpis z autem, imieniem, numerem i właściwą godziną |
+| 9 | Przeciągnij wpis na wolną godzinę | W ciągu minuty panel pokazuje „Jazda przeniesiona” i nowy termin |
+| 10 | Przeciągnij wpis na niedzielę | Wpis wraca, a panel podaje auto, termin i powód |
+| 11 | Usuń wpis i poczekaj 2 minuty | Panel pokazuje „Jazda odwołana”, a rozmowa nadal jest „Gorący” |
+
+Bez kroku 11 jazda zajmuje termin, więc po próbie usuń jej wpis z kalendarza.

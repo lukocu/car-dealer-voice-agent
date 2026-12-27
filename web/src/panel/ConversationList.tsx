@@ -2,8 +2,8 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { conversationAddress } from "./address.ts";
 import type { ConversationRow } from "./api.ts";
 import { LevelTag } from "./Chance.tsx";
-import { dayText, lengthText, REASON_TEXT, shortTermText, timeText } from "./format.ts";
-import { Check, Handset } from "./Icons.tsx";
+import { dayText, DRIVE_TEXT, lengthText, REASON_TEXT, shortTermText, timeText } from "./format.ts";
+import { Check, Cross, Handset } from "./Icons.tsx";
 import { StateBox } from "./StateBox.tsx";
 
 interface ListProps {
@@ -13,10 +13,11 @@ interface ListProps {
   openId: number | null;
   stale: boolean;
   contactsStale: boolean;
+  calendarStale: boolean;
   logOutFailed: boolean;
   onLogOut: () => void;
   onRetry: () => void;
-  /** Prośby o kontakt nad rozmowami. */
+  /** Problemy z kalendarzem i prośby o kontakt nad rozmowami. */
   children: ReactNode;
 }
 
@@ -32,7 +33,8 @@ function groupByDay(rows: ConversationRow[], now: Date) {
 }
 
 export function ConversationList(props: ListProps) {
-  const { rows, now, openId, stale, contactsStale, logOutFailed, onLogOut, onRetry, children } = props;
+  const { rows, now, openId, stale, contactsStale, calendarStale } = props;
+  const { logOutFailed, onLogOut, onRetry, children } = props;
   const list = useRef<HTMLElement>(null);
   const previousId = useRef(openId);
   const clicked = useRef<HTMLElement | null>(null);
@@ -70,6 +72,7 @@ export function ConversationList(props: ListProps) {
         {logOutFailed && <p>Nie udało się wylogować. Spróbuj ponownie.</p>}
         {stale && rows && <p>Nie mogę odświeżyć listy. Próbuję co kilka sekund.</p>}
         {contactsStale && <p>Nie mogę odświeżyć próśb o kontakt. Próbuję co kilka sekund.</p>}
+        {calendarStale && <p>Nie mogę sprawdzić stanu kalendarza. Próbuję co kilka sekund.</p>}
       </div>
       {children}
       {!rows && (
@@ -115,11 +118,14 @@ function Row({ row, open }: { row: ConversationRow; open: boolean }) {
         {row.is_example && <span className="tag">Przykład</span>}
       </span>
       <span className="row__words">{row.first_words}</span>
-      {row.drives.map((drive) => (
-        <span key={drive.car_name + drive.starts_at} className="row__drive">
-          <Check />
+      {row.drives.map((drive, position) => (
+        <span key={position} className="row__drive" data-state={drive.state}>
+          {drive.state === "cancelled" ? <Cross /> : <Check />}
           <span>
-            <span className="sr-only">Umówiona jazda: </span>
+            {/* Ptaszek i termin wystarczą przy zwykłej jeździe. Zmiana ma widoczny napis. */}
+            <span className={drive.state === "booked" ? "sr-only" : undefined}>
+              {DRIVE_TEXT[drive.state]}:{" "}
+            </span>
             {drive.car_name}, {shortTermText(drive.starts_at)}
           </span>
         </span>

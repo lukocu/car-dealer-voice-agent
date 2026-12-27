@@ -2,13 +2,15 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import FastAPI, Header, HTTPException, Response
 from fastapi.staticfiles import StaticFiles
 from psycopg_pool import ConnectionPool
 
-from app.calendar_sync import sync_calendar
+from app.calendar_rules import TIMEZONE
+from app.calendar_sync import SyncHealth, sync_calendar
 from app.cars import create_pool
 from app.cleanup import clean_up
 from app.rater import rate_conversations
@@ -63,11 +65,13 @@ async def clean_every_day() -> None:
 async def lifespan(server: FastAPI) -> AsyncIterator[None]:
     """Dane znikają na czas także wtedy, gdy nikt nie rozmawia. Strona nie czeka na bazę."""
     server.state.pool = pool = open_pool()
+    server.state.calendar = None
     tasks = [asyncio.create_task(clean_every_day())]
     if pool and ratings_enabled():
         tasks.append(asyncio.create_task(rate_conversations(pool)))
     if pool and calendar_enabled():
-        tasks.append(asyncio.create_task(sync_calendar(pool)))
+        server.state.calendar = SyncHealth(datetime.now(TIMEZONE))
+        tasks.append(asyncio.create_task(sync_calendar(pool, server.state.calendar)))
     yield
     for task in tasks:
         task.cancel()

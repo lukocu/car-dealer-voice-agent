@@ -153,6 +153,7 @@ Zmiany w kalendarzu działają też w drugą stronę:
 - Usunięcie wpisu odwołuje jazdę i zwalnia godzinę. Przez minutę można je cofnąć, więc inną jazdę przenieś w to miejsce dopiero po około dwóch minutach.
 - Usunięcie wpisu jazdy, która się już odbyła, niczego nie odwołuje.
 - Program nie powiadamia klienta o zmianie. Robi to pracownik.
+- Panel pokazuje przy rozmowie, czy jazda jest umówiona, przeniesiona czy odwołana. Na górze mówi o jazdach bez wpisu, braku połączenia i przeniesieniach, których nie dało się przyjąć.
 - Wpisy dodane ręcznie nie tworzą jazd, a zmiana tytułu, opisu lub długości nie zmienia danych jazdy.
 
 Dane klientów w kalendarzu:

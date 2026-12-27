@@ -48,4 +48,4 @@ def drive_rating(drives: Sequence[BookedDrive | DriveTerm]) -> Rating | None:
     if not drives:
         return None
     cars = ", ".join(dict.fromkeys(drive.car_name for drive in drives))
-    return Rating("hot", f"Umówiona jazda próbna: {cars}.")
+    return Rating("hot", f"Klient umówił jazdę próbną: {cars}.")
