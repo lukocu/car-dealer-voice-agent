@@ -333,15 +333,15 @@ Migracja tylko dodaje tabele i nie zmienia istniejących danych. Po fazie 3 doty
 
 #### Automated
 
-- [ ] 3.1 Równe starty nie przekraczają 5 rozmów, a niewykorzystana rezerwacja wraca
-- [ ] 3.2 Bez ważnego kodu serwer nie wydaje tokenu, a odpowiedź i log nie zawierają kodu
-- [ ] 3.3 Agent zalicza rozmowę raz, a przy odmowie nie uruchamia płatnych usług
-- [ ] 3.4 Rozmowa próbna wymaga sesji panelu i nie zużywa linku
-- [ ] 3.5 Każdy stan linku ma właściwy ekran na komputerze i telefonie
-- [ ] 3.6 Wszystkie testy i kontrola stylu przechodzą
+- [x] 3.1 Równe starty nie przekraczają 5 rozmów, a niewykorzystana rezerwacja wraca
+- [x] 3.2 Bez ważnego kodu serwer nie wydaje tokenu, a odpowiedź i log nie zawierają kodu
+- [x] 3.3 Agent zalicza rozmowę raz, a przy odmowie nie uruchamia płatnych usług
+- [x] 3.4 Rozmowa próbna wymaga sesji panelu i nie zużywa linku
+- [x] 3.5 Każdy stan linku ma właściwy ekran na komputerze i telefonie
+- [x] 3.6 Wszystkie testy i kontrola stylu przechodzą
 
 #### Manual
 
-- [ ] 3.7 Rozmowa z nowego linku działa i zmniejsza liczbę pozostałych o jeden, także po krótkim zerwaniu sieci
-- [ ] 3.8 Rozmowa próbna z panelu działa i nie zmienia liczby rozmów w linkach
-- [ ] 3.9 Wyłączony link i sam adres strony pokazują jasny komunikat i nie zaczynają rozmowy
+- [x] 3.7 Rozmowa z nowego linku działa i zmniejsza liczbę pozostałych o jeden, także po krótkim zerwaniu sieci
+- [x] 3.8 Rozmowa próbna z panelu działa i nie zmienia liczby rozmów w linkach
+- [x] 3.9 Wyłączony link i sam adres strony pokazują jasny komunikat i nie zaczynają rozmowy

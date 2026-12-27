@@ -8,6 +8,7 @@ from livekit.agents import ConversationItemAddedEvent
 from livekit.agents.llm import ChatMessage
 
 from app.contacts import ContactStore
+from app.links import AccessLinksUnavailable
 from voice_agent import main
 from voice_agent.agent import DealerAgent
 from voice_agent.config import Settings
@@ -27,6 +28,7 @@ SETTINGS = Settings(
 class FakeRoom(rtc.EventEmitter):
     def __init__(self, *clients: str) -> None:
         super().__init__()
+        self.name = "rozmowa-testowa"
         self.remote_participants = dict.fromkeys(clients)
         self.methods: list[str] = []
         self.local_participant = SimpleNamespace(
@@ -87,10 +89,78 @@ def test_forced_end_deletes_the_room_and_does_not_wait_for_it_long(monkeypatch, 
             log.append("pokój")
             return deleted
 
-        await main.force_end(SimpleNamespace(delete_room=delete_room, shutdown=log.append))
+        await main.force_end(
+            SimpleNamespace(delete_room=delete_room, shutdown=log.append), "limit czasu"
+        )
 
     asyncio.run(asyncio.wait_for(run(), 1))
     assert log == ["pokój", "limit czasu"]
+
+
+@pytest.mark.parametrize("problem", ["zajęte", "klient wyszedł", "pokój zniknął", "baza"])
+def test_refused_conversation_closes_the_room_and_starts_nothing_paid(
+    problem, monkeypatch, tmp_path
+):
+    log = []
+
+    class Context:
+        room = FakeRoom("klient")
+
+        def is_fake_job(self):
+            return False
+
+        async def connect(self):
+            log.append("wejście")
+
+        async def wait_for_participant(self):
+            if problem == "klient wyszedł":
+                await asyncio.sleep(60)
+            if problem == "pokój zniknął":
+                raise RuntimeError
+
+        def delete_room(self):
+            log.append("pokój")
+            deleted = asyncio.Future()
+            deleted.set_result(None)
+            return deleted
+
+        def shutdown(self, reason):
+            log.append(reason)
+
+        def add_shutdown_callback(self, _):
+            raise AssertionError("rozmowa ruszyła")
+
+    class Links:
+        def __init__(self, pool):
+            assert pool == "pula"
+
+        def claim(self, room, now):
+            assert room == "rozmowa-testowa"
+            assert now.tzinfo
+            log.append("zaliczenie")
+            if problem == "baza":
+                raise AccessLinksUnavailable
+            return False
+
+    def paid(*_):
+        raise AssertionError("ruszyło coś płatnego albo zapis")
+
+    offer = SimpleNamespace(
+        pool="pula", open=lambda: None, close=lambda: log.append("zamknięcie bazy")
+    )
+    monkeypatch.setattr(main, "CLIENT_ARRIVAL_LIMIT_S", 0.05)
+    monkeypatch.setattr(main, "load_database_url", lambda: "adres")
+    monkeypatch.setattr(main, "Offer", lambda _: offer)
+    monkeypatch.setattr(main, "LinkStore", Links)
+    monkeypatch.setattr(main, "SESSIONS_DIR", tmp_path)
+    for name in ("build_session", "load_settings", "SessionRecorder", "Transcript", "clean_up"):
+        monkeypatch.setattr(main, name, paid)
+
+    asyncio.run(asyncio.wait_for(main.entrypoint(Context()), 5))
+
+    asked = ["zaliczenie"] if problem in ("zajęte", "baza") else []
+    assert log == ["wejście", *asked, "pokój", "brak rezerwacji", "zamknięcie bazy"]
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_agent_has_the_name_from_the_token():
@@ -131,6 +201,14 @@ def test_entrypoint_never_records_audio_and_saves_text_unless_disabled(
         def attach(self, session):
             recorders.append(self)
 
+    class FakeLinks:
+        def __init__(self, pool):
+            assert pool == "pula"
+
+        def claim(self, room, now):
+            events.append("zaliczenie")
+            return True
+
     class FakeSession:
         def on(self, _, handler):
             handlers.append(handler)
@@ -159,6 +237,9 @@ def test_entrypoint_never_records_audio_and_saves_text_unless_disabled(
 
         async def connect(self):
             self.connected = True
+
+        async def wait_for_participant(self):
+            assert self.connected
 
         def add_shutdown_callback(self, callback):
             shutdown.append(callback)
@@ -192,7 +273,15 @@ def test_entrypoint_never_records_audio_and_saves_text_unless_disabled(
     monkeypatch.setattr(main, "ConversationStore", FakeConversations)
     cleaned = []
     monkeypatch.setattr(main, "clean_up", lambda *arguments: cleaned.append(arguments))
-    monkeypatch.setattr(main, "build_session", lambda *_: FakeSession())
+    monkeypatch.setattr(main, "LinkStore", FakeLinks)
+
+    def build_session(_):
+        # Próba w terminalu nie zajmuje miejsca, a w przeglądarce zaliczenie idzie pierwsze.
+        assert events == ([] if in_console else ["zaliczenie"])
+        events.clear()
+        return FakeSession()
+
+    monkeypatch.setattr(main, "build_session", build_session)
     limited = []
     monkeypatch.setattr(main, "limit_time", lambda _, agent, *__: limited.append(agent))
     context = FakeContext()

@@ -809,6 +809,14 @@ test.describe("prośby o kontakt", () => {
   });
 });
 
+test("rozmowa próbna otwiera się z listy", async ({ page, server }) => {
+  await open(page, server);
+  const trial = page.getByRole("link", { name: "Rozmowa próbna" });
+  await expect(trial).toBeInViewport({ ratio: 1 });
+  await expect(trial).toHaveAttribute("href", "/#proba");
+  await expectGoodScreen(page);
+});
+
 test.describe("linki", () => {
   const link = (page: Page, label: string) => page.locator(".link").filter({ hasText: label });
   const createLink = async (page: Page, label: string) => {
@@ -825,7 +833,6 @@ test.describe("linki", () => {
 
     await expect(page).toHaveURL(/#\/linki$/);
     await expect(page.getByRole("article", { name: "Linki dla klientów" })).toBeFocused();
-    await expect(page.getByText("Na razie rozmowę można zacząć także bez linku.")).toBeVisible();
     await expect(row(page, "Szukam rodzinnego")).toBeVisible({ visible: isWide() });
     for (const [label, state, remaining] of [
       ["Zofia", "Działa", "Pozostałe rozmowy: 4. Ważny do: czw., 22 sty, 10:00"],

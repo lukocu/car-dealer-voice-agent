@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef } from "react";
+import { TRIAL_ADDRESS } from "../conversation/trial.ts";
 import { conversationAddress, LINKS_ADDRESS, type Place, placeAddress } from "./address.ts";
 import type { ConversationRow } from "./api.ts";
 import { LevelTag } from "./Chance.tsx";
@@ -70,6 +71,9 @@ export function ConversationList(props: ListProps) {
         <button type="button" className="quiet-button" onClick={onLogOut}>
           Wyloguj
         </button>
+        <a className="quiet-button list__trial" href={TRIAL_ADDRESS}>
+          Rozmowa próbna
+        </a>
       </header>
       <div className="list__alerts" role="status">
         {logOutFailed && <p>Nie udało się wylogować. Spróbuj ponownie.</p>}

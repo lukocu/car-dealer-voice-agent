@@ -187,6 +187,7 @@ a.quiet-button {
   z-index: 1;
   top: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-5) var(--space-3) var(--space-3);
@@ -203,6 +204,12 @@ a.quiet-button {
 
 .list__head h1 {
   margin-right: auto;
+}
+
+.list__trial {
+  flex-basis: 100%;
+  justify-content: center;
+  text-align: center;
 }
 
 .list__alerts p {
@@ -640,13 +647,6 @@ a.quiet-button {
 }
 
 /* Zakładka „Linki” */
-.links__notice {
-  margin-top: var(--space-4);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-control);
-  background: var(--color-surface-muted);
-}
-
 .links__card {
   margin-top: var(--space-5);
   padding: var(--space-5);

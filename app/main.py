@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager, suppress
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import FastAPI, Header, HTTPException, Response
+from fastapi import APIRouter, Body, Depends, FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from psycopg_pool import ConnectionPool
 
@@ -13,17 +13,25 @@ from app.calendar_rules import TIMEZONE
 from app.calendar_sync import SyncHealth, sync_calendar
 from app.cars import create_pool
 from app.cleanup import clean_up
+from app.links import Entry, LinkStore
 from app.rater import rate_conversations
-from app.session import create_session
-from app.staff_api import login_router, router
+from app.session import create_session, new_room
+from app.staff_api import (
+    MAX_SECRET_BYTES,
+    LiveKit,
+    Pool,
+    PrivateRoute,
+    clock,
+    login_router,
+    require_our_page,
+    router,
+)
 from voice_agent.config import (
     PROJECT_ROOT,
     SESSIONS_DIR,
     ConfigError,
     calendar_enabled,
-    load_allowed_origins,
     load_database_url,
-    load_livekit_settings,
     ratings_enabled,
 )
 
@@ -90,23 +98,29 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.post("/api/session")
-def start_session(
-    response: Response, origin: Annotated[str | None, Header()] = None
-) -> dict[str, str]:
-    """Tylko nasza strona może zacząć rozmowę, bo każda kosztuje."""
-    if origin not in load_allowed_origins():
-        raise HTTPException(403, "Niedozwolona strona")
-    try:
-        settings = load_livekit_settings()
-    except ConfigError as error:
-        # Komunikat podaje nazwy pól, nigdy wartości. Strona dostaje sam kod.
-        logger.error("Ustawienia: %s", error)
-        raise HTTPException(503, "Rozmowa jest teraz niedostępna") from None
-    response.headers["Cache-Control"] = "no-store"
-    return create_session(settings)
+client_router = APIRouter(
+    prefix="/api", route_class=PrivateRoute, dependencies=[Depends(require_our_page)]
+)
+Code = Annotated[str, Body(embed=True)]
 
 
+@client_router.post("/link", max_body_size=MAX_SECRET_BYTES)
+def check_link(pool: Pool, code: Code) -> Entry:
+    """Stan linku, zanim klient odda mikrofon. Kod idzie w treści, bo adresy trafiają do logów."""
+    return LinkStore(pool).check(code, clock())
+
+
+@client_router.post("/session", max_body_size=MAX_SECRET_BYTES)
+def start_session(pool: Pool, settings: LiveKit, code: Code) -> dict[str, str]:
+    """Rozmowa kosztuje, dlatego najpierw miejsce z linku, a dopiero potem token."""
+    room = new_room()
+    entry = LinkStore(pool).reserve(code, room, clock())
+    if entry.state != "active":
+        raise HTTPException(409, entry.state)
+    return create_session(settings, room)
+
+
+app.include_router(client_router)
 app.include_router(login_router)
 app.include_router(router)
 app.mount("/photos", StaticFiles(directory=PHOTOS_DIR))

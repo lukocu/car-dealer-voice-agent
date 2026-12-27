@@ -2,7 +2,7 @@
 
 10 rozmów, razem około 30 minut. Mów własnymi słowami. Kwoty, marki i roczniki zostaw takie jak niżej.
 
-1. Uruchom bazę, stronę i agenta według `README.md`. Agenta uruchom od nowa, żeby działał w najnowszej wersji.
+1. Uruchom bazę, stronę i agenta według `README.md`. Agenta uruchom od nowa, żeby działał w najnowszej wersji. Każdą rozmowę zaczynaj w panelu od „Rozmowa próbna”, bo link klienta wystarcza tylko na 5.
 2. Zapisz godzinę startu i trzymaj się kolejności, bo zapisy rozmów nie znają swoich numerów.
 3. Po każdej rozmowie naciśnij „Zakończ”. Zanotuj numer tylko wtedy, gdy coś poszło źle.
 4. Podsumowanie rozmów od wybranej godziny: `uv run python -m probe.summarize 20261226-1500`.

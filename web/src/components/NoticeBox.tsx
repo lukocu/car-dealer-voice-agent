@@ -1,13 +1,14 @@
-import type { Notice } from "../conversation/screen.ts";
+import type { Action, Notice } from "../conversation/screen.ts";
 
 interface NoticeBoxProps {
   title: string;
   notice: Notice;
   problem: boolean;
-  onAction: () => void;
+  onAction: (kind: Action["kind"]) => void;
 }
 
 export function NoticeBox({ title, notice, problem, onAction }: NoticeBoxProps) {
+  const { text, action } = notice;
   return (
     <div className="notice">
       <h2 className="notice__title">
@@ -19,10 +20,12 @@ export function NoticeBox({ title, notice, problem, onAction }: NoticeBoxProps) 
         )}
         {title}
       </h2>
-      <p>{notice.text}</p>
-      <button type="button" className="button" data-main onClick={onAction}>
-        {notice.action}
-      </button>
+      <p>{text}</p>
+      {action && (
+        <button type="button" className="button" data-main onClick={() => onAction(action.kind)}>
+          {action.text}
+        </button>
+      )}
     </div>
   );
 }

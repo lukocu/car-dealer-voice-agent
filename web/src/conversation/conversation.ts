@@ -120,7 +120,7 @@ export const EMPTY_VIEW: ConversationView = {
 // Krótka cisza między zdaniami agenta to jeszcze nie koniec wypowiedzi.
 export const SILENCE_MS = 1000;
 const SILENT: readonly ConversationState[] = ["listening", "muted"];
-const FINISHED: readonly ConversationState[] = ["denied", "error", "ended"];
+export const FINISHED: readonly ConversationState[] = ["denied", "error", "ended"];
 
 const HIDDEN_PHONE = "••• ••• •••";
 

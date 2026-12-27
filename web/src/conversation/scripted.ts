@@ -1,4 +1,21 @@
+import { type Access, AccessStore, type AccessView } from "./access.ts";
 import { type Car, type Conversation, type ConversationView, ViewStore } from "./conversation.ts";
+
+/** Wejście do testów: bez serwera i adresu. */
+export class ScriptedAccess extends AccessStore implements Access {
+  checks = 0;
+
+  constructor(view: Partial<AccessView> = {}) {
+    super();
+    this.show({ state: "active", remaining: 5, ...view });
+  }
+
+  show(change: Partial<AccessView>): void {
+    this.update(change);
+  }
+
+  readonly check = async (): Promise<void> => void this.checks++;
+}
 
 /** Rozmowa do testów: bez sieci i mikrofonu. Test sam wybiera, co widać. */
 export class ScriptedConversation extends ViewStore implements Conversation {

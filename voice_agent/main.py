@@ -5,6 +5,7 @@ W terminalu:    uv run python -m voice_agent.main console --log-level warn
 """
 
 import asyncio
+import logging
 import os
 import signal
 import sys
@@ -16,6 +17,7 @@ from livekit.agents import AgentServer, AgentSession, JobContext, cli, inference
 from livekit.agents.types import APIConnectOptions
 from livekit.agents.voice.agent_session import SessionConnectOptions
 from livekit.agents.voice.room_io import RoomOptions
+from psycopg_pool import ConnectionPool
 
 from app.calendar_rules import TIMEZONE
 from app.cars import Car, Offer, format_price
@@ -23,6 +25,7 @@ from app.cleanup import clean_up
 from app.contacts import ContactStore
 from app.conversations import ConversationStore
 from app.drives import DriveStore
+from app.links import AccessLinksUnavailable, LinkStore
 from voice_agent.agent import DealerAgent
 from voice_agent.booking import DriveView
 from voice_agent.cards import (
@@ -52,10 +55,13 @@ from voice_agent.transcript import RecordedContacts, RecordedDrives, Transcript
 
 PHOTOS_FILE = PROJECT_ROOT / "design" / "photos.json"
 CLIENT_ABSENCE_LIMIT_S = 60.0
+CLIENT_ARRIVAL_LIMIT_S = 10.0
 ROOM_DELETION_LIMIT_S = 2.0
 # Google czasem nie odpowiada na pojedyncze pytanie, a następne obsługuje od razu.
 # Domyślne 10 s czekania klient słyszał jako ciszę.
 MODEL_RETRIES = APIConnectOptions(max_retry=4, retry_interval=1.0, timeout=4.0)
+
+logger = logging.getLogger(__name__)
 
 # Tylko ten komputer: próba nie wystawia portu w sieci domowej.
 server = AgentServer(host="127.0.0.1")
@@ -123,26 +129,49 @@ def end_when_client_is_gone(
     start()
 
 
-async def force_end(ctx: JobContext) -> None:
+async def may_talk(ctx: JobContext, pool: ConnectionPool) -> bool:
+    """Zalicza rozmowę, gdy klient jest w pokoju. Bez zaliczenia nie rusza nic płatnego."""
+    try:
+        await asyncio.wait_for(ctx.wait_for_participant(), CLIENT_ARRIVAL_LIMIT_S)
+        now = datetime.now(TIMEZONE)
+        counted = await asyncio.to_thread(LinkStore(pool).claim, ctx.room.name, now)
+    except (TimeoutError, RuntimeError):
+        logger.info("Klient wyszedł, zanim dołączył asystent")
+        return False
+    except AccessLinksUnavailable:
+        return False
+    if not counted:
+        logger.warning("Rozmowa bez ważnej rezerwacji, zamykam pokój")
+    return counted
+
+
+async def force_end(ctx: JobContext, reason: str) -> None:
     """Kończy rozmowę bez czekania na sesję. Zapis rozmowy robi jeszcze `finish`."""
     await asyncio.wait({ctx.delete_room()}, timeout=ROOM_DELETION_LIMIT_S)
-    ctx.shutdown("limit czasu")
+    ctx.shutdown(reason)
 
 
 @server.rtc_session(agent_name=AGENT_NAME)
 async def entrypoint(ctx: JobContext) -> None:
     hide_client_data()
+    in_browser = not ctx.is_fake_job()
+    offer = Offer(load_database_url())
+    offer.open()
+    if in_browser:
+        await ctx.connect()
+        if not await may_talk(ctx, offer.pool):
+            await force_end(ctx, "brak rezerwacji")
+            await asyncio.to_thread(offer.close)
+            return
+
     session = build_session(load_settings())
     path = SESSIONS_DIR / f"{datetime.now():%Y%m%d-%H%M%S}.jsonl"
     save_text = os.environ.get("PROBE_SAVE_TRANSCRIPT") != "0"
     recorder = SessionRecorder(path, save_text)
     recorder.attach(session)
-    offer = Offer(load_database_url())
-    offer.open()
     # W tle, żeby klient nie czekał na powitanie.
     cleaning = asyncio.create_task(asyncio.to_thread(clean_up, offer.pool, SESSIONS_DIR))
 
-    in_browser = not ctx.is_fake_job()
     drives, transcript = DriveStore(offer.pool), None
     # Prośba z terminala czekałaby w panelu na kogoś, kto o nic nie prosił.
     contacts: Contacts = ContactStore(offer.pool) if in_browser else MemoryContacts()
@@ -162,7 +191,6 @@ async def entrypoint(ctx: JobContext) -> None:
 
     ctx.add_shutdown_callback(finish)
     if in_browser:
-        await ctx.connect()
         on_cards = CardSender(ctx.room, load_photos(PHOTOS_FILE)).show
         on_details = DetailsSender(ctx.room).show
         end_when_client_is_gone(ctx.room, session)
@@ -181,7 +209,9 @@ async def entrypoint(ctx: JobContext) -> None:
     )
     if in_browser:
         accept_bookings(ctx.room, agent.start_booking)
-        limit_time(session, agent, lambda: tell_time_is_up(ctx.room), lambda: force_end(ctx))
+        limit_time(
+            session, agent, lambda: tell_time_is_up(ctx.room), lambda: force_end(ctx, "limit czasu")
+        )
 
 
 def forward_ctrl_c(args: threading.ExceptHookArgs) -> None:

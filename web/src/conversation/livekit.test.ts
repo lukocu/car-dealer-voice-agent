@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { AccessRefused } from "./access.ts";
 import { LiveKitConversation } from "./livekit.ts";
 import { CAR, DRIVE } from "./testData.ts";
 
@@ -46,7 +47,8 @@ vi.mock("livekit-client", () => {
 });
 
 const microphone = { stop: vi.fn(), mute: vi.fn(async () => {}), unmute: vi.fn(async () => {}) };
-const session = { server_url: "wss://test", participant_token: "token" };
+const session = { url: "wss://test", token: "token" };
+const requestSession = vi.fn(async () => session);
 
 const NO_DETAILS = { version: 0, details: null };
 const { phone: _, ...details } = DRIVE;
@@ -104,7 +106,7 @@ function lastRoom() {
 }
 
 async function connected() {
-  const conversation = new LiveKitConversation();
+  const conversation = new LiveKitConversation(requestSession);
   await conversation.start();
   const room = lastRoom();
   room.agentSays("listening");
@@ -116,20 +118,16 @@ beforeEach(() => {
   fake.rooms.length = 0;
   fake.createMicrophone.mockReset().mockResolvedValue(microphone);
   for (const method of Object.values(microphone)) method.mockClear();
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => Response.json(session)),
-  );
+  requestSession.mockClear();
 });
 
 afterEach(() => {
   vi.useRealTimers();
-  vi.unstubAllGlobals();
 });
 
 test("łączy się i pokazuje, co robi agent", async () => {
-  const conversation = new LiveKitConversation();
-  expect(fetch).not.toHaveBeenCalled();
+  const conversation = new LiveKitConversation(requestSession);
+  expect(requestSession).not.toHaveBeenCalled();
   await conversation.start();
   const room = lastRoom();
 
@@ -144,18 +142,18 @@ test("łączy się i pokazuje, co robi agent", async () => {
 
 test("bez zgody na mikrofon nie prosi serwera o rozmowę", async () => {
   fake.createMicrophone.mockRejectedValue(new DOMException("", "NotAllowedError"));
-  const conversation = new LiveKitConversation();
+  const conversation = new LiveKitConversation(requestSession);
   await conversation.start();
 
   expect(conversation.getView()).toMatchObject({ state: "denied", microphoneFailed: false });
-  expect(fetch).not.toHaveBeenCalled();
+  expect(requestSession).not.toHaveBeenCalled();
 });
 
 test.each(["NotFoundError", "NotReadableError"])(
   "niedziałający mikrofon (%s) ma własny opis, a nie błąd internetu",
   async (name) => {
     fake.createMicrophone.mockRejectedValue(new DOMException("", name));
-    const conversation = new LiveKitConversation();
+    const conversation = new LiveKitConversation(requestSession);
     await conversation.start();
     expect(conversation.getView()).toMatchObject({ state: "denied", microphoneFailed: true });
 
@@ -168,7 +166,7 @@ test.each(["NotFoundError", "NotReadableError"])(
 test("mikrofon wyłączony w czasie łączenia nie wysyła dźwięku", async () => {
   let allow: (track: unknown) => void = () => {};
   fake.createMicrophone.mockReturnValue(new Promise((resolve) => (allow = resolve)));
-  const conversation = new LiveKitConversation();
+  const conversation = new LiveKitConversation(requestSession);
   const started = conversation.start();
   await conversation.toggleMute();
   expect(conversation.getView()).toMatchObject({ state: "connecting", muted: true });
@@ -199,8 +197,8 @@ test("zablokowany dźwięk można włączyć", async () => {
 });
 
 test("błąd serwera wyłącza mikrofon i pozwala spróbować ponownie", async () => {
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 503 }));
-  const conversation = new LiveKitConversation();
+  requestSession.mockRejectedValueOnce(new Error("Serwer odpowiedział kodem 503"));
+  const conversation = new LiveKitConversation(requestSession);
   await conversation.start();
 
   expect(conversation.getView().state).toBe("error");
@@ -209,8 +207,18 @@ test("błąd serwera wyłącza mikrofon i pozwala spróbować ponownie", async (
   expect(conversation.getView().state).toBe("connecting");
 });
 
+test("odmowa wejścia wyłącza mikrofon i wraca na start bez łączenia", async () => {
+  requestSession.mockRejectedValueOnce(new AccessRefused());
+  const conversation = new LiveKitConversation(requestSession);
+  await conversation.start();
+
+  expect(conversation.getView().state).toBe("start");
+  expect(microphone.stop).toHaveBeenCalled();
+  expect(lastRoom().connect).not.toHaveBeenCalled();
+});
+
 test("kończy próbę, gdy agent nie dołączy w 15 s", async () => {
-  const conversation = new LiveKitConversation();
+  const conversation = new LiveKitConversation(requestSession);
   await conversation.start();
   vi.advanceTimersByTime(14_999);
   expect(conversation.getView().state).toBe("connecting");
@@ -223,7 +231,7 @@ test("kończy próbę, gdy agent nie dołączy w 15 s", async () => {
 test("rezygnacja w czasie pytania o mikrofon nie zaczyna rozmowy", async () => {
   let allow: (track: unknown) => void = () => {};
   fake.createMicrophone.mockReturnValue(new Promise((resolve) => (allow = resolve)));
-  const conversation = new LiveKitConversation();
+  const conversation = new LiveKitConversation(requestSession);
   const started = conversation.start();
   await conversation.end();
   allow(microphone);
@@ -231,7 +239,7 @@ test("rezygnacja w czasie pytania o mikrofon nie zaczyna rozmowy", async () => {
 
   expect(conversation.getView().state).toBe("ended");
   expect(microphone.stop).toHaveBeenCalled();
-  expect(fetch).not.toHaveBeenCalled();
+  expect(requestSession).not.toHaveBeenCalled();
 });
 
 test("napisy tej samej wypowiedzi zastępują się, a mówiący się zgadza", async () => {

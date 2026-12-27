@@ -9,6 +9,7 @@ import {
   RoomEvent,
   type TextStreamReader,
 } from "livekit-client";
+import { AccessRefused, type Session } from "./access.ts";
 import { isObject, parseCars } from "./cars.ts";
 import {
   type Conversation,
@@ -31,14 +32,6 @@ const AGENT_STATES: Record<string, ConversationState> = {
   speaking: "speaking",
 };
 
-async function requestSession(): Promise<{ url: string; token: string }> {
-  const response = await fetch("/api/session", { method: "POST" });
-  if (!response.ok) throw new Error(`Serwer odpowiedział kodem ${response.status}`);
-  const { server_url: url, participant_token: token } = await response.json();
-  if (typeof url !== "string" || typeof token !== "string") throw new Error("Zła odpowiedź serwera");
-  return { url, token };
-}
-
 function isTimeLimit(payload: string): boolean {
   try {
     const message: unknown = JSON.parse(payload);
@@ -57,11 +50,17 @@ const errorName = (error: unknown) =>
 
 /** Każda rozmowa ma nowy pokój. Zdarzenia ze starego pokoju są pomijane. */
 export class LiveKitConversation extends ViewStore implements Conversation {
+  readonly #requestSession: () => Promise<Session>;
   #room: Room | null = null;
   #microphone: LocalAudioTrack | null = null;
   #carsVersion = 0;
   #detailsVersion = 0;
   #agentTimer: number | undefined;
+
+  constructor(requestSession: () => Promise<Session>) {
+    super();
+    this.#requestSession = requestSession;
+  }
 
   readonly start = async (): Promise<void> => {
     if (this.#room) return;
@@ -80,7 +79,7 @@ export class LiveKitConversation extends ViewStore implements Conversation {
         autoGainControl: true,
       });
       if (this.#room !== room) return microphone.stop();
-      const { url, token } = await requestSession();
+      const { url, token } = await this.#requestSession();
       if (this.#room !== room) return microphone.stop();
       this.#waitForAgent(room);
       await room.connect(url, token);
@@ -95,6 +94,8 @@ export class LiveKitConversation extends ViewStore implements Conversation {
       this.#showAgentState(room);
     } catch (error) {
       microphone?.stop();
+      // Rozmowa się nie zaczęła, a powód podaje wejście.
+      if (error instanceof AccessRefused) return this.#finish(room, "start");
       const microphoneFailed = FAILED.includes(errorName(error));
       const denied = microphoneFailed || errorName(error) === REFUSED;
       this.#finish(room, denied ? "denied" : "error", { microphoneFailed });
@@ -265,7 +266,7 @@ export class LiveKitConversation extends ViewStore implements Conversation {
   /** Pierwszy powód końca wygrywa. */
   #finish(
     room: Room,
-    state: "ended" | "error" | "denied",
+    state: "start" | "ended" | "error" | "denied",
     why: Partial<Pick<ConversationView, "microphoneFailed" | "endReason">> = {},
   ): void {
     if (this.#room !== room) return;

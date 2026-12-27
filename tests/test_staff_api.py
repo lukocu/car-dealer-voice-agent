@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
+from livekit import api
 
 from app import staff, staff_api
 from app.calendar_rules import TIMEZONE
@@ -17,6 +18,7 @@ from app.links import LinkStore
 from app.main import app
 from app.rating import Rating
 from app.staff import StaffStore
+from voice_agent.config import LiveKitSettings
 
 NOW = datetime(2026, 9, 7, 12, tzinfo=TIMEZONE)
 PIN = "7391"
@@ -28,6 +30,8 @@ LIST = "/api/staff/conversations"
 CONTACTS = "/api/staff/contacts"
 CALENDAR = "/api/staff/calendar"
 LINKS = "/api/staff/links"
+TRIAL = "/api/staff/session"
+LIVEKIT = LiveKitSettings("wss://test.livekit.cloud", "klucz-testowy", "sekret-testowy" * 4)
 
 
 @pytest.fixture
@@ -303,7 +307,7 @@ def test_only_the_answer_to_creating_has_the_code(client, pool):
     link = created.json()
     code = link.pop("code")
     assert (created.status_code, created.headers["cache-control"]) == (201, "no-store")
-    assert LinkStore(pool).find(code, NOW).id == link["id"]
+    assert LinkStore(pool).check(code, NOW).state == "active"
     assert (link["label"], link["state"], link["remaining"]) == ("Zofia", "active", 5)
     (row,) = rows.json()
     assert (row.keys(), row["id"]) == (link.keys(), link["id"])
@@ -495,3 +499,37 @@ def test_without_database_settings_only_the_panel_stops(monkeypatch):
 
     assert log_in(client).status_code == 503
     assert client.get("/health").status_code == 200
+
+
+def test_trial_needs_our_page_and_uses_no_link(client, pool, monkeypatch):
+    monkeypatch.setattr(staff_api, "load_livekit_settings", lambda: LIVEKIT)
+    links = LinkStore(pool)
+    link = links.create("Zofia", NOW)
+    assert client.post(TRIAL, headers=OUR_PAGE).status_code == 401
+    assert client.get(TRIAL).status_code == 401
+    log_in(client)
+    assert client.get(TRIAL).status_code == 204
+    assert client.post(TRIAL).status_code == 403
+
+    response = client.post(TRIAL, headers=OUR_PAGE)
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert set(response.json()) == {"server_url", "participant_token"}
+    token = response.json()["participant_token"]
+    room = api.TokenVerifier(LIVEKIT.api_key, LIVEKIT.api_secret).verify(token).video.room
+    assert links.claim(room, NOW) is True
+    assert links.claim(room, NOW) is False
+    (listed,) = links.list(NOW)
+    assert (listed.id, listed.remaining) == (link.id, 5)
+
+
+def test_failed_trial_gives_no_token(client, database, monkeypatch):
+    monkeypatch.setattr(staff_api, "load_livekit_settings", lambda: LIVEKIT)
+    log_in(client)
+    database.execute("DROP TABLE conversation_entries")
+    database.commit()
+
+    response = client.post(TRIAL, headers=OUR_PAGE)
+
+    assert (response.status_code, response.json()) == (503, {"detail": "Baza chwilowo nie działa"})

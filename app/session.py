@@ -7,13 +7,18 @@ from livekit import api
 
 from voice_agent.config import AGENT_NAME, LiveKitSettings
 
-TOKEN_LIFETIME = timedelta(minutes=10)
+# Krócej niż rezerwacja miejsca w `app/links.py`.
+TOKEN_LIFETIME = timedelta(minutes=2)
 # Agent sam kończy rozmowę po 60 s bez klienta. LiveKit czeka trochę dłużej.
 EMPTY_ROOM_S = 75
 
 
-def create_session(settings: LiveKitSettings) -> dict[str, str]:
-    room = f"rozmowa-{secrets.token_urlsafe(16)}"
+def new_room() -> str:
+    return f"rozmowa-{secrets.token_urlsafe(16)}"
+
+
+def create_session(settings: LiveKitSettings, room: str) -> dict[str, str]:
+    """Miejsce na rozmowę w tym pokoju musi być już zarezerwowane."""
     token = (
         api.AccessToken(settings.api_key, settings.api_secret)
         .with_identity(f"klient-{secrets.token_urlsafe(8)}")

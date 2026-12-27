@@ -113,7 +113,8 @@ Po zalogowaniu wybierz „Linki”, wpisz podpis, na przykład imię klienta, i 
 - Wyłączonego linku nie można włączyć ponownie.
 - Link i podpis znikają 7 dni po wygaśnięciu lub wyłączeniu.
 - Link ma adres, pod którym otwarto panel. Utworzony pod `127.0.0.1` lub `localhost` działa tylko na tym komputerze.
-- Na razie rozmowę można zacząć także bez linku.
+- Rozmowa liczy się dopiero wtedy, gdy asystent do niej dołączy. Bez ważnego linku rozmowa się nie zaczyna.
+- „Rozmowa próbna” na liście rozmów nie zużywa linków. Wymaga zalogowania i trafia do panelu jak każda inna.
 
 ### Przykładowe rozmowy
 
@@ -191,7 +192,7 @@ uv run uvicorn app.main:app
 uv run python -m voice_agent.main dev --log-level info
 ```
 
-4. Otwórz http://127.0.0.1:8000 i wybierz „Zacznij rozmowę”.
+4. Zaloguj się w panelu http://127.0.0.1:8000/panel/, wybierz „Rozmowa próbna”, a potem „Zacznij rozmowę”. Klient wchodzi z linku, który tworzysz w zakładce „Linki”.
 
 - Zamknięcie strony kończy rozmowę od razu. Po zerwaniu internetu agent czeka na powrót 60 s.
 - Rozmowa trwa najwyżej 15 minut. Minutę przed końcem agent o tym uprzedza, a na koniec się żegna. Próby w terminalu nie mają limitu.
@@ -199,7 +200,7 @@ uv run python -m voice_agent.main dev --log-level info
 - Strona działa tylko na tym komputerze. Inne adresy strony dopisuje się w `ALLOWED_ORIGINS`.
 - Pomiar 10 rozmów według scenariusza opisuje [probe/browser-script.md](probe/browser-script.md).
 - Próbę umawiania jazd, z porównaniem zapisów w bazie, opisuje [probe/booking-script.md](probe/booking-script.md).
-- Przy zmianach strony wygodniej uruchomić `npm run dev` w `web/` i otworzyć http://127.0.0.1:5173.
+- Przy zmianach strony wygodniej uruchomić `npm run dev` w `web/` i otworzyć http://127.0.0.1:5173/panel/.
 
 ### Na telefonie
 
@@ -211,7 +212,7 @@ uv run python -m voice_agent.main dev --log-level info
 tailscale serve --bg 8000
 ```
 
-2. Wpisz ten adres, bez ukośnika na końcu, do `ALLOWED_ORIGINS` w `.env` i otwórz go na telefonie.
+2. Wpisz ten adres, bez ukośnika na końcu, do `ALLOWED_ORIGINS` w `.env` i uruchom stronę ponownie. Na telefonie otwórz ten adres z dopiskiem `/panel/`, zaloguj się i wybierz „Rozmowa próbna”.
 3. Po próbie wyłącz udostępnianie:
 
 ```

@@ -1,6 +1,7 @@
 """Adresy panelu pracownika. Poza logowaniem każdy wymaga sesji."""
 
 import asyncio
+import logging
 from collections.abc import Callable, Coroutine
 from datetime import datetime
 from typing import Annotated, Any
@@ -21,6 +22,7 @@ from app.conversations import (
     ConversationsUnavailable,
 )
 from app.links import AccessLink, AccessLinksUnavailable, InvalidLabel, LinkStore, NewLink
+from app.session import create_session, new_room
 from app.staff import (
     SESSION_LIFETIME,
     FailedLogins,
@@ -28,11 +30,17 @@ from app.staff import (
     StaffStore,
     StaffUnavailable,
 )
-from voice_agent.config import load_allowed_origins
+from voice_agent.config import (
+    ConfigError,
+    LiveKitSettings,
+    load_allowed_origins,
+    load_livekit_settings,
+)
 
 PREFIX = "/api/staff"
 COOKIE = "staff_session"
-MAX_LOGIN_BYTES = 4096
+# Wystarcza na PIN i na kod z linku.
+MAX_SECRET_BYTES = 4096
 NO_CONTACT = "Nie ma takiej prośby"
 DATABASE_FAILURES = (
     StaffUnavailable,
@@ -41,6 +49,8 @@ DATABASE_FAILURES = (
     LinksUnavailable,
     AccessLinksUnavailable,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class PrivateRoute(APIRoute):
@@ -83,6 +93,18 @@ def get_pool(request: Request) -> ConnectionPool:
 Pool = Annotated[ConnectionPool, Depends(get_pool)]
 
 
+def get_livekit() -> LiveKitSettings:
+    try:
+        return load_livekit_settings()
+    except ConfigError as error:
+        # Komunikat podaje nazwy pól, nigdy wartości. Strona dostaje sam kod.
+        logger.error("Ustawienia: %s", error)
+        raise HTTPException(503, "Rozmowa jest teraz niedostępna") from None
+
+
+LiveKit = Annotated[LiveKitSettings, Depends(get_livekit)]
+
+
 def require_our_page(origin: Annotated[str | None, Header()] = None) -> None:
     if origin not in load_allowed_origins():
         raise HTTPException(403, "Niedozwolona strona")
@@ -116,7 +138,7 @@ router = APIRouter(prefix=PREFIX, route_class=PrivateRoute, dependencies=[Depend
     "/login",
     status_code=204,
     dependencies=[Depends(require_our_page)],
-    max_body_size=MAX_LOGIN_BYTES,
+    max_body_size=MAX_SECRET_BYTES,
 )
 async def log_in(
     request: Request,
@@ -210,3 +232,16 @@ def create_link(pool: Pool, label: Annotated[str, Body(embed=True)]) -> NewLink:
 def disable_link(pool: Pool, number: int) -> None:
     if not LinkStore(pool).disable(number, clock()):
         raise HTTPException(404, "Nie ma takiego linku")
+
+
+@router.get("/session", status_code=204)
+def check_session() -> None:
+    """Strona rozmowy próbnej pyta, czy trzeba się zalogować. Sprawdza to już `router`."""
+
+
+@router.post("/session", dependencies=[Depends(require_our_page)])
+def start_trial(pool: Pool, settings: LiveKit) -> dict[str, str]:
+    """Rozmowa próbna pracownika. Nie zużywa żadnego linku."""
+    room = new_room()
+    LinkStore(pool).reserve_trial(room, clock())
+    return create_session(settings, room)

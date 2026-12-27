@@ -56,7 +56,6 @@ export function LinksPage({ onExpired }: { onExpired: () => void }) {
         <h1>Linki dla klientów</h1>
         <p>Jeden link wystarcza na 5 rozmów i działa 14 dni.</p>
       </header>
-      <p className="links__notice">Na razie rozmowę można zacząć także bez linku.</p>
       <CreateForm onCreated={change} onFailed={() => change(null)} onExpired={onExpired} />
       {created && <Created key={created.id} link={created} />}
       <section className="links__list" aria-labelledby="links-title">

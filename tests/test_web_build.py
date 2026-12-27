@@ -40,7 +40,10 @@ def test_each_page_loads_only_its_own_code():
     assert "livekit" in client.lower()
     assert "livekit" not in panel.lower()
     assert "/api/staff" in panel
-    assert "/api/staff" not in client
+    assert "/api/link" in client
+    assert "/api/link" not in panel
+    # Strona klienta zna tylko adres rozmowy próbnej.
+    assert set(re.findall(r"/api/staff[\w/]*", client)) == {"/api/staff/session"}
 
 
 @needs_build

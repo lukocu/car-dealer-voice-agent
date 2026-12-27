@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page } from "@playwright/test";
+import type { AccessState, AccessView } from "../src/conversation/access.ts";
 import type { Caption, Car, ConversationState, ConversationView, Details } from "../src/conversation/conversation.ts";
 import { CAR, CONTACT, DRIVE } from "../src/conversation/testData.ts";
 
@@ -37,10 +38,12 @@ const LONG = "Ten samochód ma klimatyzację dwustrefową, czujniki parkowania i
 
 /** Każdy test sprawdza też, że konsola jest czysta i nic nie idzie do internetu. */
 const test = base.extend<{ show: (view: Partial<ConversationView>) => Promise<void> }>({
-  show: async ({ page, baseURL }, runTest) => {
+  show: [async ({ page, baseURL }, runTest) => {
     const problems: string[] = [];
     page.on("pageerror", (error) => problems.push(error.message));
     page.on("console", (message) => {
+      // Brak sesji panelu przeglądarka sama wpisuje do konsoli jako błąd.
+      if (message.text().includes("status of 401")) return;
       if (["error", "warning"].includes(message.type())) problems.push(message.text());
     });
     await page.route("**/*", (route) => {
@@ -57,7 +60,7 @@ const test = base.extend<{ show: (view: Partial<ConversationView>) => Promise<vo
     await page.evaluate(() => document.fonts.ready);
     await runTest((view) => page.evaluate((change) => window.conversation.show(change), view));
     expect(problems).toEqual([]);
-  },
+  }, { auto: true }],
 });
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
@@ -404,9 +407,69 @@ test("czytnik ekranu ma jedno miejsce z ogłoszeniami", async ({ page, show }) =
   );
 });
 
-test("prawdziwa strona otwiera się na starcie", async ({ page, show }) => {
-  await show({});
-  await page.goto("/");
-  await expect(button(page, "Zacznij rozmowę")).toBeInViewport({ ratio: 1 });
+const showAccess = (page: Page, view: Partial<AccessView>) =>
+  page.evaluate((change) => window.access.show(change), view);
+
+const REFUSALS: [AccessState, string, string | null][] = [
+  ["missing", "Potrzebny jest link", null],
+  ["invalid", "Ten link nie działa", null],
+  ["expired", "Link stracił ważność", null],
+  ["used_up", "Rozmowy są wykorzystane", null],
+  ["busy", "Link jest chwilowo zajęty", "Sprawdź ponownie"],
+  ["offline", "Brak połączenia z serwerem", "Spróbuj ponownie"],
+];
+
+for (const [state, title, action] of REFUSALS) {
+  test(`odmowa ${state} przed rozmową`, async ({ page }) => {
+    await showAccess(page, { state, remaining: null });
+    await expect(page.locator(".notice").getByText(title)).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("status")).toContainText(title);
+    await expect(page.getByRole("button")).toHaveCount(action ? 1 : 0);
+    if (action) await expect(button(page, action)).toBeInViewport({ ratio: 1 });
+    await expectGoodScreen(page);
+  });
+}
+
+test("po ostatniej rozmowie nie ma przycisku nowej", async ({ page, show }) => {
+  await show({ state: "ended", cars: CARS, captions: TALK });
+  await showAccess(page, { state: "used_up", remaining: 0 });
+  await expect(page.getByRole("button", { name: /rozmowę/ })).toHaveCount(0);
+  await expect(page.getByRole("article")).toHaveCount(3);
   await expectGoodScreen(page);
+});
+
+test("prawdziwa strona sprawdza kod z adresu", async ({ page }) => {
+  const codes: unknown[] = [];
+  await page.route("**/api/link", (route) => {
+    codes.push(route.request().postDataJSON());
+    return route.fulfill({ json: { state: "active", remaining: 3 } });
+  });
+  await page.goto("/#kod=zmyslony-kod-do-testu1");
+  await expect(button(page, "Zacznij rozmowę")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText("Z tego linku zostały 3 rozmowy.")).toBeInViewport({ ratio: 1 });
+  expect(codes).toContainEqual({ code: "zmyslony-kod-do-testu1" });
+  await expect(page).toHaveURL(/#kod=zmyslony-kod-do-testu1$/);
+  await expectGoodScreen(page);
+});
+
+test("prawdziwa strona bez kodu prosi o link", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".notice").getByText("Potrzebny jest link")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button")).toHaveCount(0);
+  await expectGoodScreen(page);
+});
+
+test("rozmowa próbna działa po zalogowaniu", async ({ page }) => {
+  await page.route("**/api/staff/session", (route) => route.fulfill({ status: 204 }));
+  await page.goto("/#proba");
+  await expect(button(page, "Zacznij rozmowę")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText("Rozmowa próbna. Nie zużywa żadnego linku.")).toBeInViewport({ ratio: 1 });
+  await expectGoodScreen(page);
+});
+
+test("rozmowa próbna bez sesji odsyła do logowania", async ({ page }) => {
+  await page.route("**/api/staff/**", (route) => route.fulfill({ status: 401, json: { detail: "" } }));
+  await page.goto("/#proba");
+  await expect(page).toHaveURL(/\/panel\/$/);
+  await expect(page.getByLabel("PIN")).toBeVisible();
 });

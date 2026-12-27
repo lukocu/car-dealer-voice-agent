@@ -71,6 +71,13 @@
   margin-top: var(--space-6);
 }
 
+.start__remaining {
+  margin-top: var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  text-align: center;
+}
+
 /* Znak głosu: pięć kresek, których ruch zależy od stanu */
 .mark {
   --mark-size: 3rem;
@@ -310,7 +317,8 @@ h1 + .notice {
 }
 
 [data-state="error"] .notice__title,
-[data-state="denied"] .notice__title {
+[data-state="denied"] .notice__title,
+[data-state="start"] .notice__title {
   color: var(--color-error);
 }
 
@@ -661,6 +669,10 @@ h1 + .notice {
     margin-top: auto;
     padding: 0;
     overflow: visible;
+  }
+
+  [data-state="start"] .notice__title {
+    justify-content: center;
   }
 
   [data-state="start"] .panel {
