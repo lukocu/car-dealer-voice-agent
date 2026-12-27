@@ -286,13 +286,13 @@ Baza się nie zmienia. Stara strona pominie pole `others`, a nowa strona przyjmi
 
 #### Automated
 
-- [x] 1.1 Lista trzyma się budżetu, nie powtarza kart i ma stałą kolejność
-- [x] 1.2 Karty i lista idą w jednej wiadomości poniżej 15 KiB, a wynik dla modelu AI się nie zmienia
-- [x] 1.3 Wszystkie testy i kontrola stylu przechodzą
+- [x] 1.1 Lista trzyma się budżetu, nie powtarza kart i ma stałą kolejność — 8470a8b
+- [x] 1.2 Karty i lista idą w jednej wiadomości poniżej 15 KiB, a wynik dla modelu AI się nie zmienia — 8470a8b
+- [x] 1.3 Wszystkie testy i kontrola stylu przechodzą — 8470a8b
 
 #### Manual
 
-- [x] 1.4 Listy dla przykładowych próśb zawierają auta, które mają sens dla klienta
+- [x] 1.4 Listy dla przykładowych próśb zawierają auta, które mają sens dla klienta — 8470a8b
 
 ### Phase 2: Rozmowa o aucie z listy
 
