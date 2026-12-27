@@ -21,6 +21,7 @@ from app.conversations import (
 from voice_agent.booking import drive_data, saved_text, sentence, summary_text
 from voice_agent.calendar_text import day_text, hours_text, term_text
 from voice_agent.config import ConfigError, load_database_url
+from voice_agent.contact import SAVED_TEXT, contact_summary
 from voice_agent.prompt import GREETING
 from voice_agent.trial_details import TrialDetails
 
@@ -43,10 +44,9 @@ TOO_EXPENSIVE = (
     "Nie mogę zmienić ceny. Mogę przekazać pracownikowi salonu prośbę o kontakt w tej sprawie. "
     "Czy przekazać?",
     "Tak, poproszę. Mam na imię Marek, numer 500 200 300.",
-    f"Podsumowuję: prośba o kontakt, sprawa: {CONTACT_MATTER}, imię {CONTACT_NAME}, "
-    "numer telefonu 500 200 300. Czy przekazać tę prośbę?",
+    contact_summary(CONTACT_NAME, CONTACT_PHONE, CONTACT_MATTER),
     "Tak, proszę.",
-    "Prośba zapisana. Pracownik salonu ją zobaczy, ale nie wiem, kiedy się odezwie.",
+    SAVED_TEXT,
 )
 UNDECIDED = (
     GREETING,

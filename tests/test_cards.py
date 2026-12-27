@@ -7,7 +7,8 @@ from livekit import rtc
 
 from app.cars import Car
 from voice_agent.booking import DriveView
-from voice_agent.cards import CardSender, DriveSender, accept_bookings, load_photos
+from voice_agent.cards import CardSender, DetailsSender, accept_bookings, load_photos
+from voice_agent.contact import ContactView
 from voice_agent.main import PHOTOS_FILE
 
 CAR = Car(
@@ -121,19 +122,36 @@ SAVED = DriveView("saved", 70, "Kia Sportage", "W poniedziałek", "Anna")
 def test_saved_drive_replaces_the_phone_number():
     async def run():
         room = FakeRoom()
-        sender = DriveSender(room)
-        assert await room.current("getCurrentDrive") == {"version": 0, "drive": None}
+        sender = DetailsSender(room)
+        assert await room.current("getCurrentDetails") == {"version": 0, "details": None}
         sender.show(TO_CONFIRM)
         sender.show(SAVED)
         await asyncio.sleep(0)
-        assert room.used == ["showDrive"] * 2
-        assert room.sent[0]["drive"]["phone"] == "601234045"
-        assert "phone" not in room.sent[1]["drive"]
-        assert await room.current("getCurrentDrive") == room.sent[1]
+        assert room.used == ["showDetails"] * 2
+        assert room.sent[0]["details"]["phone"] == "601234045"
+        assert room.sent[0]["details"]["kind"] == "drive"
+        assert "phone" not in room.sent[1]["details"]
+        assert await room.current("getCurrentDetails") == room.sent[1]
         sender.show(None)
-        assert await room.current("getCurrentDrive") == {"version": 3, "drive": None}
+        assert await room.current("getCurrentDetails") == {"version": 3, "details": None}
 
     asyncio.run(run())
+
+
+def test_request_uses_the_same_place_on_the_page():
+    async def run():
+        room = FakeRoom()
+        sender = DetailsSender(room)
+        sender.show(ContactView("to_confirm", "kredyt", "Anna", "601234045"))
+        sender.show(ContactView("saved", "kredyt", "Anna"))
+        await asyncio.sleep(0)
+        return [message["details"] for message in room.sent]
+
+    waiting, saved = asyncio.run(run())
+
+    request = {"kind": "contact", "matter": "kredyt", "name": "Anna"}
+    assert waiting == {**request, "state": "to_confirm", "phone": "601234045"}
+    assert saved == {**request, "state": "saved"}
 
 
 def press(payload, known=True):

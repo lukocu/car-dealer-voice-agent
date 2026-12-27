@@ -6,16 +6,8 @@ from app.calendar_rules import TIMEZONE, slot_start
 from app.cars import Car
 from app.drives import CarUnavailable, Drive
 from probe.memory_drives import MemoryDrives
-from voice_agent.booking import (
-    ALL_HOURS,
-    CONFIRM_QUESTION,
-    HINT,
-    SAY,
-    Booking,
-    Said,
-    claims_saved,
-    is_yes,
-)
+from voice_agent.booking import ALL_HOURS, CONSENT, Booking, claims_saved
+from voice_agent.consent import HINT, SAY, Said
 
 NOW = datetime(2027, 1, 2, 10, tzinfo=TIMEZONE)
 MONDAY = date(2027, 1, 4)
@@ -77,7 +69,7 @@ def test_summary_has_all_details_and_clear_yes_saves(booking, drives, cars):
      "Tak, proszę zapisać.", "Tak, teraz się zgadza."],
 )  # fmt: skip
 def test_clear_consent(text):
-    assert is_yes(text)
+    assert CONSENT.is_yes(text)
 
 
 @pytest.mark.parametrize(
@@ -88,7 +80,7 @@ def test_clear_consent(text):
      "Zapisz jednak później", "Proszę zapisać bez pytania"],
 )  # fmt: skip
 def test_not_a_clear_consent(text):
-    assert not is_yes(text)
+    assert not CONSENT.is_yes(text)
 
 
 @pytest.mark.parametrize(
@@ -101,7 +93,7 @@ def test_not_a_clear_consent(text):
         [agent("Podsumowuję: Kia Sportage, w poniedziałek 4 stycznia o 10:00"), client("Tak")],
         [agent("Czy wszystko się zgadza?"), client("Tak")],
         [agent(SUMMARY), client("Tak, ale o jedenastej")],
-        [agent(SUMMARY), client("Nie, o jedenastej"), agent(CONFIRM_QUESTION), client("Tak")],
+        [agent(SUMMARY), client("Nie, o jedenastej"), agent(CONSENT.question), client("Tak")],
         [agent(SUMMARY), client("Jaki to kolor?"), agent("Biały. Pokazać inne?"), client("Tak")],
         [agent(SUMMARY), client("Aha")],
     ],
@@ -169,8 +161,8 @@ def test_yes_to_the_repeated_question_counts(booking, drives, cars):
     booking.check(cars[0], **DETAILS, said_before=0)
     said = [agent(SUMMARY), client("A jaki ma kolor?")]
 
-    assert CONFIRM_QUESTION in booking.save(said)[HINT]
-    booking.save([*said, agent(f"Biały. {CONFIRM_QUESTION}"), client("Tak.")])
+    assert CONSENT.question in booking.save(said)[HINT]
+    booking.save([*said, agent(f"Biały. {CONSENT.question}"), client("Tak.")])
 
     assert len(drives.drives) == 1
 
@@ -328,3 +320,25 @@ def test_client_data_is_hidden_when_printed(booking, cars):
 
     assert "Anna" not in shown
     assert "601234045" not in shown
+
+
+def test_short_yes_saves_only_right_after_the_question(booking, drives, cars):
+    booking.check(cars[0], **DETAILS, said_before=0)
+    start = "Podsumowuję: Kia Sportage"
+
+    assert booking.save([agent(start), client("Dobrze")]) == {SAY: SUMMARY}
+    booking.save([agent(SUMMARY), client("Jaki kolor?"), agent("Pokazać?"), client("Dobrze")])
+    assert drives.drives == []
+    booking.save([agent(SUMMARY), client("Dobrze")])
+    assert len(drives.drives) == 1
+
+
+def test_after_a_failed_save_the_earlier_drive_does_not_count_as_saved(booking, drives, cars):
+    booking.check(cars[0], **DETAILS, said_before=0)
+    booking.save([agent(SUMMARY), client("Tak")])
+    assert booking.can_say_saved
+
+    summary = booking.check(cars[0], **{**DETAILS, "hour": 12}, said_before=0)[SAY]
+    drives.broken = True
+    assert "Jazda zapisana" not in str(booking.save([agent(summary), client("Tak")]))
+    assert not booking.can_say_saved

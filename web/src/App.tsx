@@ -1,6 +1,6 @@
 import { useRef, useState, useSyncExternalStore } from "react";
 import { Controls } from "./components/Controls.tsx";
-import { DriveSummary } from "./components/DriveSummary.tsx";
+import { DetailsSummary } from "./components/DetailsSummary.tsx";
 import { NoticeBox } from "./components/NoticeBox.tsx";
 import { Results } from "./components/Results.tsx";
 import { Start } from "./components/Start.tsx";
@@ -10,7 +10,7 @@ import { PORTRAIT_PHONE, useMediaQuery } from "./components/useMediaQuery.ts";
 import { VoiceMark } from "./components/VoiceMark.tsx";
 import type { Conversation } from "./conversation/conversation.ts";
 import { findCurrentCar } from "./conversation/currentCar.ts";
-import { AUDIO_BLOCKED, describeDrive, describeScreen } from "./conversation/screen.ts";
+import { AUDIO_BLOCKED, describeDetails, describeScreen } from "./conversation/screen.ts";
 import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/screen.css";
@@ -18,13 +18,13 @@ import "./styles/card.css";
 
 export function App({ conversation }: { conversation: Conversation }) {
   const view = useSyncExternalStore(conversation.subscribe, conversation.getView);
-  const { state, muted, captions, visibleCars, audioBlocked, drive } = view;
+  const { state, muted, captions, visibleCars, audioBlocked, details } = view;
   const [captionsOn, setCaptionsOn] = useState(true);
   const portraitPhone = useMediaQuery(PORTRAIT_PHONE);
   const app = useRef<HTMLElement>(null);
   const keptFocus = useKeptFocus(app);
   const screen = describeScreen(view);
-  const summary = drive && describeDrive(drive);
+  const summary = details && describeDetails(details);
   const started = state !== "start";
   const hasCars = visibleCars.length > 0;
 
@@ -33,7 +33,7 @@ export function App({ conversation }: { conversation: Conversation }) {
       {started ? (
         <>
           <h1 className="sr-only">Rozmowa o autach</h1>
-          {summary && <DriveSummary summary={summary} saved={drive.state === "saved"} />}
+          {summary && <DetailsSummary summary={summary} saved={details.state === "saved"} />}
           {(captions.length > 0 || !screen.notice) && <Transcript captions={captions} />}
           {screen.notice ? (
             <NoticeBox
@@ -93,13 +93,13 @@ export function App({ conversation }: { conversation: Conversation }) {
       data-state={state}
       data-cars={hasCars}
       data-notice={Boolean(screen.notice)}
-      data-drive={drive?.state}
+      data-details={details?.state}
       data-captions={captionsOn ? "on" : "off"}
       {...keptFocus}
     >
       <p className="sr-only" role="status" aria-live="polite" aria-atomic="false">
         <span>{screen.announcement}</span>
-        {/* Osobno, żeby zmiana stanu rozmowy nie czytała jazdy od nowa. */}
+        {/* Osobno, żeby zmiana stanu rozmowy nie czytała tych danych od nowa. */}
         {summary && <span key={summary.announcement}> {summary.announcement}</span>}
       </p>
       <p className="ai-note">

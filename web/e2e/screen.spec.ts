@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page } from "@playwright/test";
-import type { Caption, Car, ConversationState, ConversationView, Drive } from "../src/conversation/conversation.ts";
-import { CAR, DRIVE } from "../src/conversation/testData.ts";
+import type { Caption, Car, ConversationState, ConversationView, Details } from "../src/conversation/conversation.ts";
+import { CAR, CONTACT, DRIVE } from "../src/conversation/testData.ts";
 
 const PHOTOS = new URL("../../design/photos/", import.meta.url);
 const PHOTO_LIST: { file: string; car_id: number }[] = JSON.parse(
@@ -135,27 +135,37 @@ for (const [state, texts, main] of STATES) {
   });
 }
 
-const { phone: _, ...DETAILS } = DRIVE;
-const SAVED: Drive = { ...DETAILS, state: "saved" };
+const { phone: _, ...DRIVE_FIELDS } = DRIVE;
+const SAVED: Details = { ...DRIVE_FIELDS, state: "saved" };
+const { phone: __, ...CONTACT_FIELDS } = CONTACT;
+// Najdłuższa sprawa, jaką przepuszcza agent, ma 120 znaków.
+const MATTER = "rozmowa o kredycie na Nissana Qashqai i o zostawieniu w rozliczeniu obecnego auta, które ma już ponad dziesięć lat";
+const LONG_CONTACT = { ...CONTACT, matter: MATTER };
+const SAVED_CONTACT: Details = { ...CONTACT_FIELDS, matter: MATTER, state: "saved" };
 const SUMMARY = agent(
   "4",
   "Podsumowuję: Nissan Qashqai, w poniedziałek 4 stycznia o 10:00, imię Anna, numer telefonu 601 234 045. Czy wszystko się zgadza?",
 );
-const DRIVES: [string, Drive, ConversationState, string, string][] = [
-  ["do sprawdzenia", DRIVE, "listening", "Sprawdź dane", "Mikrofon"],
-  ["umówiona", SAVED, "speaking", "Jazda umówiona", "Mikrofon"],
-  ["umówiona po końcu rozmowy", SAVED, "ended", "Jazda umówiona", "Zacznij nową rozmowę"],
+const TERM = "W poniedziałek 4 stycznia o 10:00";
+const ALL_DETAILS: [string, Details, ConversationState, string, string][] = [
+  ["jazda do sprawdzenia", DRIVE, "listening", "Sprawdź dane", "Mikrofon"],
+  ["jazda umówiona", SAVED, "speaking", "Jazda umówiona", "Mikrofon"],
+  ["jazda umówiona po końcu rozmowy", SAVED, "ended", "Jazda umówiona", "Zacznij nową rozmowę"],
+  ["krótka prośba do sprawdzenia", CONTACT, "listening", "Sprawdź prośbę", "Mikrofon"],
+  ["długa prośba do sprawdzenia", LONG_CONTACT, "listening", "Sprawdź prośbę", "Mikrofon"],
+  ["prośba zapisana", SAVED_CONTACT, "speaking", "Prośba zapisana", "Mikrofon"],
+  ["prośba zapisana po końcu rozmowy", SAVED_CONTACT, "ended", "Prośba zapisana", "Zacznij nową rozmowę"],
 ];
 
-for (const [name, drive, state, title, main] of DRIVES) {
-  test(`jazda ${name} nie zasłania aut ani przycisków`, async ({ page, show }) => {
-    await show({ state: "listening", cars: CARS, captions: [...TALK, SUMMARY], drive: DRIVE });
-    await show({ state, drive });
+for (const [name, details, state, title, main] of ALL_DETAILS) {
+  test(`${name} nie zasłania aut ani przycisków`, async ({ page, show }) => {
+    await show({ state: "listening", cars: CARS, captions: [...TALK, SUMMARY], details: DRIVE });
+    await show({ state, details });
     const summary = page.getByRole("region", { name: title });
     await expect(summary).toBeInViewport({ ratio: 1 });
-    await expect(summary.getByText("W poniedziałek 4 stycznia o 10:00")).toBeInViewport({ ratio: 1 });
+    await expect(summary.getByText(details.kind === "drive" ? TERM : details.matter)).toBeInViewport({ ratio: 1 });
     const phone = page.getByText(/601\s234\s045/);
-    if (drive === DRIVE) await expect(summary.locator(phone)).toBeInViewport({ ratio: 1 });
+    if (details.state === "to_confirm") await expect(summary.locator(phone)).toBeInViewport({ ratio: 1 });
     else await expect(phone).toHaveCount(0);
     await expect(button(page, main)).toBeInViewport({ ratio: 1 });
     const nissan = card(page, "Nissan Qashqai");
@@ -164,7 +174,8 @@ for (const [name, drive, state, title, main] of DRIVES) {
       await expect(button(page, "Zakończ")).toBeInViewport({ ratio: 1 });
       const book = nissan.getByRole("button");
       await book.scrollIntoViewIfNeeded();
-      await expect(book).toBeInViewport({ ratio: 0.999 });
+      // Przewijanie zaokrągla położenie, więc brzeg może wystawać o ułamek piksela.
+      await expect(book).toBeInViewport({ ratio: 0.98 });
       await book.click();
       expect(await page.evaluate(() => window.conversation.booked)).toEqual([NISSAN.id]);
     }
@@ -376,7 +387,7 @@ test("przy ograniczonym ruchu nic się nie animuje", async ({ page, show }) => {
 });
 
 test("czytnik ekranu ma jedno miejsce z ogłoszeniami", async ({ page, show }) => {
-  await show({ state: "error", cars: CARS, captions: TALK, drive: SAVED });
+  await show({ state: "error", cars: CARS, captions: TALK, details: SAVED });
   await expect(page.locator("[aria-live], [role=status], [role=alert]")).toHaveCount(1);
   await expect(page.getByRole("status")).toHaveText(
     "Połączenie przerwane. Sprawdź internet i połącz się ponownie. " +

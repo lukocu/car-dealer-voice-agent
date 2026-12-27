@@ -1,4 +1,4 @@
-"""Zatrzymuje termin spoza kalendarza i nieprawdziwe „zapisana”, zanim klient to usłyszy.
+"""Zatrzymuje termin spoza kalendarza i nieprawdziwe zapewnienia, zanim klient je usłyszy.
 
 Działa za blokadą cen, która oddaje tekst całymi zdaniami.
 """
@@ -31,12 +31,41 @@ from voice_agent.calendar_text import (
     fold,
     read_hour,
 )
+from voice_agent.contact import OFFER
 
 # Zdanie obiecuje wolny albo zapisany termin.
 PROMISE = re.compile(r"woln|dostepn|zapisa[nl]|umowi(?:on|lem|lam)|zarezerw|zaprasza|do zobaczenia")
 REFUSAL = re.compile(
     r"(?<!\w)(?:nie|niestety|brak\w*|zajet\w*|zamkniet\w*|nieczynn\w*|swiet\w*|najwczesniej|"
     r"najpozniej|najdalej)(?!\w)"
+)
+
+# O czym jest „zapisana”. Bez tych słów zdanie może dotyczyć jazdy albo prośby.
+ABOUT_DRIVE = re.compile(r"(?<!\w)(?:jazd|termin|rezerw|umow)")
+ABOUT_REQUEST = re.compile(r"(?<!\w)(?:prosb|kontakt|zglosz|wiadomosc|spraw[aey](?!\w))")
+# Obietnica dla klienta także w czasie przyszłym: „przekażę”, „oddzwonimy”.
+PASSED_ON = re.compile(
+    r"(?<!\w)(?:przekaza(?:n[aeoy]|l[ae]m|lismy|no)|przekaz(?:e|emy|uje|ujemy|a)|"
+    r"wysla(?:n[aeoy]|l[ae]m|lismy|no)|zglosz(?:on[aey]|ono)|zglosil[ae]m)(?!\w)"
+)
+REGISTERED = re.compile(r"(?<!\w)(?:przyjet[aeo]|zarejestrowan[aeo])(?!\w)")
+CONTACT_VERB = r"(?:od|za)dzwonic|skontaktowac|odezwac"
+CALLBACK = re.compile(
+    r"(?<!\w)(?:(?:od|za)dzwoni(?:my|a)?|skontaktuj(?:e|a|emy)|odezw(?:ie|iemy|a)|"
+    rf"(?:powin\w+|bedzie\w*|beda)\s(?:\w+\s)*(?:{CONTACT_VERB}))(?!\w)"
+)
+POSSIBLE_CALLBACK = re.compile(rf"(?<!\w)(?:{CONTACT_VERB})(?!\w)")
+SOON = re.compile(
+    r"(?<!\w)(?:zaraz|wkrotce|niedlugo|niebawem|szybko|najszybciej|natychmiast|od razu|dzis\w*|"
+    r"jutr\w*|pojutrz\w*|rano|wieczor\w*|poludni\w*|chwil\w*|minut\w*|godzin\w*|dni|dnia|dniu|"
+    r"dob[ay]|tygodni\w*|tydzien)(?!\w)"
+)
+CONDITION = re.compile(r"(?<!\w)(?:gdy|jesli|jezeli|dopiero|zanim|(?:ze|a)by\w*)(?!\w)")
+NEGATION = re.compile(r"(?<!\w)(?:nie|nic|nikt)(?!\w)|^\W*czy(?!\w)")
+# „Nie wiem, kiedy…” to jedna myśl, a „…, ale” zaczyna następną.
+CLAUSE = re.compile(
+    r"[;:]|(?:,|(?<!\w)(?:i|a|ale|wiec)(?!\w))"
+    r"(?!\s*(?:i\s)?(?:ze|czy|kiedy|jak|kto|o ktorej)(?!\w))"
 )
 
 
@@ -57,6 +86,8 @@ class KnownTerms:
     asked_days: Collection[date] = ()
     # Czy agent może powiedzieć, że jazda jest zapisana.
     can_say_saved: bool = False
+    # Czy agent może powiedzieć, że prośba o kontakt jest zapisana.
+    contact_saved: bool = False
 
     @property
     def today(self) -> date:
@@ -77,9 +108,11 @@ def client_days(text: str, now: datetime) -> set[date]:
 
 def is_allowed(text: str, known: KnownTerms) -> bool:
     """Czy terminy w zdaniu są z kalendarza lub od klienta, a „zapisana” jest prawdą."""
-    if claims_saved(text) and not known.can_say_saved:
-        return False
     folded = fold(text)
+    if claims_saved(text) and not known.can_say_saved:
+        other = ABOUT_REQUEST.search(folded) is not None or known.contact_saved
+        if ABOUT_DRIVE.search(folded) or not other:
+            return False
     weekdays = find_weekdays(folded)
     dates = find_dates(folded, known.today)
     refusal = REFUSAL.search(folded) is not None
@@ -123,22 +156,45 @@ def is_allowed(text: str, known: KnownTerms) -> bool:
     return True
 
 
+def is_true_about_contact(text: str, known: KnownTerms) -> bool:
+    """Czy prośba naprawdę jest zapisana, a termin kontaktu nie jest wymyślony."""
+    folded = fold(text)
+    clauses = [clause for clause in CLAUSE.split(folded) if not NEGATION.search(clause)]
+    promises_call = any(CALLBACK.search(clause) for clause in clauses)
+    if promises_call or any(POSSIBLE_CALLBACK.search(clause) for clause in clauses):
+        if SOON.search(folded) or find_weekdays(folded) or find_hours(folded):
+            return False
+    if known.contact_saved or CONDITION.search(folded):
+        return True
+    claims = ABOUT_REQUEST.search(folded) is not None and any(
+        claims_saved(clause) or REGISTERED.search(clause) for clause in clauses
+    )
+    return not (promises_call or claims or any(PASSED_ON.search(clause) for clause in clauses))
+
+
 async def guard_terms(
     chunks: AsyncIterable[ChatChunk | str | FlushSentinel],
     known: KnownTerms,
     on_blocked: Callable[[], None],
     question: str = TERM_QUESTION,
+    about_contact: str = OFFER,
 ) -> AsyncIterator[ChatChunk | str | FlushSentinel]:
-    """Zamiast zdania ze zmyślonym terminem pada pytanie, najwyżej raz w odpowiedzi."""
+    """Zamiast nieprawdziwego zdania pada pytanie, najwyżej raz w odpowiedzi."""
     asked = False
     async for chunk in chunks:
-        if not isinstance(chunk, str) or is_allowed(chunk, known):
+        replacement = None
+        if isinstance(chunk, str):
+            if not is_true_about_contact(chunk, known):
+                replacement = about_contact
+            elif not is_allowed(chunk, known):
+                replacement = question
+        if replacement is None:
             yield chunk
             continue
         on_blocked()
         if not asked:
             asked = True
-            yield question + (" " if chunk[-1].isspace() else "")
+            yield replacement + (" " if chunk[-1].isspace() else "")
 
 
 def known_terms(
@@ -148,6 +204,7 @@ def known_terms(
     agreed: Collection[tuple[date, int]],
     asked_hours: Collection[int],
     can_say_saved: bool = False,
+    contact_saved: bool = False,
 ) -> KnownTerms:
     says = list(client_says)
     hours = {(hour, 0) for hour in asked_hours}
@@ -158,4 +215,5 @@ def known_terms(
         asked_hours=hours.union(*map(client_hours, says)),
         asked_days=set().union(*(client_days(text, now) for text in says)),
         can_say_saved=can_say_saved,
+        contact_saved=contact_saved,
     )

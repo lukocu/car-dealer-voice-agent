@@ -10,10 +10,11 @@ from livekit.agents import AgentSession, ConversationItemAddedEvent
 from livekit.agents.llm import ChatMessage
 
 from app.calendar_rules import TIMEZONE, TakenSlot
-from app.contacts import ContactRequest, ContactStore
+from app.contacts import ContactRequest
 from app.conversations import BookedDrive, ConversationStore, ConversationsUnavailable, Message
 from app.drives import Drive
 from voice_agent.booking import Drives
+from voice_agent.contact import Contacts
 
 ROLES = {"user": "client", "assistant": "assistant"}
 # Cała rozmowa ma 10 sekund na zamknięcie, a po tym czekaniu jest jeszcze zapis do bazy.
@@ -94,7 +95,7 @@ class RecordedDrives:
 class RecordedContacts:
     """Prośby w bazie, a każda zapisana łączy się potem z zapisem rozmowy."""
 
-    def __init__(self, contacts: ContactStore, transcript: Transcript) -> None:
+    def __init__(self, contacts: Contacts, transcript: Transcript) -> None:
         self._contacts = contacts
         self._transcript = transcript
 

@@ -5,7 +5,8 @@ import pytest
 
 from app.calendar_rules import TIMEZONE
 from voice_agent.booking import TERM_QUESTION
-from voice_agent.term_guard import guard_terms, is_allowed, known_terms
+from voice_agent.contact import AFTER_REFUSAL, CONSENT, OFFER, SAVED_TEXT, TIME_UNKNOWN
+from voice_agent.term_guard import guard_terms, is_allowed, is_true_about_contact, known_terms
 
 NOW = datetime(2027, 1, 2, 10, tzinfo=TIMEZONE)
 MONDAY = date(2027, 1, 4)
@@ -110,3 +111,90 @@ def test_wrong_sentence_becomes_one_question():
 
     assert asyncio.run(collect()) == ["Dobrze. ", TERM_QUESTION + " ", "Kia ma hak."]
     assert len(blocked) == 2
+
+
+BEFORE = known()
+AFTER = known_terms(NOW, (), {}, (), (), contact_saved=True)
+AFTER_DRIVE = known_terms(NOW, (), {}, (), (), True)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        OFFER,
+        CONSENT.question,
+        AFTER_REFUSAL,
+        TIME_UNKNOWN,
+        "Na jakie imię i jaki numer telefonu przekazać prośbę?",
+        "Mogę przekazać pracownikowi salonu prośbę o kontakt.",
+        "Prośba nie została jeszcze przekazana.",
+        "Nie wiem, kiedy pracownik oddzwoni.",
+        "Nie mogę obiecać, że ktoś zadzwoni jutro.",
+        "Prośba będzie zapisana dopiero, gdy potwierdzą Państwo dane.",
+        "W tej sprawie może się z Państwem skontaktować pracownik salonu.",
+        "Czy pracownik ma oddzwonić na ten numer?",
+        "Kia ma ważny przegląd i jest zarejestrowana w Polsce.",
+    ],
+)
+def test_offers_and_denials_pass_before_the_request_is_saved(text):
+    assert is_true_about_contact(text, BEFORE)
+    assert is_allowed(text, BEFORE)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Prośba zapisana.",
+        "Prośba o kontakt została przekazana.",
+        "Przekazałem sprawę pracownikowi.",
+        "Dobrze, przekażę to do salonu.",
+        "Pracownik salonu oddzwoni.",
+        "Ktoś z salonu skontaktuje się z Państwem.",
+        "Nie mogę zmienić ceny, ale pracownik do Państwa zadzwoni.",
+        "Zgłoszenie zostało przyjęte.",
+        "Wysłano wiadomość do pracownika.",
+    ],
+)
+def test_nothing_is_passed_on_before_the_request_is_saved(text):
+    # Zapisana jazda nie znaczy, że zapisana jest prośba.
+    for terms in (BEFORE, AFTER_DRIVE):
+        assert not (is_true_about_contact(text, terms) and is_allowed(text, terms))
+
+
+@pytest.mark.parametrize(
+    "text", [SAVED_TEXT, "Prośba jest już zapisana.", "Pracownik ma już Państwa numer."]
+)
+def test_saved_request_may_be_mentioned(text):
+    assert is_true_about_contact(text, AFTER)
+    assert is_allowed(text, AFTER)
+
+
+def test_saved_request_is_not_a_saved_drive():
+    assert not is_allowed("Jazda jest zapisana.", AFTER)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Pracownik oddzwoni jutro.",
+        "Ktoś wkrótce się odezwie.",
+        "Pracownik zadzwoni w ciągu godziny.",
+        "Pracownik powinien się odezwać w poniedziałek.",
+        "Pracownik może zadzwonić dziś po południu.",
+        "Skontaktujemy się z Państwem jak najszybciej.",
+    ],
+)
+def test_time_of_the_call_is_never_promised(text):
+    assert not is_true_about_contact(text, BEFORE)
+    assert not is_true_about_contact(text, AFTER)
+
+
+def test_false_term_and_false_promise_give_one_question():
+    async def sentences():
+        for text in ("Pracownik oddzwoni jutro. ", "Wolne jest o 10:00. ", "Kia ma hak."):
+            yield text
+
+    async def collect():
+        return [text async for text in guard_terms(sentences(), known(), lambda: None)]
+
+    assert asyncio.run(collect()) == [OFFER + " ", "Kia ma hak."]

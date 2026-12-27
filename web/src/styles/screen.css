@@ -203,8 +203,8 @@
   }
 }
 
-/* Dane jazdy próbnej nad napisami */
-.drive {
+/* Dane jazdy próbnej albo prośby o kontakt nad napisami */
+.details {
   flex: none;
   margin-top: var(--space-5);
   padding: var(--space-4);
@@ -212,12 +212,12 @@
   border-radius: var(--radius-control);
 }
 
-.drive--saved {
+.details--saved {
   border-color: transparent;
   background: var(--color-accent-soft);
 }
 
-.drive__title {
+.details__title {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -226,7 +226,7 @@
   line-height: var(--line-height-tight);
 }
 
-.drive__title svg {
+.details__title svg {
   flex: none;
   width: 1.5rem;
   fill: none;
@@ -236,29 +236,29 @@
   stroke-linejoin: round;
 }
 
-.drive__rows {
+.details__rows {
   display: grid;
   gap: var(--space-1);
   margin-top: var(--space-3);
 }
 
-.drive__rows div {
+.details__rows div {
   display: grid;
   grid-template-columns: 4.5rem minmax(0, 1fr);
   align-items: baseline;
 }
 
-.drive__rows dt {
+.details__rows dt {
   font-size: var(--font-size-caption);
   color: var(--color-text-muted);
 }
 
-.drive__rows dd {
+.details__rows dd {
   overflow-wrap: anywhere;
   font-weight: var(--font-weight-medium);
 }
 
-.drive__hint {
+.details__hint {
   margin-top: var(--space-3);
 }
 
@@ -475,31 +475,31 @@ h1 + .notice {
     margin: var(--space-2) 0;
   }
 
-  .drive {
+  .details {
     margin-top: var(--space-2);
     padding: var(--space-2) var(--space-3);
     font-size: var(--font-size-caption);
   }
 
-  .drive__title {
+  .details__title {
     font-size: var(--font-size-body);
   }
 
-  .drive__title svg {
+  .details__title svg {
     width: 1.25rem;
   }
 
-  .drive__rows {
+  .details__rows {
     gap: 0;
     margin-top: var(--space-1);
   }
 
-  .drive__hint {
+  .details__hint {
     margin-top: var(--space-1);
   }
 
   /* Agent czyta wtedy te same dane, a na napisy nie ma miejsca. */
-  [data-drive="to_confirm"] .transcript {
+  [data-details="to_confirm"] .transcript {
     visibility: hidden;
   }
 
@@ -687,41 +687,41 @@ h1 + .notice {
     margin: var(--space-2) 0;
   }
 
-  .drive {
+  .details {
     margin-top: var(--space-2);
     padding: var(--space-3);
   }
 
-  .drive__title {
+  .details__title {
     font-size: var(--font-size-subtitle);
   }
 
-  .drive__rows {
+  .details__rows {
     gap: 0;
     margin-top: var(--space-1);
   }
 
-  .drive__hint {
+  .details__hint {
     margin-top: var(--space-1);
   }
 
-  [data-notice="true"] .drive {
+  [data-notice="true"] .details {
     margin-bottom: var(--space-4);
   }
 
   /* Wynik zostaje do końca rozmowy, więc zajmuje mało miejsca. Nazwy pól słyszy czytnik ekranu. */
-  .drive--saved .drive__rows {
+  .details--saved .details__rows {
     display: flex;
     flex-wrap: wrap;
     column-gap: var(--space-3);
   }
 
-  .drive--saved .drive__rows div {
+  .details--saved .details__rows div {
     display: block;
     position: relative;
   }
 
-  .drive--saved dt {
+  .details--saved dt {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -730,7 +730,7 @@ h1 + .notice {
   }
 
   /* Agent czyta wtedy te same dane, a karty mają zostać na ekranie. */
-  [data-drive="to_confirm"] .transcript,
+  [data-details="to_confirm"] .transcript,
   [data-notice="true"] .transcript,
   .line:not(:last-child) {
     display: none;

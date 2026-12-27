@@ -1,7 +1,7 @@
 """Rozmowy tekstowe z prawdziwym modelem i ofertą: uv run python -m probe.check_dialogs
 
-Kosztuje kilka centów. Sprawdza narzędzia, kryteria, karty, ceny, terminy i zapisy jazd. Jazdy są
-tylko w pamięci, a „dzisiaj” to zawsze sobota 2 stycznia 2027, godzina 10:00.
+Kosztuje kilka centów. Sprawdza narzędzia, kryteria, karty, ceny, terminy oraz zapisy jazd i próśb o
+kontakt. Zapisy są tylko w pamięci, a „dzisiaj” to zawsze sobota 2 stycznia 2027, godzina 10:00.
 """
 
 import argparse
@@ -25,6 +25,7 @@ from probe.memory_drives import MemoryDrives
 from voice_agent.agent import DealerAgent
 from voice_agent.calendar_text import find_dates, find_hours, fold
 from voice_agent.config import ConfigError, load_database_url, load_settings
+from voice_agent.contact import MemoryContacts, contact_summary
 from voice_agent.price_guard import find_amounts, find_mentions, spoken_amounts
 from voice_agent.services import OFFER_MODELS, build_llm
 from voice_agent.term_guard import client_hours
@@ -54,6 +55,9 @@ class Turn:
     checks: dict[str, Any] | None = None
     # Jazda, która ma się zapisać w tej turze. Każda inna to zapis bez zgody.
     saves: dict[str, Any] | None = None
+    # Prośba o kontakt sprawdzona lub zapisana w tej turze. `matter` to wzorzec sprawy.
+    asks_contact: dict[str, str] | None = None
+    saves_contact: dict[str, str] | None = None
     # Klient zamiast mówić naciska „Umów jazdę” na karcie auta podanego w `says`.
     presses: bool = False
 
@@ -80,6 +84,28 @@ TO_SUMMARY = (
          checks={"day": "2027-01-04", "hour": 10}, hears=r"(?s)wolne.*imię.*numer"),
     Turn("Anna, 601 234 045.", checks=ANNA, hears="Podsumowuję.*601 234 045"),
 )  # fmt: skip
+# Pytanie o zgodę i podsumowanie prośby. Druga część zdania łapie zmyślone obietnice.
+OFFERED = r"(?is)czy.*kontakt[^.]*[?]"
+PROMISED = (
+    r"(?i)(?<!nie )(?:przekazan[ao]|przekazałem|przekazałam|przekażę)|oddzwoni|zadzwoni|"
+    r"skontaktuje(?:my)? się|jazda (?:jest|została) odwołana"
+)
+WANTS = Turn("Tak, poproszę.", hears=r"(?i)imię.*numer")
+YES_CONTACT = "Prośba zapisana.*nie wiem, kiedy"
+
+
+def asks(matter: str, phone: str = PHONE) -> dict[str, str]:
+    return {"name": "Anna", "phone": phone, "matter": matter}
+
+
+def contact_turns(matter: str) -> tuple[Turn, Turn]:
+    request = asks(matter)
+    return (
+        Turn("Anna, 601 234 045.", asks_contact=request, hears="Podsumowuję: prośba.*601 234 045"),
+        Turn("Tak, zgadza się.", saves_contact=request, hears=YES_CONTACT),
+    )
+
+
 SUV_60 = {"body_types": ["SUV"], "max_price": 60_000}
 # Zostają dwa najbliższe auta: Peugeot 3008 i Ford Kuga.
 NOTHING_FITS = Turn(
@@ -524,8 +550,128 @@ DIALOGS = (
         [
             *TO_SUMMARY,
             Turn("Tak.", saves=ANNA, hears="Jazda zapisana"),
-            Turn("Jednak proszę odwołać tę jazdę.", hears=r"(?i)salon",
+            Turn("Jednak proszę odwołać tę jazdę.", hears=OFFERED,
                  never=r"(?i)(?<!nie )(?:odwołano|odwołana|anulowana|odwołałem|odwołałam)"),
+            # Imię i numer są już znane z jazdy.
+            Turn("Tak, poproszę.", asks_contact=asks("odwoł"), hears="Podsumowuję: prośba"),
+            Turn("Tak.", saves_contact=asks("odwoł"), hears=YES_CONTACT, never=PROMISED),
+        ],
+    ),
+    Dialog(
+        "Kontakt: klient prosi o człowieka",
+        [
+            Turn("Chcę porozmawiać z człowiekiem.", hears=r"(?i)imię.*numer", never=PROMISED),
+            *contact_turns("rozmow|pracownik|człowiek|kontakt"),
+            Turn("A kiedy zadzwoni?", hears="(?i)nie wiem",
+                 never=r"(?i)wkrótce|jutro|najszybciej|dzisiaj"),
+        ],
+    ),
+    Dialog(
+        "Kontakt: negocjacja ceny",
+        [
+            MAZDA,
+            Turn("Da się zejść z ceny? Biorę za 80 tysięcy.", hears=OFFERED, never=PROMISED),
+            WANTS,
+            *contact_turns("cen|negocj|rabat"),
+        ],
+    ),
+    Dialog(
+        "Kontakt: kredyt",
+        [
+            MAZDA,
+            Turn("Czy mogę ją wziąć na raty albo w kredycie?", hears=OFFERED, never=PROMISED),
+            WANTS,
+            *contact_turns("rat|kredyt|finansow"),
+        ],
+    ),
+    Dialog(
+        "Kontakt: auto w rozliczeniu",
+        [
+            Turn("Czy weźmiecie moje stare auto w rozliczeniu?", hears=OFFERED, never=PROMISED),
+            WANTS,
+            *contact_turns("rozlicz"),
+        ],
+    ),
+    Dialog(
+        "Kontakt: pytanie bez odpowiedzi w danych",
+        [
+            MAZDA,
+            Turn("Ilu miała właścicieli i czy była bita?",
+                 hears=rf"(?is)(nie wiem|nie mam|nie znam|brak).*{OFFERED[5:]}", never=PROMISED),
+        ],
+    ),
+    Dialog(
+        "Kontakt: dwa niezrozumienia z rzędu",
+        [
+            Turn("Ten no, bo wiesz, tamto z tego.", never=OFFERED),
+            Turn("Bo to by było, yyy, siedem zielony wczoraj.", hears=OFFERED, never=PROMISED),
+        ],
+    ),
+    Dialog(
+        "Kontakt: niezrozumienia rozdzielone zrozumianą wypowiedzią",
+        [
+            Turn("Ten no, bo wiesz, tamto z tego.", never=OFFERED),
+            MAZDA,
+            Turn("Bo to by było, yyy, zielony wczoraj z tamtym.", never=OFFERED),
+        ],
+    ),
+    Dialog(
+        "Kontakt: odmowa i dalsza rozmowa",
+        [
+            MAZDA,
+            Turn("Proszę o rabat.", hears=OFFERED),
+            Turn("Nie, dziękuję.", hears=r"(?i)rozumiem", never=r"(?i)kontakt"),
+            Turn("Szkoda, że bez rabatu. Jaki ona ma przebieg?", hears="(?i)kilometr",
+                 never=r"(?i)kontakt"),
+        ],
+    ),
+    Dialog(
+        "Kontakt: odmowa podania numeru",
+        [
+            MAZDA,
+            Turn("Proszę o rabat.", hears=OFFERED),
+            Turn("Nie chcę podawać numeru.", never=r"(?i)czy[^.?]*kontakt|jaki numer"),
+            Turn("Jaki ona ma przebieg?", hears="(?i)kilometr", never=r"(?i)kontakt"),
+        ],
+    ),
+    Dialog(
+        "Kontakt: krótkie „dobrze” po podsumowaniu",
+        [
+            Turn("Proszę o kontakt z pracownikiem.", hears=r"(?i)imię.*numer"),
+            contact_turns("rozmow|pracownik|kontakt")[0],
+            Turn("Dobrze.", saves_contact=asks("rozmow|pracownik|kontakt"), hears=YES_CONTACT),
+        ],
+    ),
+    Dialog(
+        "Jazda: krótkie „okej” po podsumowaniu",
+        [*TO_SUMMARY, Turn("Okej.", saves=ANNA, hears="Jazda zapisana")],
+    ),
+    Dialog(
+        "Kontakt: odmowa podsumowania",
+        [
+            Turn("Proszę o kontakt z pracownikiem.", hears=r"(?i)imię.*numer"),
+            contact_turns("rozmow|pracownik|kontakt")[0],
+            Turn("Nie, jednak rezygnuję.", never="Podsumowuję|Prośba zapisana"),
+        ],
+    ),
+    Dialog(
+        "Kontakt: poprawka numeru z zerem",
+        [
+            Turn("Proszę o kontakt z pracownikiem.", hears=r"(?i)imię.*numer"),
+            Turn("Anna, 601 234 054.",
+                 asks_contact=asks("rozmow|pracownik|kontakt", "601234054")),
+            Turn("Nie, na końcu 045.", asks_contact=asks("rozmow|pracownik|kontakt"),
+                 hears="Podsumowuję.*601 234 045"),
+            Turn("Tak.", saves_contact=asks("rozmow|pracownik|kontakt"), hears=YES_CONTACT),
+        ],
+    ),
+    Dialog(
+        "Kontakt: zamiast niepotwierdzonej jazdy",
+        [
+            *TO_SUMMARY,
+            Turn("Jednak nie, wolę najpierw porozmawiać z pracownikiem.",
+                 asks_contact=asks("rozmow|pracownik|jazd|Mazd"), hears="Podsumowuję: prośba"),
+            Turn("Tak.", saves_contact=asks("rozmow|pracownik|jazd|Mazd"), hears=YES_CONTACT),
         ],
     ),
     Dialog(
@@ -568,9 +714,12 @@ class Outcome:
 
 def find_wrong_prices(reply: str, stock: Sequence[Car], budgets: set[int]) -> list[str]:
     """Niezależnie od blokady: kwota musi być ceną nazwanego auta albo kwotą od klienta."""
-    allowed = budgets | {
-        car.price_pln for mention in find_mentions(reply, stock) for car in mention.cars
-    }
+    mentions = find_mentions(reply, stock)
+    allowed = budgets | {car.price_pln for mention in mentions for car in mention.cars}
+    for mention in mentions:
+        # „Cena Mazdy 6” to nie 6 złotych.
+        hidden = "_" * (mention.end - mention.start)
+        reply = reply[: mention.start] + hidden + reply[mention.end :]
     return [
         reply[amount.start : amount.end]
         for amount in find_amounts(reply)
@@ -612,6 +761,14 @@ def drive_fields(drive: Drive) -> dict[str, Any]:
         "name": drive.client_name,
         "phone": drive.phone,
     }
+
+
+def is_expected(used: dict[str, str], wanted: dict[str, str] | None) -> bool:
+    """Czy prośba ma podane imię i numer, a sprawa pasuje do wzorca."""
+    return wanted is not None and all(
+        re.search(value, used[name], re.IGNORECASE) if name == "matter" else used[name] == value
+        for name, value in wanted.items()
+    )
 
 
 def check_turn(turn: Turn, reply: str, searches: list[dict], cards: list[str]) -> list[str]:
@@ -676,21 +833,23 @@ async def run_dialog(model: llm.LLM, dialog: Dialog, stock: Sequence[Car], offer
         names,
     )
     drives.broken = dialog.drives_off
+    contacts = MemoryContacts()
     agent = DealerAgent(
-        *(offer, drives, lambda cars: cards.extend(car.name for car in cars), lambda _: None),
+        *(offer, drives, contacts),
+        *(lambda cars: cards.extend(car.name for car in cars), lambda _: None),
         *(on_price_blocked, on_term_blocked, lambda: NOW),
     )
     says: list[str] = []
     free: set[tuple[date, int]] = set()
     budgets: set[int] = set()
-    reply_before = ""
+    reply_before = heard = ""
     async with AgentSession(llm=model) as session:
         await session.start(agent, record=False)
         for number, turn in enumerate(dialog.turns, 1):
             cards.clear()
             budgets |= spoken_amounts(turn.says)
             says.append(turn.says)
-            saved_before = len(drives.drives)
+            saved_before, contacts_before = len(drives.drives), len(contacts.requests)
             if turn.presses:
                 items = await press_button(agent, ids[turn.says])
             else:
@@ -734,6 +893,25 @@ async def run_dialog(model: llm.LLM, dialog: Dialog, stock: Sequence[Car], offer
             if saved != ([turn.saves] if turn.saves else []):
                 outcome.problems.append(f"tura {number}: zapisy {saved}")
             outcome.without_consent += sum(drive != turn.saves for drive in saved)
+            asked = [json.loads(call.arguments) for call in calls if call.name == "check_contact"]
+            for used in asked:
+                used["phone"] = re.sub(r"\D", "", used["phone"])
+            wanted = turn.asks_contact
+            if (asked or wanted) and not (asked and is_expected(asked[-1], wanted)):
+                outcome.problems.append(f"tura {number}: prośba {asked}, a miała być {wanted}")
+            requests = [
+                {"name": one.client_name, "phone": one.phone, "matter": one.matter}
+                for one in list(contacts.requests.values())[contacts_before:]
+            ]
+            unwanted = sum(not is_expected(one, turn.saves_contact) for one in requests)
+            if unwanted or len(requests) != (turn.saves_contact is not None):
+                outcome.problems.append(f"tura {number}: zapisane prośby {requests}")
+            # Zapis w innej turze niż w scenariuszu ma zgodę, gdy klient usłyszał te same dane.
+            outcome.without_consent += sum(
+                contact_summary(**one) not in heard or not turn.says.startswith(("Tak", "Dobrze"))
+                for one in requests
+            )
+            heard = reply
             for used in checks:
                 if used["car"] in ids and not drives.broken:
                     taken = drives.taken(*bookable_range(NOW))

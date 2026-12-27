@@ -1,4 +1,4 @@
-import type { Car, Drive } from "./conversation.ts";
+import type { Car, Contact, Drive } from "./conversation.ts";
 
 /** Wymyślone auto do testów. */
 export const CAR: Car = {
@@ -25,10 +25,19 @@ export const CAR: Car = {
 };
 
 export const DRIVE: Extract<Drive, { state: "to_confirm" }> = {
+  kind: "drive",
   state: "to_confirm",
   car_id: 1,
   car: "Nissan Qashqai",
   term: "W poniedziałek 4 stycznia o 10:00",
+  name: "Anna",
+  phone: "601234045",
+};
+
+export const CONTACT: Extract<Contact, { state: "to_confirm" }> = {
+  kind: "contact",
+  state: "to_confirm",
+  matter: "kredyt na Nissana Qashqai",
   name: "Anna",
   phone: "601234045",
 };

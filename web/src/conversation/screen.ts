@@ -1,4 +1,4 @@
-import type { ConversationState, ConversationView, Drive } from "./conversation.ts";
+import type { ConversationState, ConversationView, Details } from "./conversation.ts";
 
 export interface Notice {
   text: string;
@@ -48,7 +48,7 @@ const MICROPHONE_FAILED = {
 };
 export const AUDIO_BLOCKED = "Przeglądarka zablokowała dźwięk.";
 
-export interface DriveSummary {
+export interface DetailsSummary {
   title: string;
   rows: [label: string, value: string][];
   hint: string | null;
@@ -56,22 +56,27 @@ export interface DriveSummary {
   announcement: string;
 }
 
-export function describeDrive(drive: Drive): DriveSummary {
-  const { car, term, name } = drive;
-  const toConfirm = drive.state === "to_confirm";
-  const title = toConfirm ? "Sprawdź dane" : "Jazda umówiona";
+export function describeDetails(details: Details): DetailsSummary {
+  const toConfirm = details.state === "to_confirm";
   // Twarde spacje trzymają godzinę i numer w jednym wierszu.
-  const rows: DriveSummary["rows"] = [
-    ["Auto", car],
-    ["Termin", term.replace(/ (?=\d+:)/, "\u00a0")],
-    ["Imię", name],
-  ];
-  if (toConfirm) rows.push(["Telefon", drive.phone.replace(/(\d{3})(?=\d)/g, "$1\u00a0")]);
+  const [title, subject]: [string, DetailsSummary["rows"]] =
+    details.kind === "drive"
+      ? [
+          toConfirm ? "Sprawdź dane" : "Jazda umówiona",
+          [
+            ["Auto", details.car],
+            ["Termin", details.term.replace(/ (?=\d+:)/, "\u00a0")],
+          ],
+        ]
+      : [toConfirm ? "Sprawdź prośbę" : "Prośba zapisana", [["Sprawa", details.matter]]];
+  const rows: DetailsSummary["rows"] = [...subject, ["Imię", details.name]];
+  const spoken = rows.map(([, value]) => value.replace("\u00a0", " ")).join(", ");
+  if (toConfirm) rows.push(["Telefon", details.phone.replace(/(\d{3})(?=\d)/g, "$1\u00a0")]);
   return {
     title,
     rows,
     hint: toConfirm ? "Powiedz „tak”, jeśli wszystko się zgadza." : null,
-    announcement: `${title}. ${car}, ${term}, ${name}.`,
+    announcement: `${title}. ${spoken}.`,
   };
 }
 

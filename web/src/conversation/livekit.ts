@@ -11,7 +11,7 @@ import {
 } from "livekit-client";
 import { parseCars } from "./cars.ts";
 import { type Conversation, type ConversationState, ViewStore, withCaption } from "./conversation.ts";
-import { parseDrive } from "./drive.ts";
+import { parseDetails } from "./details.ts";
 
 // Tyle strona czeka na agenta na początku i gdy zniknie z pokoju.
 const AGENT_JOIN_LIMIT_MS = 15_000;
@@ -45,7 +45,7 @@ export class LiveKitConversation extends ViewStore implements Conversation {
   #room: Room | null = null;
   #microphone: LocalAudioTrack | null = null;
   #carsVersion = 0;
-  #driveVersion = 0;
+  #detailsVersion = 0;
   #agentTimer: number | undefined;
 
   readonly start = async (): Promise<void> => {
@@ -53,7 +53,7 @@ export class LiveKitConversation extends ViewStore implements Conversation {
     const room = this.#createRoom();
     this.#room = room;
     this.#carsVersion = 0;
-    this.#driveVersion = 0;
+    this.#detailsVersion = 0;
     this.reset();
 
     let microphone: LocalAudioTrack | undefined;
@@ -129,8 +129,8 @@ export class LiveKitConversation extends ViewStore implements Conversation {
       if (!this.#readCars(room, payload)) throw new Error("Nieprawidłowe dane aut");
       return "ok";
     });
-    room.registerRpcMethod("showDrive", async ({ payload }) => {
-      if (!this.#readDrive(room, payload)) throw new Error("Nieprawidłowe dane jazdy");
+    room.registerRpcMethod("showDetails", async ({ payload }) => {
+      if (!this.#readDetails(room, payload)) throw new Error("Nieprawidłowe dane do sprawdzenia");
       return "ok";
     });
     room
@@ -212,12 +212,12 @@ export class LiveKitConversation extends ViewStore implements Conversation {
     return true;
   }
 
-  #readDrive(room: Room, payload: string): boolean {
-    const message = parseDrive(payload);
+  #readDetails(room: Room, payload: string): boolean {
+    const message = parseDetails(payload);
     if (!message) return false;
-    if (this.#room === room && message.version > this.#driveVersion) {
-      this.#driveVersion = message.version;
-      this.update({ drive: message.drive });
+    if (this.#room === room && message.version > this.#detailsVersion) {
+      this.#detailsVersion = message.version;
+      this.update({ details: message.details });
     }
     return true;
   }
@@ -239,7 +239,7 @@ export class LiveKitConversation extends ViewStore implements Conversation {
       }
     };
     void ask("getCurrentCars", (payload) => this.#readCars(room, payload));
-    void ask("getCurrentDrive", (payload) => this.#readDrive(room, payload));
+    void ask("getCurrentDetails", (payload) => this.#readDetails(room, payload));
   }
 
   /** Pierwszy powód końca wygrywa. */

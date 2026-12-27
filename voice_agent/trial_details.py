@@ -1,4 +1,4 @@
-"""Sprawdzanie danych jazdy próbnej podanych przez klienta. Terminy zna `app/calendar_rules.py`."""
+"""Sprawdzanie danych podanych przez klienta. Terminy zna `app/calendar_rules.py`."""
 
 import re
 from dataclasses import dataclass, field
@@ -40,6 +40,11 @@ def parse_phone(phone: str) -> str:
     if len(set(digits)) == 1:
         raise ValueError("To nie jest numer od klienta. Poproś o numer telefonu.")
     return digits
+
+
+def person_data(name: str, phone: str) -> str:
+    """Koniec podsumowania. Numer jest w trójkach, bo tak agent go czyta."""
+    return f"imię {name}, numer telefonu {phone[:3]} {phone[3:6]} {phone[6:]}."
 
 
 def parse_day(day: str) -> date:

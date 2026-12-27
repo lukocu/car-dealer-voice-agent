@@ -1,4 +1,4 @@
-"""Wymiana danych ze stroną klienta: karty aut, podsumowanie jazdy i przycisk „Umów jazdę”."""
+"""Wymiana danych ze stroną klienta: karty aut, dane do sprawdzenia i przycisk „Umów jazdę”."""
 
 import asyncio
 import json
@@ -11,11 +11,12 @@ from livekit import rtc
 
 from app.cars import Car
 from voice_agent.booking import DriveView
+from voice_agent.contact import ContactView
 
 SHOW_CARS = "showCars"
 GET_CURRENT_CARS = "getCurrentCars"
-SHOW_DRIVE = "showDrive"
-GET_CURRENT_DRIVE = "getCurrentDrive"
+SHOW_DETAILS = "showDetails"
+GET_CURRENT_DETAILS = "getCurrentDetails"
 BOOK_DRIVE = "bookDrive"
 # Własne kody błędów dla strony. LiveKit zajmuje 1001-1999.
 BAD_REQUEST = 400
@@ -54,11 +55,12 @@ def describe_card(car: Car, photos: dict[int, dict[str, str]]) -> dict[str, Any]
     return {**{name: getattr(car, name) for name in CARD_FIELDS}, "photo": photos.get(car.id)}
 
 
-def describe_drive(drive: DriveView | None) -> dict[str, Any] | None:
+def describe_details(details: DriveView | ContactView | None) -> dict[str, Any] | None:
     """Pusty telefon nie trafia na stronę, więc po zapisie numeru nie ma już w danych."""
-    if drive is None:
+    if details is None:
         return None
-    return {name: value for name, value in vars(drive).items() if value is not None}
+    shown = {name: value for name, value in vars(details).items() if value is not None}
+    return {"kind": details.kind, **shown}
 
 
 class PageSender:
@@ -105,12 +107,14 @@ class CardSender(PageSender):
         self.send([describe_card(car, self._photos) for car in cars])
 
 
-class DriveSender(PageSender):
-    def __init__(self, room: rtc.Room) -> None:
-        super().__init__(room, SHOW_DRIVE, GET_CURRENT_DRIVE, "drive", None)
+class DetailsSender(PageSender):
+    """Jazda albo prośba o kontakt. Na ekranie jest zawsze najwyżej jedna."""
 
-    def show(self, drive: DriveView | None) -> None:
-        self.send(describe_drive(drive))
+    def __init__(self, room: rtc.Room) -> None:
+        super().__init__(room, SHOW_DETAILS, GET_CURRENT_DETAILS, "details", None)
+
+    def show(self, details: DriveView | ContactView | None) -> None:
+        self.send(describe_details(details))
 
 
 def read_car_id(payload: str) -> int | None:

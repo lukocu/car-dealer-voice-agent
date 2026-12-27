@@ -25,9 +25,21 @@ from app.cars import (
     format_number,
     format_price,
 )
-from voice_agent.booking import SAY, TERM_QUESTION, Booking, Drives, DriveView, Said
+from voice_agent.booking import TERM_QUESTION, Booking, Drives, DriveView
+from voice_agent.consent import SAY, Said
+from voice_agent.contact import (
+    AFTER_REFUSAL,
+    OFFER,
+    REPEAT,
+    TIME_UNKNOWN,
+    ContactDesk,
+    Contacts,
+    ContactView,
+    is_lost_again,
+    refused_contact,
+)
 from voice_agent.price_guard import guard_prices, last_car, spoken_amounts
-from voice_agent.prompt import FILLER, GREETING, build_instructions
+from voice_agent.prompt import FILLER, GREETING, LOST_RULE, build_instructions
 from voice_agent.services import OFFER_MODELS
 from voice_agent.term_guard import guard_terms, known_terms
 
@@ -129,7 +141,7 @@ def current_time() -> datetime:
 
 
 def ready_sentence(chat_ctx: llm.ChatContext) -> str | None:
-    """Zdanie ułożone przez program, jeśli ostatni krok to wynik umawiania."""
+    """Zdanie ułożone przez program, jeśli ostatni krok to wynik umawiania lub prośby."""
     for item in reversed(chat_ctx.items):
         if item.type == "function_call":
             continue
@@ -142,6 +154,25 @@ def ready_sentence(chat_ctx: llm.ChatContext) -> str | None:
         if isinstance(answer, dict) and SAY in answer:
             return answer[SAY]
     return None
+
+
+def without_lost_rule(chat_ctx: llm.ChatContext) -> llm.ChatContext:
+    """Instrukcja do odpowiedzi po narzędziu: klient został zrozumiany, więc nie ma co powtarzać."""
+    chat_ctx = chat_ctx.copy()
+    chat_ctx.items = [
+        item.model_copy(
+            update={
+                "content": [
+                    part.replace(LOST_RULE, "") if isinstance(part, str) else part
+                    for part in item.content
+                ]
+            }
+        )
+        if item.type == "message" and item.role == "system"
+        else item
+        for item in chat_ctx.items
+    ]
+    return chat_ctx
 
 
 def to_said(chat_ctx: llm.ChatContext) -> list[Said]:
@@ -157,20 +188,24 @@ class DealerAgent(Agent):
         self,
         offer: Offer,
         drives: Drives,
+        contacts: Contacts,
         on_cards: Callable[[list[Car]], None],
-        on_drive: Callable[[DriveView | None], None],
+        on_details: Callable[[DriveView | ContactView | None], None],
         on_price_blocked: Callable[[], None],
         on_term_blocked: Callable[[], None],
         clock: Callable[[], datetime] = current_time,
     ) -> None:
         self._offer = offer
         self._on_cards = on_cards
-        self._on_drive = on_drive
+        self._on_details = on_details
         self._on_price_blocked = on_price_blocked
         self._on_term_blocked = on_term_blocked
         self._clock = clock
         self._booking = Booking(drives, clock)
-        self._visible_drive: DriveView | None = None
+        self._contact = ContactDesk(contacts, clock)
+        # Na ekranie są dane do sprawdzenia albo to, co zapisano ostatnio.
+        self._visible_details: DriveView | ContactView | None = None
+        self._saved: list[DriveView | ContactView] = []
         # Każde naciśnięcie „Umów jazdę” zaczyna umawianie od nowa.
         self._booking_round = 0
         self._asking_about: int | None = None
@@ -198,7 +233,8 @@ class DealerAgent(Agent):
         self._booking_round += 1
         this_round = self._booking_round
         self._booking.cancel()
-        self._show_drive()
+        self._contact.set_aside()
+        self._show_details()
         await asyncio.wait({self.session.interrupt()}, timeout=INTERRUPTION_LIMIT_S)
         # W tym czasie klient mógł wybrać inne auto.
         if self._booking_round != this_round:
@@ -226,9 +262,13 @@ class DealerAgent(Agent):
         if sentence := ready_sentence(chat_ctx):
             yield sentence
             return
-        if summary := self._booking.unheard_summary(to_said(chat_ctx)):
+        booking, contact = self._booking, self._contact
+        said = to_said(chat_ctx)
+        if summary := booking.unheard_summary(said) or contact.unheard_summary(said):
             yield summary
             return
+        contact.notice_refusal(said)
+        self._show_details()
         budgets = set(self._budgets)
         previous: tuple[Car, ...] | None = None
         for message in reversed(chat_ctx.messages()):
@@ -239,19 +279,31 @@ class DealerAgent(Agent):
                 named, last = last_car(text, self._cars.values())
                 previous = last if named else None
         needs_filler = not chat_ctx.items or chat_ctx.items[-1].type != "function_call_output"
+        if not needs_filler:
+            chat_ctx = without_lost_rule(chat_ctx)
         reply = Agent.default.llm_node(self, chat_ctx, tools, model_settings)
         reply = guard_prices(
             reply, self._cars.values(), budgets, previous or (), self._on_price_blocked
         )
-        says = [m.text_content or "" for m in chat_ctx.messages() if m.role == "user"]
-        booking = self._booking
+        says = [one.text for one in said if one.by_client]
         terms = known_terms(
             *(self._clock(), says, booking.free, booking.agreed, booking.asked_hours),
-            booking.can_say_saved,
+            *(booking.can_say_saved, contact.can_say_saved and not booking.question),
         )
-        question = booking.question or TERM_QUESTION
-        async for chunk in guard_terms(reply, terms, self._on_term_blocked, question):
+        question = booking.question or contact.question or TERM_QUESTION
+        if contact.can_say_saved:
+            about_contact = TIME_UNKNOWN
+        elif refused_contact(said):
+            about_contact = AFTER_REFUSAL
+        else:
+            about_contact = contact.question or OFFER
+        lost_again = is_lost_again(said)
+        async for chunk in guard_terms(
+            reply, terms, self._on_term_blocked, question, about_contact
+        ):
             if isinstance(chunk, str):
+                if lost_again and chunk.strip() == REPEAT:
+                    chunk = OFFER
                 needs_filler = needs_filler and not chunk.strip()
             elif needs_filler and isinstance(chunk, llm.ChatChunk):
                 calls = chunk.delta.tool_calls if chunk.delta else []
@@ -397,7 +449,7 @@ class DealerAgent(Agent):
             hour: Pełna godzina od 0 do 23, tylko gdy klient ją podał.
         """
         car = self._car_to_drive(car_id)
-        return await self._run_booking(self._booking.find_times, car, day, hour)
+        return await self._run(self._booking.find_times, car, day, hour)
 
     @function_tool
     async def check_drive(self, car_id: int, day: str, hour: int, name: str, phone: str) -> str:
@@ -411,23 +463,51 @@ class DealerAgent(Agent):
             phone: Cały numer telefonu, dziewięć cyfr.
         """
         car = self._car_to_drive(car_id)
-        return await self._run_booking(
-            self._booking.check, car, day, hour, name, phone, len(self._said())
-        )
+        said_before = len(self._said())
+        data = (car, day, hour, name, phone, said_before)
+        return await self._run(self._booking.check, *data, instead_of=self._contact)
 
     @function_tool
     async def save_drive(self) -> str:
         """Zapisuje jazdę z ostatniego podsumowania, gdy klient potwierdził, że się zgadza."""
         # Zgodę czytamy z zapisanej rozmowy, bo odpowiedź bywa przygotowana przed końcem zdania.
-        return await self._run_booking(self._booking.save, self._said())
+        return await self._run(self._booking.save, self._said())
 
-    async def _run_booking(self, step: Callable[..., dict[str, Any]], *arguments: Any) -> str:
+    @function_tool
+    async def check_contact(self, name: str, phone: str, matter: str) -> str:
+        """Sprawdza prośbę o kontakt z pracownikiem i czyta podsumowanie. Niczego nie zapisuje.
+
+        Args:
+            name: Imię klienta w mianowniku, np. „Anna” dla „na Annę”.
+            phone: Cały numer telefonu, dziewięć cyfr.
+            matter: O co klient prosi, w kilku słowach z tej rozmowy, np. „kredyt na Mazdę 6”.
+        """
+        data = (name, phone, matter, len(self._said()))
+        return await self._run(self._contact.check, *data, instead_of=self._booking)
+
+    @function_tool
+    async def save_contact(self) -> str:
+        """Zapisuje prośbę o kontakt z ostatniego podsumowania, gdy klient na nią się zgodził."""
+        return await self._run(self._contact.save, self._said())
+
+    async def _run(
+        self,
+        step: Callable[..., dict[str, Any]],
+        *arguments: Any,
+        instead_of: Booking | ContactDesk | None = None,
+    ) -> str:
         this_round = self._booking_round
         answer = await asyncio.to_thread(step, *arguments)
         # Przycisk naciśnięty w czasie sprawdzania unieważnia także to podsumowanie.
         if self._booking_round != this_round:
             self._booking.cancel()
-        self._show_drive()
+            self._contact.set_aside()
+        # Jedno „tak” może dotyczyć tylko jednej rzeczy, więc nowe podsumowanie odkłada drugie.
+        elif instead_of is self._contact and self._booking.question:
+            self._contact.set_aside()
+        elif instead_of is self._booking and self._contact.question:
+            self._booking.set_aside()
+        self._show_details()
         return to_json(answer)
 
     def _car_to_drive(self, car_id: int) -> Car:
@@ -438,11 +518,18 @@ class DealerAgent(Agent):
     def _said(self) -> list[Said]:
         return to_said(self.chat_ctx)
 
-    def _show_drive(self) -> None:
-        drive = self._booking.view
-        if drive != self._visible_drive:
-            self._visible_drive = drive
-            self._on_drive(drive)
+    def _show_details(self) -> None:
+        views = [view for view in (self._booking.view, self._contact.view) if view]
+        waiting = [view for view in views if view.state == "to_confirm"]
+        self._saved += [
+            view
+            for view in views
+            if view.state == "saved" and all(view is not old for old in self._saved)
+        ]
+        details = (waiting or self._saved[-1:] or [None])[0]
+        if details != self._visible_details:
+            self._visible_details = details
+            self._on_details(details)
 
     def _show_cards(self, cars: list[Car]) -> None:
         self._cars |= {car.id: car for car in cars}

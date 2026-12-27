@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "./App.tsx";
 import { type ConversationState, SILENCE_MS } from "./conversation/conversation.ts";
 import { ScriptedConversation } from "./conversation/scripted.ts";
-import { CAR, DRIVE } from "./conversation/testData.ts";
+import { CAR, CONTACT, DRIVE } from "./conversation/testData.ts";
 
 afterEach(cleanup);
 
@@ -169,7 +169,7 @@ test("karta z poprzedniej rozmowy nie ma przycisku, bo agent nie zna tego auta",
 });
 
 test("podsumowanie jazdy pokazuje cały numer tylko do zapisu", () => {
-  const conversation = new ScriptedConversation({ state: "listening", drive: DRIVE });
+  const conversation = new ScriptedConversation({ state: "listening", details: DRIVE });
   render(<App conversation={conversation} />);
   const summary = (name: string) =>
     screen.getByRole("region", { name }).textContent?.replace(/\s/g, " ");
@@ -182,7 +182,24 @@ test("podsumowanie jazdy pokazuje cały numer tylko do zapisu", () => {
   );
 
   const { phone: _, ...details } = DRIVE;
-  act(() => conversation.show({ drive: { ...details, state: "saved" } }));
+  act(() => conversation.show({ details: { ...details, state: "saved" } }));
   expect(summary("Jazda umówiona")).not.toMatch(/601|Telefon/);
   expect(screen.getByRole("status").textContent).toContain("Jazda umówiona. Nissan Qashqai");
+});
+
+test("prośba o kontakt pokazuje sprawę, a numer tylko do zapisu", () => {
+  const conversation = new ScriptedConversation({ state: "listening", details: CONTACT });
+  render(<App conversation={conversation} />);
+  const summary = (name: string) => screen.getByRole("region", { name }).textContent?.replace(/\s/g, " ");
+  expect(summary("Sprawdź prośbę")).toBe(
+    "Sprawdź prośbęSprawakredyt na Nissana QashqaiImięAnna" +
+      "Telefon601 234 045Powiedz „tak”, jeśli wszystko się zgadza.",
+  );
+  expect(screen.getByRole("status").textContent).toBe(
+    "Słucham Sprawdź prośbę. kredyt na Nissana Qashqai, Anna.",
+  );
+
+  const { phone: _, ...saved } = CONTACT;
+  act(() => conversation.show({ details: { ...saved, state: "saved" } }));
+  expect(summary("Prośba zapisana")).toBe("Prośba zapisanaSprawakredyt na Nissana QashqaiImięAnna");
 });

@@ -7,11 +7,14 @@ from livekit import rtc
 from livekit.agents import ConversationItemAddedEvent
 from livekit.agents.llm import ChatMessage
 
+from app.contacts import ContactStore
 from voice_agent import main
 from voice_agent.agent import DealerAgent
 from voice_agent.config import Settings
+from voice_agent.contact import MemoryContacts
 from voice_agent.metrics import SessionRecorder
 from voice_agent.speech import speak_naturally
+from voice_agent.transcript import RecordedContacts
 
 SETTINGS = Settings(
     deepgram_api_key="test",
@@ -120,6 +123,9 @@ def test_entrypoint_never_records_audio_and_saves_text_unless_disabled(
 
         async def start(self, agent, **options):
             assert isinstance(agent, DealerAgent)
+            contacts = agent._contact._contacts
+            kind = RecordedContacts if saved else ContactStore
+            assert type(contacts) is (MemoryContacts if in_console else kind)
             started.update(options)
 
     class FakeContext:
@@ -186,7 +192,7 @@ def test_entrypoint_never_records_audio_and_saves_text_unless_disabled(
     # Terminal nie ma pokoju w LiveKit, więc nie ma czego usuwać.
     assert started["room_options"].delete_room_on_close is not in_console
     assert context.connected is not in_console
-    methods = ["getCurrentCars", "getCurrentDrive", "bookDrive"]
+    methods = ["getCurrentCars", "getCurrentDetails", "bookDrive"]
     assert context.room.methods == ([] if in_console else methods)
     assert opened == [True]
     assert not offers[0].is_open

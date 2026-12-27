@@ -42,7 +42,8 @@ export interface Car {
   photo: CarPhoto | null;
 }
 
-interface DriveDetails {
+export interface DriveFields {
+  kind: "drive";
   car_id: number;
   car: string;
   /** Gotowy tekst dnia i godziny. */
@@ -50,10 +51,20 @@ interface DriveDetails {
   name: string;
 }
 
-/** Jazda próbna. Numer telefonu jest tylko przed zapisem, żeby klient go sprawdził. */
-export type Drive =
-  | (DriveDetails & { state: "to_confirm"; phone: string })
-  | (DriveDetails & { state: "saved" });
+export interface ContactFields {
+  kind: "contact";
+  /** W jakiej sprawie pracownik ma się skontaktować. */
+  matter: string;
+  name: string;
+}
+
+/** Numer telefonu jest tylko przed zapisem, żeby klient go sprawdził. */
+type Checked<Fields> = (Fields & { state: "to_confirm"; phone: string }) | (Fields & { state: "saved" });
+
+export type Drive = Checked<DriveFields>;
+export type Contact = Checked<ContactFields>;
+/** Jazda próbna albo prośba o kontakt: na ekranie jest najwyżej jedna z nich. */
+export type Details = Drive | Contact;
 
 /** To, co widać na ekranie. Każda zmiana tworzy nowy obiekt. */
 export interface ConversationView {
@@ -72,7 +83,7 @@ export interface ConversationView {
   captionsBeforeCars: number;
   /** Auta z tej rozmowy. Karty z poprzedniej zostają na ekranie, ale agent ich nie zna. */
   knownIds: readonly number[];
-  drive: Drive | null;
+  details: Details | null;
 }
 
 /** Rozmowa niezależna od usługi: ekran nie wie, czy to LiveKit, czy test. */
@@ -97,7 +108,7 @@ export const EMPTY_VIEW: ConversationView = {
   visibleCars: [],
   captionsBeforeCars: 0,
   knownIds: [],
-  drive: null,
+  details: null,
 };
 
 // Krótka cisza między zdaniami agenta to jeszcze nie koniec wypowiedzi.
@@ -123,7 +134,7 @@ function hidePhones(captions: readonly Caption[], phones: ReadonlySet<string>): 
 export class ViewStore {
   #view: ConversationView = EMPTY_VIEW;
   #silence: ReturnType<typeof setTimeout> | undefined;
-  #savedDrive: Drive | null = null;
+  #savedDetails: Details | null = null;
   readonly #phones = new Set<string>();
   readonly #listeners = new Set<() => void>();
 
@@ -136,7 +147,7 @@ export class ViewStore {
 
   /** Nowa rozmowa. Poprzednie karty zostają do pierwszego nowego wyniku. */
   protected reset(): void {
-    this.#savedDrive = null;
+    this.#savedDetails = null;
     this.#phones.clear();
     const { cars } = this.#view;
     this.update({ ...EMPTY_VIEW, state: "connecting", cars, visibleCars: cars });
@@ -152,14 +163,14 @@ export class ViewStore {
     const view = { ...this.#view, ...change };
     const finished = FINISHED.includes(view.state);
     view.visibleCars = finished ? view.cars : findVisibleCars(view);
-    if (view.drive?.state === "saved") this.#savedDrive = view.drive;
-    if (view.drive?.state === "to_confirm") {
-      this.#phones.add(view.drive.phone);
-      // Po końcu rozmowy nie ma już kto zapisać tej jazdy.
-      if (finished) view.drive = this.#savedDrive;
+    if (view.details?.state === "saved") this.#savedDetails = view.details;
+    if (view.details?.state === "to_confirm") {
+      this.#phones.add(view.details.phone);
+      // Po końcu rozmowy nie ma już kto tego zapisać.
+      if (finished) view.details = this.#savedDetails;
     }
     // Numer był potrzebny tylko do sprawdzenia.
-    if (finished || view.drive?.state === "saved") {
+    if (finished || view.details?.state === "saved") {
       view.captions = hidePhones(view.captions, this.#phones);
     }
     this.#view = view;

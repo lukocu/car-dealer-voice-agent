@@ -15,7 +15,7 @@ Wzór: [`layout-a.html`](layout-a.html), przegląd stanów: [`index.html`](index
 |---|---|---|
 | Informacja o AI | góra lewego panelu | góra ekranu |
 | Rozmowa | lewy panel 25 rem, wszystkie napisy | pasek na dole, ostatnia wypowiedź |
-| Jazda próbna | w panelu, nad napisami | w pasku na dole, nad napisem |
+| Jazda próbna lub prośba o kontakt | w panelu, nad napisami | w pasku na dole, nad napisem |
 | Auta | po prawej, trzy obok siebie, gdy jest miejsce | rząd przesuwany w bok |
 | Duży znak głosu | w miejscu aut | nad paskiem rozmowy |
 
@@ -59,16 +59,19 @@ Kolejność: zdjęcie, marka i model, rok, przebieg i kolor, paliwo, moc i skrzy
 
 - „Umów jazdę” zaczyna umawianie głosem. Widać go tylko w trwającej rozmowie, na autach, które agent w niej podał. W czasie łączenia jest szary i nic nie robi. Czytnik ekranu słyszy też nazwę auta.
 
-## Jazda próbna
+## Jazda próbna i prośba o kontakt
 
 | Stan | Co widać |
 |---|---|
-| do sprawdzenia | zielona ramka, „Sprawdź dane”, auto, termin, imię, cały numer telefonu w trójkach, „Powiedz „tak”, jeśli wszystko się zgadza.” |
-| zapisana | jasnozielone tło i ptaszek, „Jazda umówiona”, auto, termin i imię, bez numeru |
+| jazda do sprawdzenia | zielona ramka, „Sprawdź dane”, auto, termin, imię, cały numer telefonu w trójkach, „Powiedz „tak”, jeśli wszystko się zgadza.” |
+| jazda zapisana | jasnozielone tło i ptaszek, „Jazda umówiona”, auto, termin i imię, bez numeru |
+| prośba do sprawdzenia | jak przy jeździe, ale „Sprawdź prośbę”, sprawa, imię i numer |
+| prośba zapisana | jak przy jeździe, ale „Prośba zapisana”, sprawa i imię, bez numeru |
 
+- Na ekranie jest najwyżej jedna z nich: dane do sprawdzenia albo to, co zapisano ostatnio.
 - Nie ma przycisku zgody, bo klient zgadza się głosem.
-- Po zapisie i po końcu rozmowy numer znika też z napisów. Zapisana jazda zostaje na ekranie do nowej rozmowy, a niezapisane dane znikają.
-- Na telefonie dane do sprawdzenia zastępują napisy, żeby auta i przyciski zostały widoczne. W pionie zapisana jazda jest krótsza, bez nazw pól.
+- Po zapisie i po końcu rozmowy numer znika też z napisów. Zapisana jazda lub prośba zostaje na ekranie do nowej rozmowy, a niezapisane dane znikają.
+- Na telefonie dane do sprawdzenia zastępują napisy, żeby auta i przyciski zostały widoczne. W pionie zapisane dane są krótsze, bez nazw pól.
 
 ## Panel pracownika
 
@@ -91,7 +94,7 @@ Osobna strona `/panel/`, z tymi samymi kolorami i czcionką. Kod: `web/src/panel
 
 - Klawisz Tab idzie tak, jak wygląda ekran: na komputerze rozmowa i auta, na telefonie auta i rozmowa.
 - Gdy przycisk znika, zaznaczenie przechodzi na główny przycisk nowego stanu.
-- Zmianę stanu ogłasza jeden ukryty element `aria-live="polite"`. Ogłasza też jazdę próbną, bez numeru telefonu. Napisów nie ogłaszamy, bo agent mówi je na głos.
+- Zmianę stanu ogłasza jeden ukryty element `aria-live="polite"`. Ogłasza też jazdę próbną i prośbę o kontakt, bez numeru telefonu. Napisów nie ogłaszamy, bo agent mówi je na głos.
 - S-01 sprawdza to z prawdziwym czytnikiem ekranu. Jeśli zagłusza agenta, ogłasza tylko łączenie, wyłączony mikrofon, problemy i koniec.
 - Przyciski mają co najmniej 44 na 44 piksele. Linki w podpisie zdjęcia są zwykłym tekstem i są mniejsze.
 - Kolor nigdy nie jest jedyną informacją: zawsze jest też napis, ikona albo ramka.

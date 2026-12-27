@@ -20,11 +20,12 @@ from livekit.agents.voice.room_io import RoomOptions
 from app.calendar_rules import TIMEZONE
 from app.cars import Car, Offer, format_price
 from app.cleanup import clean_up
+from app.contacts import ContactStore
 from app.conversations import ConversationStore
 from app.drives import DriveStore
 from voice_agent.agent import DealerAgent
 from voice_agent.booking import DriveView
-from voice_agent.cards import CardSender, DriveSender, accept_bookings, load_photos
+from voice_agent.cards import CardSender, DetailsSender, accept_bookings, load_photos
 from voice_agent.config import (
     AGENT_NAME,
     PROJECT_ROOT,
@@ -35,11 +36,12 @@ from voice_agent.config import (
     load_livekit_settings,
     load_settings,
 )
+from voice_agent.contact import Contacts, ContactView, MemoryContacts
 from voice_agent.metrics import SessionRecorder
 from voice_agent.private_logs import hide_client_data
 from voice_agent.services import build_llm, build_stt, build_tts
 from voice_agent.speech import speak_naturally
-from voice_agent.transcript import RecordedDrives, Transcript
+from voice_agent.transcript import RecordedContacts, RecordedDrives, Transcript
 
 PHOTOS_FILE = PROJECT_ROOT / "design" / "photos.json"
 CLIENT_ABSENCE_LIMIT_S = 60.0
@@ -79,10 +81,14 @@ def print_cards(cars: list[Car]) -> None:
     print("\nKARTY:", " | ".join(f"{car.name}, {format_price(car.price_pln)}" for car in cars))
 
 
-def print_drive(drive: DriveView | None) -> None:
-    if drive:
-        title = "SPRAWDŹ DANE" if drive.state == "to_confirm" else "JAZDA UMÓWIONA"
-        print(f"\n{title}: {drive.car}, {drive.term}")
+def print_details(details: DriveView | ContactView | None) -> None:
+    if details is None:
+        return
+    if details.kind == "contact":
+        saved, about = "PROŚBA ZAPISANA", details.matter
+    else:
+        saved, about = "JAZDA UMÓWIONA", f"{details.car}, {details.term}"
+    print(f"\n{'SPRAWDŹ DANE' if details.state == 'to_confirm' else saved}: {about}")
 
 
 def end_when_client_is_gone(
@@ -124,11 +130,14 @@ async def entrypoint(ctx: JobContext) -> None:
 
     in_browser = not ctx.is_fake_job()
     drives, transcript = DriveStore(offer.pool), None
+    # Prośba z terminala czekałaby w panelu na kogoś, kto o nic nie prosił.
+    contacts: Contacts = ContactStore(offer.pool) if in_browser else MemoryContacts()
     # Próby w terminalu nie trafiają do panelu pracownika.
     if in_browser and save_text:
         transcript = Transcript(ConversationStore(offer.pool), lambda: datetime.now(TIMEZONE))
         transcript.attach(session)
         drives = RecordedDrives(drives, transcript)
+        contacts = RecordedContacts(contacts, transcript)
 
     async def finish() -> None:
         # Najpierw zapis, bo na całe zamknięcie jest 10 sekund.
@@ -141,12 +150,12 @@ async def entrypoint(ctx: JobContext) -> None:
     if in_browser:
         await ctx.connect()
         on_cards = CardSender(ctx.room, load_photos(PHOTOS_FILE)).show
-        on_drive = DriveSender(ctx.room).show
+        on_details = DetailsSender(ctx.room).show
         end_when_client_is_gone(ctx.room, session)
     else:
-        on_cards, on_drive = print_cards, print_drive
+        on_cards, on_details = print_cards, print_details
     agent = DealerAgent(
-        *(offer, drives, on_cards, on_drive),
+        *(offer, drives, contacts, on_cards, on_details),
         *(recorder.on_price_blocked, recorder.on_term_blocked),
     )
     # Biblioteka domyślnie może nagrywać rozmowę, dlatego wyłączamy to wprost.

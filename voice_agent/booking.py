@@ -1,15 +1,10 @@
-"""Umawianie jazdy próbnej: wolne terminy, podsumowanie, zgoda klienta i zapis.
-
-Moduł nie zależy od LiveKit. Wynik z polem `SAY` agent wypowiada słowo w słowo, a „wskazówka” mówi
-modelowi AI, co powiedzieć własnymi słowami.
-"""
+"""Umawianie jazdy próbnej: wolne terminy, podsumowanie, zgoda klienta i zapis."""
 
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from enum import Enum
-from typing import Any, Literal, Protocol
+from typing import Any, ClassVar, Literal, Protocol
 
 from app.calendar_rules import (
     DayProblem,
@@ -30,23 +25,18 @@ from app.drives import (
     PhoneLimitReached,
     SlotUnavailable,
 )
-from voice_agent.calendar_text import (
-    DAY_WORDS,
-    HOUR_WORDS,
-    day_text,
-    find_weekdays,
-    fold,
-    hours_text,
-    term_text,
-)
-from voice_agent.speech import HUNDREDS, ONES, ONES_OF, TENS, TENS_OF
-from voice_agent.trial_details import TrialDetails, parse_day, parse_details
+from voice_agent.calendar_text import day_text, fold, hours_text, term_text
+from voice_agent.consent import HINT, SAY, Answer, Consent, Said, hint
+from voice_agent.trial_details import TrialDetails, parse_day, parse_details, person_data
 
-SAY = "powiedz_dokładnie"
-HINT = "wskazówka"
 ALL_HOURS = "wszystkie_wolne_godziny"
 TERM_QUESTION = "Który dzień Państwu pasuje?"
-CONFIRM_QUESTION = "Czy zapisać tę jazdę?"
+CONSENT = Consent(
+    question="Czy zapisać tę jazdę?",
+    orders=frozenset(("zapisac", "zapisz", "zapisujemy", "zapisuj")),
+    about=frozenset(("jazde", "jazda", "termin")),
+    summary_question="Czy wszystko się zgadza?",
+)
 
 DAY_PROBLEMS = {
     DayProblem.TOO_SOON: "Jazdę można umówić najwcześniej na jutro.",
@@ -68,49 +58,6 @@ class Drives(Protocol):
     ) -> Drive: ...
 
 
-@dataclass(frozen=True)
-class Said:
-    """Jedna wypowiedź z historii rozmowy. Przerwana wypowiedź agenta ma tylko to, co padło."""
-
-    by_client: bool
-    text: str = field(repr=False)
-
-
-class Answer(Enum):
-    """Co klient odpowiedział na podsumowanie."""
-
-    YES = "yes"
-    CHANGE = "change"
-    UNCLEAR = "unclear"
-    NOT_HEARD = "not_heard"
-
-
-# --- Zgoda ---
-
-NUMBER_WORDS = (
-    {fold(word) for words in (ONES, ONES_OF, TENS, TENS_OF, HUNDREDS) for word in words if word}
-    | set(DAY_WORDS)
-    | set(HOUR_WORDS)
-)
-# Poprawka albo odmowa. Po niej potrzebne jest nowe podsumowanie.
-CHANGE = re.compile(
-    r"\d|(?<!\w)(?:nie|ale|jednak|lecz|tylko|zamiast|zle|blad\w*|bledn\w*|zmian\w*|zmien\w*|inn\w+|"
-    r"popraw(?!n)\w*|pomyl\w*|wol[ea]\w*|czekaj\w*|stop|moment|chwil\w*|anuluj\w*|odwol\w*|"
-    r"rezygn\w*|jutr\w*|pojutrz\w*|wczesniej\w*|pozniej\w*)(?!\w)"
-)
-YES = frozenset(
-    "tak zgadza potwierdzam potwierdzamy dokladnie zgoda oczywiscie jasne poprawnie prawidlowo "
-    "zapisac zapisz zapisujemy zapisuj".split()
-)
-# Reszta słów, które mogą stać przy zgodzie. Każde inne wymaga jeszcze jednego „tak”.
-WITH_YES = frozenset(
-    "no a i to jest sa sie jak najbardziej wszystko wszystkie dane prosze poprosze bardzo dziekuje "
-    "dziekujemy dzieki super swietnie dobrze dobra ok okej okay okey mhm aha eee yyy hmm juz mozna "
-    "moze byc pewnie w porzadku te ta jazde jazda termin pasuje teraz".split()
-)
-
-
-SAVE_REQUEST = re.compile(r"(?<!\w)zapis(?:ac|z|uj|ujemy)(?!\w)")
 # Model AI twierdzi, że jazda jest zapisana. „Zostanie” i „czy” to jeszcze nie twierdzenie.
 SAVED_CLAIM = re.compile(
     r"(?<!\w)(?:zapisa(?:n[aeoy]|lem|lam|lismy|no)|umowi(?:on[aey]|lem|lam|lismy|ono)|"
@@ -126,55 +73,13 @@ def claims_saved(text: str) -> bool:
     return bool(SAVED_CLAIM.search(folded)) and not NOT_A_CLAIM.search(folded)
 
 
-def is_change(text: str) -> bool:
-    folded = fold(text)
-    return bool(
-        CHANGE.search(folded)
-        or find_weekdays(folded)
-        or not NUMBER_WORDS.isdisjoint(re.findall(r"\w+", folded))
-    )
-
-
-def is_yes(text: str) -> bool:
-    """Tylko wyraźna zgoda. Pytanie, zastrzeżenie albo nieznane słowo to za mało."""
-    words = set(re.findall(r"\w+", fold(text)))
-    return not is_change(text) and bool(words & YES) and words <= YES | WITH_YES
-
-
-def plain(text: str) -> str:
-    return " ".join(re.findall(r"\w+", fold(text)))
-
-
-def read_answer(data: str, said: Sequence[Said]) -> Answer:
-    """Ocenia rozmowę od ostatniego sprawdzenia danych. `data` to podsumowanie bez pytania."""
-    summary = plain(data)
-    heard = [n for n, one in enumerate(said) if not one.by_client and summary in plain(one.text)]
-    if not heard:
-        return Answer.NOT_HEARD
-    after = said[heard[-1] + 1 :]
-    if any(one.by_client and is_change(one.text) for one in after):
-        return Answer.CHANGE
-    questions = [number for number, one in enumerate(after) if not one.by_client]
-    # Po innej wypowiedzi agenta „tak” może dotyczyć czegoś innego niż zapis.
-    answer = " ".join(one.text for one in (after[questions[-1] + 1 :] if questions else after))
-    asked = not questions or plain(CONFIRM_QUESTION) in plain(after[questions[-1]].text)
-    # „Tak, proszę zapisać” jest jasne także bez naszego pytania.
-    if is_yes(answer) and (asked or SAVE_REQUEST.search(fold(answer))):
-        return Answer.YES
-    return Answer.UNCLEAR
-
-
-# --- Umawianie ---
-
-
 def drive_data(car_name: str, details: TrialDetails) -> str:
-    phone = " ".join(details.phone[start : start + 3] for start in (0, 3, 6))
     term = term_text(details.day, details.hour)
-    return f"{car_name}, {term}, imię {details.name}, numer telefonu {phone}."
+    return f"{car_name}, {term}, {person_data(details.name, details.phone)}"
 
 
 def summary_text(data: str) -> str:
-    return f"Podsumowuję: {data} Czy wszystko się zgadza?"
+    return f"Podsumowuję: {data} {CONSENT.summary_question}"
 
 
 def saved_text(car_name: str, term: str) -> str:
@@ -202,6 +107,7 @@ class Pending:
 class DriveView:
     """Jazda na ekranie klienta. Telefon jest tylko przed zapisem, żeby klient go sprawdził."""
 
+    kind: ClassVar = "drive"
     state: Literal["to_confirm", "saved"]
     car_id: int
     car: str
@@ -220,6 +126,8 @@ class Booking:
         self._contact_known = False
         self._taken: list[TakenSlot] = []
         self._saved: DriveView | None = None
+        # Ostatni zapis nie udał się przez awarię bazy.
+        self._failed = False
         # Klient odrzucił podsumowanie, więc znika z ekranu do następnego.
         self._rejected = False
         # Przycisk na karcie zaczął umawianie, a klient nie podał jeszcze dnia.
@@ -233,12 +141,12 @@ class Booking:
     @property
     def can_say_saved(self) -> bool:
         """Czy ostatnio umawiana jazda naprawdę jest zapisana."""
-        return self._saved is not None and self._pending is None
+        return self._saved is not None and self._pending is None and not self._failed
 
     @property
     def question(self) -> str | None:
         """Pytanie, które pasuje, gdy dane czekają na zgodę."""
-        return CONFIRM_QUESTION if self._pending else None
+        return CONSENT.question if self._pending else None
 
     @property
     def view(self) -> DriveView | None:
@@ -251,6 +159,11 @@ class Booking:
         return DriveView(
             *("to_confirm", pending.car.id, pending.car.name, term, details.name, details.phone)
         )
+
+    def set_aside(self) -> None:
+        """Klient przeszedł do prośby. Jazda będzie potrzebować nowego podsumowania."""
+        self._pending = None
+        self._waiting_for_day = False
 
     def cancel(self) -> None:
         """Klient zaczyna od nowa. Wcześniejsze podsumowanie przestaje obowiązywać."""
@@ -312,15 +225,10 @@ class Booking:
         return {SAY: self._pending.summary}
 
     def unheard_summary(self, said: Sequence[Said]) -> str | None:
-        """Podsumowanie do powtórzenia, gdy klient przerwał je słowem „tak”.
-
-        Model AI kończył je wtedy własnymi słowami i następne „tak” niczego nie zapisywało.
-        """
+        """Podsumowanie do powtórzenia, gdy klient przerwał je słowem „tak” lub „dobrze”."""
         pending = self._pending
-        if pending is None or not said or not said[-1].by_client or not is_yes(said[-1].text):
-            return None
-        answer = read_answer(pending.data, said[pending.said_before :])
-        return pending.summary if answer is Answer.NOT_HEARD else None
+        unheard = pending and CONSENT.is_unheard(pending.data, said, pending.said_before)
+        return pending.summary if unheard else None
 
     def save(self, said: Sequence[Said]) -> dict[str, Any]:
         """Zapisuje jazdę tylko po wyraźnej zgodzie na pełne podsumowanie."""
@@ -332,7 +240,7 @@ class Booking:
                 "Nic nie czeka na zapis. Jeśli klient umawia nową jazdę lub coś zmienia przed "
                 "zapisem, użyj check_drive. Nie mów, że coś zostało teraz zapisane."
             )
-        answer = read_answer(pending.data, said[pending.said_before :])
+        answer = CONSENT.read_answer(pending.data, said[pending.said_before :])
         if answer is Answer.NOT_HEARD:
             return {SAY: pending.summary}
         if answer is Answer.CHANGE:
@@ -345,7 +253,7 @@ class Booking:
             return hint(
                 "Nic nie zostało zapisane, bo brakuje wyraźnej zgody. Gdy klient poprawia dane, "
                 "użyj check_drive. W innym razie odpowiedz krótko na jego wypowiedź i zakończ "
-                f"dokładnie pytaniem: „{CONFIRM_QUESTION}”"
+                f"dokładnie pytaniem: „{CONSENT.question}”"
             )
 
         details = pending.details
@@ -374,7 +282,9 @@ class Booking:
                 "więcej nie można. Powiedz to. Nie proponuj innego terminu ani innego numeru."
             )
         except DrivesUnavailable:
+            self._failed = True
             return {SAY: DATABASE_ERROR}
+        self._failed = False
         self._saved = DriveView(
             *("saved", drive.car_id, drive.car_name, sentence(term), drive.client_name)
         )
@@ -434,10 +344,6 @@ class Booking:
             f"{hours_text(propose_hours(hours, hour))}. Zapytaj, czy pasuje."
         )
         return answer | {ALL_HOURS: all_hours(other, hours)}
-
-
-def hint(text: str) -> dict[str, str]:
-    return {HINT: text}
 
 
 def all_hours(day: date, hours: Sequence[int]) -> str:
