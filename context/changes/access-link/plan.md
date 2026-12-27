@@ -343,5 +343,5 @@ Migracja tylko dodaje tabele i nie zmienia istniejących danych. Po fazie 3 doty
 #### Manual
 
 - [x] 3.7 Rozmowa z nowego linku działa i zmniejsza liczbę pozostałych o jeden, także po krótkim zerwaniu sieci — 52e278f
-- [x] 3.8 Rozmowa próbna z panelu działa i nie zmienia liczby rozmów w linkach — 52e278f
+- [ ] 3.8 Rozmowa próbna z panelu działa i nie zmienia liczby rozmów w linkach
 - [x] 3.9 Wyłączony link i sam adres strony pokazują jasny komunikat i nie zaczynają rozmowy — 52e278f
