@@ -155,6 +155,9 @@ async def force_end(ctx: JobContext, reason: str) -> None:
 async def entrypoint(ctx: JobContext) -> None:
     hide_client_data()
     in_browser = not ctx.is_fake_job()
+    # Przed zaliczeniem, żeby uszkodzony plik nie zużył klientowi rozmowy z linku.
+    settings = load_settings()
+    photos = load_photos(PHOTOS_FILE) if in_browser else {}
     offer = Offer(load_database_url())
     offer.open()
     if in_browser:
@@ -164,7 +167,7 @@ async def entrypoint(ctx: JobContext) -> None:
             await asyncio.to_thread(offer.close)
             return
 
-    session = build_session(load_settings())
+    session = build_session(settings)
     path = SESSIONS_DIR / f"{datetime.now():%Y%m%d-%H%M%S}.jsonl"
     save_text = os.environ.get("PROBE_SAVE_TRANSCRIPT") != "0"
     recorder = SessionRecorder(path, save_text)
@@ -191,7 +194,7 @@ async def entrypoint(ctx: JobContext) -> None:
 
     ctx.add_shutdown_callback(finish)
     if in_browser:
-        on_cards = CardSender(ctx.room, load_photos(PHOTOS_FILE)).show
+        on_cards = CardSender(ctx.room, photos).show
         on_details = DetailsSender(ctx.room).show
         end_when_client_is_gone(ctx.room, session)
     else:

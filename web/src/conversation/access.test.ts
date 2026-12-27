@@ -119,6 +119,25 @@ test("odmowa przy starcie podaje powód, a awaria jest zwykłym błędem", async
   }
 });
 
+test.each([`#kod=${CODE}`, "#proba"])("start bez odpowiedzi serwera kończy się błędem (%#)", async (hash) => {
+  answer({ state: "active", remaining: 1 });
+  const access = await open(hash);
+  const limit = new AbortController();
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(limit.signal);
+  vi.mocked(fetch).mockImplementationOnce(
+    (_, options) =>
+      new Promise((_resolve, reject) => {
+        options?.signal?.addEventListener("abort", () => reject(new DOMException("", "TimeoutError")));
+      }),
+  );
+  const failure = access.requestSession().catch((error: unknown) => error);
+  limit.abort();
+
+  expect(await failure).toMatchObject({ name: "TimeoutError" });
+  expect(timeout).toHaveBeenCalledWith(10_000);
+  timeout.mockRestore();
+});
+
 test("rozmowa próbna korzysta z sesji panelu", async () => {
   vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 204 }));
   const access = await open("#proba");

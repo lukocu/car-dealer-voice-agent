@@ -4,12 +4,13 @@ from livekit import rtc
 
 from voice_agent.time_limit import TIMES, Times, limit_time
 
+# Zapasy są duże, żeby chwilowe obciążenie komputera nie zmieniało kolejności kroków.
 SHORT = Times(
-    *(0.1, 0.3, 0.5),
-    silence_limit=0.08,
+    *(0.1, 0.9, 1.3),
+    silence_limit=0.6,
     silence=0.02,
     sound_delay=0.01,
-    page_limit=0.05,
+    page_limit=0.2,
 )
 
 
@@ -64,7 +65,7 @@ class Conversation:
             )
             if during:
                 await during(self.session)
-            await asyncio.wait([clock], timeout=2)
+            await asyncio.wait([clock], timeout=5)
             assert clock.done()
 
         asyncio.run(run())
@@ -87,7 +88,7 @@ def test_client_is_warned_then_hears_goodbye_and_the_page_learns_why():
 
     assert talk.run() == ALL
     assert talk.when("zapowiedź") >= 0.09
-    assert talk.when("pożegnanie") >= 0.29
+    assert talk.when("pożegnanie") >= 0.89
 
 
 def test_warning_waits_for_silence():
@@ -117,7 +118,7 @@ def test_client_who_never_stops_talking_is_warned_anyway():
     talk = Conversation(user_state="speaking")
 
     assert talk.run() == ["zapowiedź mimo głosu", *ALL[1:]]
-    assert talk.when("zapowiedź mimo głosu") >= 0.17
+    assert talk.when("zapowiedź mimo głosu") >= 0.69
 
 
 def test_hung_voice_does_not_extend_the_conversation():
@@ -125,14 +126,14 @@ def test_hung_voice_does_not_extend_the_conversation():
 
     assert talk.run() == [*ALL, "wymuszony koniec"]
     # Zapas na obciążony komputer. Bez limitu rozmowa trwałaby bez końca.
-    assert 0.49 <= talk.when("wymuszony koniec") < 1
+    assert 1.29 <= talk.when("wymuszony koniec") < 3
 
 
 def test_page_without_an_answer_does_not_extend_the_conversation():
     talk = Conversation(hung=["pożegnanie", "strona"], closes=False)
 
     assert talk.run() == [*ALL, "wymuszony koniec"]
-    assert talk.when("wymuszony koniec") < 1
+    assert talk.when("wymuszony koniec") < 3
 
 
 def test_errors_do_not_stop_the_clock():

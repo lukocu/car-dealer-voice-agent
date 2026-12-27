@@ -34,7 +34,7 @@ Około 10 minut, na komputerze i telefonie. Wszystkie dane są zmyślone.
 | Krok | Co robisz | Co powinno się stać |
 |---|---|---|
 | 1 | Otwórz `http://127.0.0.1:8000/panel/` i zaloguj się | Widać cztery rozmowy z podpisem „Przykład” i oceną |
-| 2 | W drugiej karcie umów jazdę: imię Anna, numer 500 100 200. Zakończ rozmowę | Rozmowa pojawia się w panelu w ciągu 15 sekund |
+| 2 | Wybierz „Rozmowa próbna” (tak zaczynasz też następne rozmowy) i umów jazdę: imię Anna, numer 500 100 200. Zakończ rozmowę | Rozmowa pojawia się w panelu w ciągu 15 sekund |
 | 3 | Otwórz tę rozmowę | Auto, termin, imię i numer są takie, jak w podsumowaniu, a zapis zgadza się z tym, co padło. Ocena od razu to „Gorący” |
 | 4 | Zacznij drugą rozmowę, powiedz jedno zdanie i zamknij kartę w połowie odpowiedzi | Ta rozmowa też jest na liście |
 | 5 | W trzeciej rozmowie zapytaj o kombi do 40 tysięcy, powiedz, że jest za drogo, i zakończ. Poczekaj minutę | Rozmowa ma ocenę i powód zgodne z tym, co padło, np. „Ciepły” i „Za wysoka cena” |

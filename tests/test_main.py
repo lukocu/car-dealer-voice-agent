@@ -153,7 +153,8 @@ def test_refused_conversation_closes_the_room_and_starts_nothing_paid(
     monkeypatch.setattr(main, "Offer", lambda _: offer)
     monkeypatch.setattr(main, "LinkStore", Links)
     monkeypatch.setattr(main, "SESSIONS_DIR", tmp_path)
-    for name in ("build_session", "load_settings", "SessionRecorder", "Transcript", "clean_up"):
+    monkeypatch.setattr(main, "load_settings", lambda: SETTINGS)
+    for name in ("build_session", "SessionRecorder", "Transcript", "clean_up"):
         monkeypatch.setattr(main, name, paid)
 
     asyncio.run(asyncio.wait_for(main.entrypoint(Context()), 5))
@@ -161,6 +162,24 @@ def test_refused_conversation_closes_the_room_and_starts_nothing_paid(
     asked = ["zaliczenie"] if problem in ("zajęte", "baza") else []
     assert log == ["wejście", *asked, "pokój", "brak rezerwacji", "zamknięcie bazy"]
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("broken", ["load_settings", "load_photos"])
+def test_broken_file_does_not_use_up_a_conversation(broken, monkeypatch):
+    def fail(*_):
+        raise ValueError("uszkodzony plik")
+
+    def too_early(*_):
+        raise AssertionError("agent wszedł do pokoju")
+
+    monkeypatch.setattr(main, "load_settings", lambda: SETTINGS)
+    monkeypatch.setattr(main, broken, fail)
+    monkeypatch.setattr(main, "Offer", too_early)
+    monkeypatch.setattr(main, "may_talk", too_early)
+    context = SimpleNamespace(is_fake_job=lambda: False, connect=too_early)
+
+    with pytest.raises(ValueError, match="uszkodzony plik"):
+        asyncio.run(main.entrypoint(context))
 
 
 def test_agent_has_the_name_from_the_token():

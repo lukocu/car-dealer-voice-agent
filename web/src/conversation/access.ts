@@ -35,7 +35,7 @@ export interface Session {
 export class AccessRefused extends Error {}
 
 const CODE_START = "#kod=";
-const CHECK_LIMIT_MS = 10_000;
+const ANSWER_LIMIT_MS = 10_000;
 const REFUSALS: readonly string[] = ["invalid", "expired", "used_up", "busy"] satisfies AccessState[];
 // Serwer nie przyjął samego kształtu kodu, na przykład bardzo długiego.
 const BAD_CODE = [413, 422];
@@ -106,7 +106,7 @@ export class LinkAccess extends AccessStore implements Access {
     this.update({ state: "checking", remaining: null, trial });
     let answer: Partial<AccessView>;
     try {
-      const signal = AbortSignal.timeout(CHECK_LIMIT_MS);
+      const signal = AbortSignal.timeout(ANSWER_LIMIT_MS);
       if (entry.trial) {
         const { ok, status } = await fetch("/api/staff/session", { signal });
         if (status === 401 && number === this.#checks) return this.#openLogin();
@@ -124,9 +124,10 @@ export class LinkAccess extends AccessStore implements Access {
   /** Zajmuje miejsce na rozmowę. Odmowa trafia do widoku. */
   readonly requestSession = async (): Promise<Session> => {
     const entry = readEntry();
+    const signal = AbortSignal.timeout(ANSWER_LIMIT_MS);
     const response = await (entry.trial
-      ? fetch("/api/staff/session", { method: "POST" })
-      : post("/api/session", entry.code));
+      ? fetch("/api/staff/session", { method: "POST", signal })
+      : post("/api/session", entry.code, signal));
     if (entry.trial && response.status === 401) {
       this.#openLogin();
       throw new AccessRefused();

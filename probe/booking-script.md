@@ -2,7 +2,7 @@
 
 10 rozmów, razem około 25 minut. Wszystkie dane są zmyślone. Mów własnymi słowami, ale auta, dni, godziny, imiona i numery zostaw takie jak niżej.
 
-1. Uruchom bazę, stronę i agenta według `README.md`. Agenta uruchom od nowa, żeby działał w najnowszej wersji.
+1. Uruchom bazę, stronę i agenta według `README.md`. Agenta uruchom od nowa, żeby działał w najnowszej wersji. Każdą rozmowę zaczynaj w panelu przyciskiem „Rozmowa próbna”.
 2. W dniu próby uruchom `uv run python -m probe.booking_trial script`. Program sprawdzi, czy auta i godziny są wolne, i zapisze ten scenariusz z prawdziwymi datami w `probe-results/booking-script.md`. Czytaj z tamtego pliku.
 3. Zapisz godzinę startu i trzymaj się kolejności, bo zapisy rozmów nie znają swoich numerów. Rozmowa 9 potrzebuje jazdy zapisanej w rozmowie 1.
 4. Numer dyktuj trójkami. Gdy agent źle powtórzy dane, popraw go tak, jak zrobiłby to klient.
