@@ -1,10 +1,10 @@
 ---
 change_id: contact-request
 title: Prośba o kontakt z pracownikiem
-status: impl_reviewed
+status: archived
 created: 2026-12-26
 updated: 2026-12-27
-archived_at: null
+archived_at: 2026-12-27T00:37:15Z
 ---
 
 ## Notes
