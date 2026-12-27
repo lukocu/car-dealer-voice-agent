@@ -1,7 +1,8 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { conversationAddress } from "./address.ts";
 import type { ConversationRow } from "./api.ts";
-import { dayText, lengthText, shortTermText, timeText } from "./format.ts";
+import { LevelTag } from "./Chance.tsx";
+import { dayText, lengthText, REASON_TEXT, shortTermText, timeText } from "./format.ts";
 import { Check, Handset } from "./Icons.tsx";
 import { StateBox } from "./StateBox.tsx";
 
@@ -105,6 +106,12 @@ function Row({ row, open }: { row: ConversationRow; open: boolean }) {
     <a className="row" href={conversationAddress(row.id)} aria-current={open ? "true" : undefined}>
       <span className="row__time">
         <strong>{timeText(row.started_at)}</strong> {lengthText(row.started_at, row.ended_at)}
+        {row.rating && (
+          <>
+            <span className="sr-only">Szansa na sprzedaż: </span>
+            <LevelTag level={row.rating.level} />
+          </>
+        )}
         {row.is_example && <span className="tag">Przykład</span>}
       </span>
       <span className="row__words">{row.first_words}</span>
@@ -123,7 +130,18 @@ function Row({ row, open }: { row: ConversationRow; open: boolean }) {
           Prośba o kontakt
         </span>
       )}
-      {row.drives.length === 0 && <span className="row__no-drive">Bez umówionej jazdy</span>}
+      {row.drives.length === 0 && (
+        <span className="row__no-drive">
+          {row.rating?.reason ? (
+            <>
+              <span className="sr-only">Powód braku jazdy: </span>
+              {REASON_TEXT[row.rating.reason]}
+            </>
+          ) : (
+            "Bez umówionej jazdy"
+          )}
+        </span>
+      )}
     </a>
   );
 }

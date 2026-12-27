@@ -20,6 +20,36 @@
   font-weight: var(--font-weight-medium);
 }
 
+/* Ocena rozmowy: zieleń słabnie razem z szansą, a znaczenie niosą słowa. */
+.level {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  color: var(--color-text);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}
+
+.level--hot {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.level--warm {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+}
+
+.level--cold {
+  background: var(--color-surface-muted);
+}
+
+.level--unclear {
+  border-color: var(--color-control-border);
+}
+
 .quiet-button {
   min-height: var(--touch-target);
   padding: 0 var(--space-4);
@@ -191,6 +221,15 @@
 .row[aria-current] {
   background: var(--color-surface-muted);
   box-shadow: inset 3px 0 var(--color-accent);
+}
+
+/* Na zaznaczonym wierszu szary znacznik zlałby się z tłem. */
+.row[aria-current] .level--cold {
+  background: var(--color-surface);
+}
+
+.row__time .level {
+  margin-left: var(--space-2);
 }
 
 .row:focus-visible {
@@ -370,6 +409,8 @@
   flex-direction: column;
   min-height: 0;
   overflow-y: auto;
+  /* Miejsca czytania pilnuje ConversationPage.tsx, tak samo w każdej przeglądarce. */
+  overflow-anchor: none;
   padding: var(--space-6) var(--space-5) var(--space-7);
 }
 
@@ -400,6 +441,49 @@
 .page__head p {
   margin-top: var(--space-2);
   color: var(--color-text-muted);
+}
+
+.chance {
+  margin-top: var(--space-5);
+  padding: var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.chance__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.chance h2 {
+  font-size: var(--font-size-lead);
+  font-weight: var(--font-weight-strong);
+  line-height: var(--line-height-tight);
+}
+
+.chance h3 {
+  margin-top: var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium);
+}
+
+.chance p {
+  overflow-wrap: anywhere;
+}
+
+.chance strong {
+  font-weight: var(--font-weight-medium);
+}
+
+.chance .chance__source {
+  margin-top: var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
 }
 
 .page__no-drive {

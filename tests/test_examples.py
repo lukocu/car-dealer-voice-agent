@@ -17,6 +17,8 @@ from app.examples import (
     PHONE,
     make_examples,
 )
+from app.rating import RatingLabel
+from app.rating_model import Answer, check_answer
 from voice_agent.booking import claims_saved
 from voice_agent.config import ConfigError
 
@@ -62,6 +64,24 @@ def test_second_run_gives_one_waiting_request_and_leaves_real_ones(store, contac
     assert linked == contacts.get(shown.id, NOW)
     assert (linked.client_name, linked.phone) == (CONTACT_NAME, CONTACT_PHONE)
     assert [row.id for row in store.list(NOW) if row.has_contact] == [shown.conversation_id]
+
+
+def test_examples_have_ready_ratings(store):
+    store.replace_examples(make_examples(NOW))
+
+    rows = store.list(NOW)
+    assert [row.rating for row in rows] == [
+        RatingLabel("hot", None),
+        RatingLabel("warm", "cut_off"),
+        RatingLabel("hot", "price"),
+        RatingLabel("warm", "thinking"),
+    ]
+    assert store.claim_unrated(NOW) is None
+    for row in rows[1:]:
+        shown = store.get(row.id, NOW)
+        assert not shown.rating.by_ai
+        # Te same zasady, które musi spełnić odpowiedź AI.
+        assert check_answer(Answer(**vars(shown.rating)), shown) == shown.rating
 
 
 def test_failed_run_keeps_the_previous_set(store, contacts):

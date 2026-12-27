@@ -5,6 +5,30 @@ export interface DriveTerm {
   starts_at: string;
 }
 
+export type Level = "hot" | "warm" | "cold" | "unclear";
+export type Reason =
+  | "price"
+  | "no_car"
+  | "no_slot"
+  | "thinking"
+  | "wants_person"
+  | "only_asking"
+  | "cut_off"
+  | "not_said"
+  | "other";
+
+/** Ocena na liście: bez zdań o kliencie. */
+export interface RatingLabel {
+  level: Level;
+  reason: Reason | null;
+}
+
+export interface Rating extends RatingLabel {
+  basis: string | null;
+  reason_detail: string | null;
+  by_ai: boolean;
+}
+
 export interface ConversationRow {
   id: number;
   started_at: string;
@@ -13,6 +37,8 @@ export interface ConversationRow {
   drives: DriveTerm[];
   has_contact: boolean;
   is_example: boolean;
+  /** `null`, dopóki rozmowa nie jest oceniona. */
+  rating: RatingLabel | null;
 }
 
 export interface BookedDrive extends DriveTerm {
@@ -35,6 +61,7 @@ export interface Conversation {
   drives: BookedDrive[];
   contacts: ContactRequest[];
   is_example: boolean;
+  rating: Rating | null;
 }
 
 /** Prośba o kontakt na liście: bez telefonu. */

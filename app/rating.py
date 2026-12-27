@@ -31,6 +31,16 @@ class Rating:
     basis: str | None = field(repr=False)
     reason: Reason | None = None
     reason_detail: str | None = field(default=None, repr=False)
+    # Mówi tylko, skąd jest ocena. Nie dotyczy umówionej jazdy i gotowych przykładów.
+    by_ai: bool = field(default=False, compare=False)
+
+
+@dataclass(frozen=True)
+class RatingLabel:
+    """Ocena na listę rozmów: bez zdań o kliencie."""
+
+    level: Level
+    reason: Reason | None
 
 
 def drive_rating(drives: Sequence[BookedDrive | DriveTerm]) -> Rating | None:

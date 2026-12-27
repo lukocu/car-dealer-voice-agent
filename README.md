@@ -74,7 +74,7 @@ Po aktualizacji ze starszej wersji uruchom `uv run python -m app.db migrate`, a 
 
 ## Ocena rozmów
 
-Serwer strony sam ocenia zakończone rozmowy: szansę na sprzedaż (gorący, ciepły, zimny albo za mało danych) i powód, dla którego klient nie umówił jazdy. Umówiona jazda zawsze oznacza „gorący” i nie wymaga AI.
+Serwer strony sam ocenia zakończone rozmowy: szansę na sprzedaż (gorący, ciepły, zimny albo za mało danych) i powód, dla którego klient nie umówił jazdy. Umówiona jazda zawsze oznacza „gorący” i nie wymaga AI. Ocenę widać w panelu na liście, a jej wyjaśnienie po otwarciu rozmowy.
 
 - **Dokąd trafia tekst:** do tej samej usługi Google, z której korzysta agent podczas rozmowy. Numery telefonów zapisane cyframi są wcześniej ukrywane, a pola z imieniem i telefonem nie są wysyłane. Imię wypowiedziane w rozmowie może zostać w tekście.
 - **Usuwanie:** ocena znika razem z rozmową, po 7 dniach.
@@ -110,7 +110,7 @@ uv run python -m app.staff set-pin
 uv run python -m app.examples
 ```
 
-Polecenie dodaje cztery zmyślone rozmowy i jedną prośbę o kontakt, wszystkie z podpisem „Przykład”. Uruchom je ponownie przed pokazem, żeby odświeżyć daty: wymienia tylko przykłady, a prawdziwych rozmów i kalendarza jazd nie dotyka. Przykłady nie znikają po 7 dniach.
+Polecenie dodaje cztery zmyślone rozmowy z gotowymi ocenami i jedną prośbę o kontakt, wszystkie z podpisem „Przykład”. Uruchom je ponownie przed pokazem, żeby odświeżyć daty: wymienia tylko przykłady, a prawdziwych rozmów i kalendarza jazd nie dotyka. Przykłady nie znikają po 7 dniach.
 
 Próba całego panelu krok po kroku jest w `probe/conversation-script.md`.
 

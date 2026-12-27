@@ -15,7 +15,7 @@ from psycopg_pool import ConnectionPool
 from app.contacts import CONTACT_FIELDS, ContactRequest
 from app.contacts import VISIBLE as CONTACT_VISIBLE
 from app.db import private_transaction
-from app.rating import Rating, drive_rating
+from app.rating import Rating, RatingLabel, drive_rating
 
 KEEP_FOR = timedelta(days=7)
 FIRST_WORDS_LENGTH = 160
@@ -81,6 +81,7 @@ class Example:
     messages: tuple[Message, ...]
     drives: tuple[BookedDrive, ...] = ()
     contact: ExampleContact | None = None
+    rating: Rating | None = None
 
 
 @dataclass(frozen=True)
@@ -100,7 +101,7 @@ class ConversationRow:
     drives: tuple[DriveTerm, ...]
     has_contact: bool
     is_example: bool
-    rating: Rating | None
+    rating: RatingLabel | None
 
 
 class ConversationsUnavailable(Exception):
@@ -157,6 +158,14 @@ class ConversationStore:
                         " %(created_at)s, %(conversation_id)s, true)",
                         vars(one.contact) | {"conversation_id": number},
                     )
+                if one.rating:
+                    connection.execute(
+                        "INSERT INTO conversation_ratings"
+                        f" (conversation_id, attempts, rated_at, {RATING_FIELDS})"
+                        " VALUES (%(id)s, 1, %(rated_at)s, %(level)s, %(basis)s, %(reason)s,"
+                        " %(reason_detail)s)",
+                        vars(one.rating) | {"id": number, "rated_at": one.ended_at},
+                    )
 
     def list(self, now: datetime) -> list[ConversationRow]:
         """Od ostatnio zakończonej. Starsze niż 7 dni pomija, nawet gdy jeszcze są w bazie."""
@@ -179,7 +188,8 @@ class ConversationStore:
             )
             words = first_words(row["first_words"] or "")
             rating = take_rating(row, drives)
-            changed = {"first_words": words, "drives": drives, "rating": rating}
+            label = RatingLabel(rating.level, rating.reason) if rating else None
+            changed = {"first_words": words, "drives": drives, "rating": label}
             found.append(ConversationRow(**row | changed))
         return found
 
@@ -250,7 +260,9 @@ class ConversationStore:
 def take_rating(row: dict[str, Any], drives: Sequence[BookedDrive | DriveTerm]) -> Rating | None:
     """Wyjmuje z wiersza pola oceny. Umówiona jazda jest ważniejsza od oceny AI."""
     fields = [row.pop(name) for name in RATING_FIELDS.split(", ")]
-    return drive_rating(drives) or (Rating(*fields) if fields[0] else None)
+    if not fields[0]:
+        return drive_rating(drives)
+    return drive_rating(drives) or Rating(*fields, by_ai=not row["is_example"])
 
 
 def to_json(items: Sequence[Message | BookedDrive]) -> Jsonb:

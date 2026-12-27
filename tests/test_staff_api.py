@@ -13,6 +13,7 @@ from app.cars import create_pool
 from app.contacts import ContactStore
 from app.conversations import BookedDrive, ConversationStore, Message
 from app.main import app
+from app.rating import Rating
 from app.staff import StaffStore
 
 NOW = datetime(2026, 9, 7, 12, tzinfo=TIMEZONE)
@@ -159,6 +160,42 @@ def test_list_has_no_contact_data_and_opened_conversation_has(client, pool):
     assert PHONE not in rows.text
     assert opened.json()["drives"][0]["phone"] == PHONE
     assert opened.json()["messages"][0]["text"] == "Szukam Kii"
+
+
+def test_list_has_only_the_label_and_opened_conversation_has_the_reasons(client, pool):
+    store = ConversationStore(pool)
+    messages = [Message("client", "Szukam kombi do 40 tysięcy", NOW)]
+    number = store.save(NOW, NOW, messages)
+    log_in(client)
+    assert client.get(LIST).json()[0]["rating"] is None
+    assert client.get(f"{LIST}/{number}").json()["rating"] is None
+
+    rating = Rating("warm", "Klient szuka kombi.", "price", "Auto było za drogie.")
+    store.claim_unrated(NOW)
+    store.save_rating(number, rating, NOW)
+
+    assert client.get(LIST).json()[0]["rating"] == {"level": "warm", "reason": "price"}
+    assert client.get(f"{LIST}/{number}").json()["rating"] == {
+        "level": "warm",
+        "basis": "Klient szuka kombi.",
+        "reason": "price",
+        "reason_detail": "Auto było za drogie.",
+        "by_ai": True,
+    }
+
+
+def test_booked_drive_is_hot_without_ai(client, pool):
+    number = save_conversation(pool)
+    log_in(client)
+
+    assert client.get(LIST).json()[0]["rating"] == {"level": "hot", "reason": None}
+    assert client.get(f"{LIST}/{number}").json()["rating"] == {
+        "level": "hot",
+        "basis": "Umówiona jazda próbna: Kia Ceed.",
+        "reason": None,
+        "reason_detail": None,
+        "by_ai": False,
+    }
 
 
 def test_contact_list_has_no_number_and_opened_request_has(client, pool):

@@ -363,14 +363,14 @@ Pracownik widzi ocenę i hasło na liście, a uzasadnienia po otwarciu rozmowy. 
 
 #### Automated
 
-- [ ] 3.1 Ocena wymaga zalogowania, a lista nie zawiera zdań: `uv run pytest tests/test_staff_api.py`
-- [ ] 3.2 Przykłady mają gotowe oceny, a ponowne uruchomienie nie zmienia innych danych: `uv run pytest tests/test_examples.py`
-- [ ] 3.3 Typy, styl, testy i budowanie obu stron przechodzą: `npm run check` w `web/`
-- [ ] 3.4 Panel przechodzi testy na komputerze i telefonie, z klawiaturą i dostępnością: `npm run e2e` w `web/`
-- [ ] 3.5 Wszystkie testy Pythona i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .`
+- [x] 3.1 Ocena wymaga zalogowania, a lista nie zawiera zdań: `uv run pytest tests/test_staff_api.py`
+- [x] 3.2 Przykłady mają gotowe oceny, a ponowne uruchomienie nie zmienia innych danych: `uv run pytest tests/test_examples.py`
+- [x] 3.3 Typy, styl, testy i budowanie obu stron przechodzą: `npm run check` w `web/`
+- [x] 3.4 Panel przechodzi testy na komputerze i telefonie, z klawiaturą i dostępnością: `npm run e2e` w `web/`
+- [x] 3.5 Wszystkie testy Pythona i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .`
 
 #### Manual
 
-- [ ] 3.6 Znaczniki i hasła na liście są czytelne na komputerze i telefonie
+- [x] 3.6 Znaczniki i hasła na liście są czytelne na komputerze i telefonie
 - [ ] 3.7 Po rozmowie głosowej bez jazdy ocena pojawia się zwykle w ciągu minuty i zgadza się z rozmową
 - [ ] 3.8 Po rozmowie z umówioną jazdą od razu widać „Gorący”

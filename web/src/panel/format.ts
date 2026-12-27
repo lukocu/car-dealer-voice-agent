@@ -1,4 +1,5 @@
-/** Daty i liczby po polsku, zawsze w czasie salonu, także gdy telefon ma inną strefę. */
+/** Napisy panelu. Daty są zawsze w czasie salonu, także gdy telefon ma inną strefę. */
+import type { Level, Reason } from "./api.ts";
 
 const TIME_ZONE = "Europe/Warsaw";
 const format = (options: Intl.DateTimeFormatOptions) =>
@@ -40,3 +41,22 @@ export function lengthText(startedAt: string, endedAt: string): string {
 
 /** „500 100 200” z twardymi spacjami, żeby numer nie łamał się w wierszu. */
 export const phoneText = (phone: string) => phone.replace(/(\d{3})(?=\d)/g, "$1\u00a0");
+
+export const LEVEL_TEXT: Record<Level, string> = {
+  hot: "Gorący",
+  warm: "Ciepły",
+  cold: "Zimny",
+  unclear: "Za mało danych",
+};
+
+export const REASON_TEXT: Record<Reason, string> = {
+  price: "Za wysoka cena",
+  no_car: "Brak pasującego auta",
+  no_slot: "Brak pasującego terminu",
+  thinking: "Zastanawia się",
+  wants_person: "Woli rozmowę z pracownikiem",
+  only_asking: "Tylko pytał",
+  cut_off: "Rozmowa się urwała",
+  not_said: "Nie podano powodu",
+  other: "Inny powód",
+};

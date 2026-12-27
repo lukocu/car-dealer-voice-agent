@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LIST_ADDRESS } from "./address.ts";
 import {
   type Answer,
@@ -8,10 +8,18 @@ import {
   type Message,
   readConversation,
 } from "./api.ts";
+import { Chance } from "./Chance.tsx";
 import { dayText, lengthText, termText, timeText } from "./format.ts";
 import { Back, Check, Handset } from "./Icons.tsx";
 import { Phone } from "./Phone.tsx";
 import { StateBox } from "./StateBox.tsx";
+
+const REFRESH_MS = 10_000;
+const RATING_WAIT_MS = 15 * 60_000;
+
+/** Świeża rozmowa, której serwer jeszcze nie ocenił. */
+const waitsForRating = ({ rating, ended_at }: Conversation, now: Date) =>
+  rating === null && now.getTime() - Date.parse(ended_at) < RATING_WAIT_MS;
 
 interface PageProps {
   id: number;
@@ -24,16 +32,18 @@ export function ConversationPage({ id, changes, onExpired }: PageProps) {
   const [result, setResult] = useState<{ answer: Answer<Conversation>; readAt: Date } | null>(null);
   const page = useRef<HTMLElement>(null);
   const present = useRef(true);
+  const readingAt = useRef<number | null>(null);
 
   const load = useCallback(() => {
     void readConversation(id).then((answer) => {
       if (!present.current) return;
       if ("problem" in answer && answer.problem === "no-session") onExpired();
       else {
+        readingAt.current = transcriptTop(page.current);
         setResult((shown) => {
           // Nieudane odświeżenie nie zabiera tekstu, który ktoś właśnie czyta.
           const keep = shown && "data" in shown.answer && "problem" in answer && answer.problem === "failure";
-          return keep ? shown : { answer, readAt: new Date() };
+          return { answer: keep ? shown.answer : answer, readAt: new Date() };
         });
       }
     });
@@ -56,6 +66,23 @@ export function ConversationPage({ id, changes, onExpired }: PageProps) {
   useEffect(load, [load, changes]);
 
   const answer = result?.answer;
+  const waiting = result !== null && "data" in result.answer && waitsForRating(result.answer.data, result.readAt);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => {
+      if (!document.hidden) load();
+    }, REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [waiting, load]);
+
+  // Ocena pojawia się nad zapisem. Czytane zdanie zostaje w tym samym miejscu ekranu.
+  useLayoutEffect(() => {
+    const before = readingAt.current;
+    const after = transcriptTop(page.current);
+    readingAt.current = null;
+    if (before !== null && after !== null && before < 0) page.current!.scrollTop += after - before;
+  }, [result]);
+
   return (
     <article ref={page} className="page" tabIndex={0} aria-label="Zapis rozmowy">
       <a className="page__back" href={LIST_ADDRESS}>
@@ -65,7 +92,7 @@ export function ConversationPage({ id, changes, onExpired }: PageProps) {
       {!(answer && "data" in answer) && <h1 className="sr-only">Zapis rozmowy</h1>}
       {!answer && <StateBox title="Wczytuję rozmowę" />}
       {result && answer && "data" in answer && (
-        <Content conversation={answer.data} now={result.readAt} />
+        <Content conversation={answer.data} now={result.readAt} waiting={waiting} />
       )}
       {answer && "problem" in answer && answer.problem === "missing" && (
         <StateBox title="Nie ma tej rozmowy" text="Zapis znika po 7 dniach od rozmowy." />
@@ -81,8 +108,18 @@ export function ConversationPage({ id, changes, onExpired }: PageProps) {
   );
 }
 
-function Content({ conversation, now }: { conversation: Conversation; now: Date }) {
-  const { started_at, ended_at, messages, drives, contacts, is_example } = conversation;
+/** Miejsce początku zapisu na ekranie. Ujemne, gdy ktoś przewinął dalej. */
+const transcriptTop = (page: HTMLElement | null) =>
+  page?.querySelector(".messages")?.getBoundingClientRect().top ?? null;
+
+interface ContentProps {
+  conversation: Conversation;
+  now: Date;
+  waiting: boolean;
+}
+
+function Content({ conversation, now, waiting }: ContentProps) {
+  const { started_at, ended_at, messages, drives, contacts, is_example, rating } = conversation;
   return (
     <>
       <header className="page__head">
@@ -95,10 +132,11 @@ function Content({ conversation, now }: { conversation: Conversation; now: Date 
         </p>
         {is_example && <p>Ta rozmowa jest zmyślona, razem z imieniem i numerem.</p>}
       </header>
+      <Chance rating={rating} waiting={waiting} />
       {drives.map((drive) => (
         <Drive key={drive.car_name + drive.starts_at} drive={drive} isExample={is_example} />
       ))}
-      {drives.length === 0 && <p className="page__no-drive">Bez umówionej jazdy</p>}
+      {drives.length === 0 && !rating?.reason && <p className="page__no-drive">Bez umówionej jazdy</p>}
       {contacts.map((contact) => (
         <Contact key={contact.id} contact={contact} />
       ))}

@@ -21,7 +21,7 @@ from app.conversations import (
     first_words,
 )
 from app.db import MIGRATIONS_DIR, connect, migrate
-from app.rating import Rating
+from app.rating import Rating, RatingLabel
 
 NOW = datetime(2026, 9, 7, 12, tzinfo=TIMEZONE)
 PHONE = "512345678"
@@ -219,7 +219,8 @@ def test_rating_is_visible_on_the_list_and_in_the_conversation(store):
     store.save_rating(number, RATING, NOW)
 
     assert store.get(number, NOW).rating == RATING
-    assert store.list(NOW)[0].rating == RATING
+    assert store.get(number, NOW).rating.by_ai
+    assert store.list(NOW)[0].rating == RatingLabel(RATING.level, RATING.reason)
     assert store.claim_unrated(NOW + timedelta(days=1)) is None
 
 

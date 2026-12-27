@@ -78,9 +78,11 @@ Kolejność: zdjęcie, marka i model, rok, przebieg i kolor, paliwo, moc i skrzy
 Osobna strona `/panel/`, z tymi samymi kolorami i czcionką. Kod: `web/src/panel/`, wygląd: `web/src/styles/panel.css`.
 
 - Od 900 px szerokości lista jest po lewej (25 rem), a rozmowa po prawej. Na mniejszym ekranie widać jedno albo drugie, a link „Rozmowy” zostaje na górze.
-- Lista ma dni, godzinę, długość, pierwsze słowa klienta i umówioną jazdę. Imię i numer są dopiero po otwarciu rozmowy.
+- Lista ma dni, godzinę, długość, pierwsze słowa klienta oraz umówioną jazdę albo powód jej braku. Imię i numer są dopiero po otwarciu rozmowy.
 - Prośby o kontakt są nad rozmowami w jasnozielonym polu, tylko gdy jakaś czeka. Numer pojawia się po rozwinięciu. Załatwiona prośba zostaje z przyciskiem „Cofnij” do odświeżenia strony.
-- Rozmowa zaczyna się od umówionej jazdy i prośby o kontakt. Wypowiedzi klienta są w białych polach po prawej, a agenta zwykłym tekstem po lewej. Każda jest podpisana.
+- Szansa na sprzedaż to znacznik przy godzinie: „Gorący” na zielonym tle, „Ciepły” na jasnozielonym, „Zimny” na szarym, „Za mało danych” w samej ramce. Rozmowa bez oceny nie ma znacznika. Czerwony zostaje tylko dla problemów.
+- W otwartej rozmowie część „Szansa na sprzedaż” wyjaśnia ocenę i powód braku jazdy. Ocena od AI jest podpisana. Przez 15 minut od rozmowy brak oceny to „Ocena w przygotowaniu”, a nowa ocena nie przesuwa czytanego tekstu.
+- Rozmowa zaczyna się od oceny, umówionej jazdy i prośby o kontakt. Wypowiedzi klienta są w białych polach po prawej, a agenta zwykłym tekstem po lewej. Każda jest podpisana.
 - Urwana wypowiedź ma dopisek „przerwane”. Zmyślona rozmowa ma napis „Przykład”, a jej numeru nie da się kliknąć.
 - Wczytywanie, pusta lista, brak rozmowy i awaria mają osobne napisy. Awaria nigdy nie wygląda jak pusta lista.
 - Po powrocie z rozmowy zaznaczenie wraca na link, który ją otworzył.

@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page, type Route } from "@playwright/test";
-import type { ContactRequest, Conversation, ConversationRow } from "../src/panel/api.ts";
+import type { ContactRequest, Conversation, ConversationRow, Rating } from "../src/panel/api.ts";
 
 // Wszystkie rozmowy, imiona i numery są zmyślone.
 const NOW = new Date("2026-01-08T15:00:00+01:00");
@@ -26,6 +26,20 @@ const PRICE: ContactRequest = {
   phone: "500300400",
   handled_at: null,
 };
+const DRIVE_RATING: Rating = {
+  level: "hot",
+  basis: "Umówiona jazda próbna: Kia Sportage.",
+  reason: null,
+  reason_detail: null,
+  by_ai: false,
+};
+const RATING: Rating = {
+  level: "warm",
+  basis: "Klient szuka rodzinnego SUV-a do 70 000 zł.",
+  reason: "price",
+  reason_detail: "Kia Sportage za 62 000 zł była dla klienta za droga.",
+  by_ai: true,
+};
 const TALK: Conversation = {
   id: 7,
   started_at: "2026-01-08T14:20:00+01:00",
@@ -33,6 +47,7 @@ const TALK: Conversation = {
   is_example: false,
   drives: [{ ...DRIVE, client_name: "Anna", phone: PHONE }],
   contacts: [],
+  rating: DRIVE_RATING,
   messages: [
     { role: "assistant", text: "Dzień dobry, tu asystent AI salonu. Jakiego auta Państwo szukają?", at: "2026-01-08T14:20:05+01:00", interrupted: false },
     { role: "client", text: "Szukam rodzinnego SUV-a do 70 tysięcy.", at: "2026-01-08T14:20:15+01:00", interrupted: false },
@@ -43,11 +58,18 @@ const TALK: Conversation = {
     { role: "assistant", text: "Jazda zapisana. Do zobaczenia w salonie.", at: "2026-01-08T14:24:00+01:00", interrupted: false },
   ],
 };
+/** Rozmowa bez jazdy. Skończyła się 35 minut przed NOW, chyba że test poda inaczej. */
+const noDrive = (rating: Rating | null, endedAt = TALK.ended_at): Conversation => ({
+  ...TALK,
+  drives: [],
+  rating,
+  ended_at: endedAt,
+});
 const ROWS: ConversationRow[] = [
-  { id: 7, started_at: TALK.started_at, ended_at: TALK.ended_at, first_words: TALK.messages[1]!.text, drives: [DRIVE], has_contact: false, is_example: false },
-  { id: 6, started_at: "2026-01-08T11:05:00+01:00", ended_at: "2026-01-08T11:05:40+01:00", first_words: "Dzień dobry, czy macie Octavię w kombi z automatem i hakiem, najlepiej z niskim przebiegiem i od pierwszego właściciela?", drives: [], has_contact: false, is_example: false },
-  { id: 5, started_at: "2026-01-07T17:40:00+01:00", ended_at: "2026-01-07T17:43:00+01:00", first_words: "Ile kosztuje najtańsze auto z automatem?", drives: [], has_contact: false, is_example: true },
-  { id: 4, started_at: "2026-01-05T09:15:00+01:00", ended_at: "2026-01-05T09:20:00+01:00", first_words: "Chciałbym obejrzeć Golfa.", drives: [{ car_name: "Volkswagen Golf", starts_at: "2026-01-09T12:00:00+01:00" }], has_contact: false, is_example: false },
+  { id: 7, started_at: TALK.started_at, ended_at: TALK.ended_at, first_words: TALK.messages[1]!.text, drives: [DRIVE], has_contact: false, is_example: false, rating: { level: "hot", reason: null } },
+  { id: 6, started_at: "2026-01-08T11:05:00+01:00", ended_at: "2026-01-08T11:05:40+01:00", first_words: "Dzień dobry, czy macie Octavię w kombi z automatem i hakiem, najlepiej z niskim przebiegiem i od pierwszego właściciela?", drives: [], has_contact: false, is_example: false, rating: null },
+  { id: 5, started_at: "2026-01-07T17:40:00+01:00", ended_at: "2026-01-07T17:43:00+01:00", first_words: "Ile kosztuje najtańsze auto z automatem?", drives: [], has_contact: false, is_example: true, rating: { level: "warm", reason: "price" } },
+  { id: 4, started_at: "2026-01-05T09:15:00+01:00", ended_at: "2026-01-05T09:20:00+01:00", first_words: "Chciałbym obejrzeć Golfa.", drives: [{ car_name: "Volkswagen Golf", starts_at: "2026-01-09T12:00:00+01:00" }], has_contact: false, is_example: false, rating: { level: "hot", reason: null } },
 ];
 const MANY = Array.from({ length: 40 }, (_, index) => ({ ...ROWS[1]!, id: 100 - index }));
 
@@ -367,6 +389,109 @@ test("przykład jest podpisany i nie dzwoni", async ({ page, server }) => {
   await expect(page.getByText("Ta rozmowa jest zmyślona")).toBeVisible();
   await expect(page.getByRole("article").getByText("Przykład")).toBeVisible();
   await expect(page.locator("[href^=tel]")).toHaveCount(0);
+});
+
+const chance = (page: Page) => page.getByRole("region", { name: "Szansa na sprzedaż" });
+
+test.describe("szansa na sprzedaż", () => {
+  test("lista ma ocenę i powód, a rozmowa bez oceny nie ma znacznika", async ({ page, server }) => {
+    const labels: [ConversationRow["rating"], string, string][] = [
+      [{ level: "hot", reason: "wants_person" }, "Gorący", "Woli rozmowę z pracownikiem"],
+      [{ level: "warm", reason: "no_car" }, "Ciepły", "Brak pasującego auta"],
+      [{ level: "cold", reason: "only_asking" }, "Zimny", "Tylko pytał"],
+      [{ level: "unclear", reason: null }, "Za mało danych", "Bez umówionej jazdy"],
+    ];
+    server.rows = labels.map(([rating], index) => ({ ...ROWS[2]!, id: index + 1, first_words: `Rozmowa ${index}`, rating }));
+    server.rows.push(ROWS[1]!, ROWS[0]!);
+    await open(page, server, isWide() ? "#/rozmowa/3" : "");
+
+    for (const [index, [, level, reason]] of labels.entries()) {
+      await expect(row(page, `Rozmowa ${index}`).locator(".level")).toHaveText(level);
+      await expect(row(page, `Rozmowa ${index}`).locator(".row__no-drive")).toContainText(reason);
+    }
+    await expect(page.locator(".list").getByText("Bez umówionej jazdy")).toHaveCount(2);
+    await expect(row(page, "Octavię").locator(".level")).toHaveCount(0);
+    await expect(row(page, "Szukam rodzinnego").locator(".level")).toHaveText("Gorący");
+    await expect(row(page, "Rozmowa 1")).toHaveAccessibleName(/Szansa na sprzedaż: Ciepły .*Powód braku jazdy: Brak/);
+    await expectGoodScreen(page);
+  });
+
+  test("otwarta rozmowa wyjaśnia ocenę nad zapisem", async ({ page, server }) => {
+    server.talk = noDrive(RATING);
+    await open(page, server, "#/rozmowa/7");
+
+    for (const text of ["Ciepły", RATING.basis!, "Powód braku jazdy", "Za wysoka cena", RATING.reason_detail!]) {
+      await expect(chance(page).getByText(text, { exact: true })).toBeVisible();
+    }
+    await expect(chance(page)).toContainText("Ocena AI na podstawie rozmowy");
+    await expect(page.getByRole("article").getByText("Bez umówionej jazdy")).toHaveCount(0);
+    const [rated, words] = [await chance(page).boundingBox(), await page.locator(".messages").boundingBox()];
+    expect(rated!.y + rated!.height).toBeLessThanOrEqual(words!.y);
+    await expectGoodScreen(page);
+  });
+
+  test("jazda, przykład i za krótka rozmowa mają własne napisy", async ({ page, server }) => {
+    await open(page, server, "#/rozmowa/7");
+    await expect(chance(page)).toContainText("Umówiona jazda próbna: Kia Sportage.");
+    await expect(chance(page)).not.toContainText("AI");
+    await expect(chance(page)).not.toContainText("Powód braku jazdy");
+
+    server.talk = { ...noDrive({ ...RATING, reason: "not_said", reason_detail: null, by_ai: false }), is_example: true };
+    await page.reload();
+    await expect(chance(page)).toContainText("Nie podano powodu");
+    await expect(chance(page)).not.toContainText("AI");
+
+    server.talk = noDrive({ level: "unclear", basis: null, reason: null, reason_detail: null, by_ai: true });
+    await page.reload();
+    await expect(chance(page)).toContainText("Za mało danych");
+    await expect(chance(page)).toContainText("Rozmowa była za krótka, żeby ocenić szansę.");
+    await expect(page.getByRole("article").getByText("Bez umówionej jazdy")).toBeVisible();
+    await expectGoodScreen(page);
+  });
+
+  test("ocena pojawia się sama i nie przesuwa czytanego zdania", async ({ page, server }) => {
+    const messages = Array.from({ length: 40 }, (_, index) => ({ ...TALK.messages[index % 2]!, text: `Zdanie ${index}` }));
+    const fresh = { ...noDrive(null, "2026-01-08T14:59:50+01:00"), messages };
+    server.talk = fresh;
+    await open(page, server, "#/rozmowa/7");
+    await expect(chance(page)).toContainText("Ocena w przygotowaniu");
+    await expectGoodScreen(page);
+    await page.evaluate(() => document.fonts.ready);
+    const read = page.getByText("Zdanie 20", { exact: true });
+    await read.evaluate((element) => element.scrollIntoView({ block: "center" }));
+    const before = await read.boundingBox();
+
+    server.talk = { ...fresh, rating: RATING };
+    await page.clock.runFor(10_000);
+    await expect(chance(page)).toContainText("Za wysoka cena");
+    expect(Math.abs((await read.boundingBox())!.y - before!.y)).toBeLessThan(2);
+    await expect(page.getByRole("article")).toBeFocused();
+  });
+
+  test("po 15 minutach panel nie obiecuje oceny i przestaje pytać", async ({ page, server }) => {
+    server.talk = noDrive(null, "2026-01-08T14:45:30+01:00");
+    let asked = 0;
+    page.on("request", (request) => (asked += Number(request.url().endsWith("/conversations/7"))));
+    await open(page, server, "#/rozmowa/7");
+    await expect(chance(page)).toContainText("Ocena w przygotowaniu");
+
+    // Awaria też nie przedłuża obietnicy.
+    server.talk = 503;
+    await page.clock.runFor(40_000);
+    await expect(chance(page)).toContainText("Tej rozmowy nie udało się jeszcze ocenić");
+    await expectGoodScreen(page);
+    const before = asked;
+    expect(before).toBeGreaterThan(2);
+    await page.clock.runFor(60_000);
+    expect(asked).toBe(before);
+  });
+
+  test("długie zdania mieszczą się na ekranie", async ({ page, server }) => {
+    server.talk = noDrive({ ...RATING, basis: "a".repeat(200), reason_detail: "bardzo długie zdanie ".repeat(9) });
+    await open(page, server, "#/rozmowa/7");
+    await expect(chance(page)).toContainText("aaa");
+    await expectGoodScreen(page);
+  });
 });
 
 const contact = (page: Page, name: string) => page.getByRole("listitem").filter({ hasText: name });

@@ -18,6 +18,7 @@ from app.conversations import (
     ExampleContact,
     Message,
 )
+from app.rating import Rating
 from voice_agent.booking import drive_data, saved_text, sentence, summary_text
 from voice_agent.calendar_text import day_text, hours_text, term_text
 from voice_agent.config import ConfigError, load_database_url
@@ -61,6 +62,25 @@ CUT_OFF = (
     GREETING,
     "Interesuje mnie SUV z hakiem, najlepiej diesel.",
     "Mam dwa takie auta. Pierwsze to Nissan Qashqai z 2015 roku, kosztuje",
+)
+# Gotowe oceny, żeby pokaz nie pytał AI. Umówiona jazda ma ocenę z samej zasady.
+TOO_EXPENSIVE_RATING = Rating(
+    "hot",
+    "Klient chce rozmawiać z pracownikiem o cenie Volkswagena Passata.",
+    "price",
+    "Auto kosztuje 44 900 zł, a klient ma około 40 000 zł.",
+)
+UNDECIDED_RATING = Rating(
+    "warm",
+    "Klient szuka małego auta do miasta.",
+    "thinking",
+    "Klient chce się zastanowić nad Toyotą Yaris i Hyundaiem i20.",
+)
+CUT_OFF_RATING = Rating(
+    "warm",
+    "Klient szuka SUV-a z hakiem, najlepiej z silnikiem Diesla.",
+    "cut_off",
+    "Rozmowa skończyła się, zanim asystent przedstawił pierwsze auto.",
 )
 
 
@@ -112,13 +132,15 @@ def make_example(
 
 def make_examples(now: datetime) -> list[Example]:
     texts, drive = booked(now)
+    cut_off = make_example(now - timedelta(hours=4), CUT_OFF, cut=True)
     expensive = make_example(now - timedelta(days=1, hours=2), TOO_EXPENSIVE)
+    undecided = make_example(now - timedelta(days=2, hours=5), UNDECIDED)
     contact = ExampleContact(CONTACT_NAME, CONTACT_PHONE, CONTACT_MATTER, expensive.ended_at)
     return [
         make_example(now - timedelta(minutes=25), texts, [drive]),
-        make_example(now - timedelta(hours=4), CUT_OFF, cut=True),
-        replace(expensive, contact=contact),
-        make_example(now - timedelta(days=2, hours=5), UNDECIDED),
+        replace(cut_off, rating=CUT_OFF_RATING),
+        replace(expensive, contact=contact, rating=TOO_EXPENSIVE_RATING),
+        replace(undecided, rating=UNDECIDED_RATING),
     ]
 
 
