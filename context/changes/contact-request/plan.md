@@ -353,11 +353,11 @@ Agent proponuje kontakt, zbiera dane, pyta o zgodę i zapisuje prośbę. Klient 
 
 #### Automated
 
-- [x] 2.1 Prośby wymagają sesji, a zmiana także naszej strony, i lista nie zawiera numeru: `uv run pytest tests/test_staff_api.py`
-- [x] 2.2 Dwukrotne uruchomienie przykładów daje jeden zestaw i nie zmienia innych danych: `uv run pytest tests/test_examples.py`
-- [x] 2.3 Typy, styl, testy i budowanie obu stron przechodzą: `npm run check` w `web/`
-- [x] 2.4 Panel przechodzi testy na komputerze i telefonie, z klawiaturą i dostępnością: `npm run e2e` w `web/`
-- [x] 2.5 Wszystkie testy Pythona i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .`
+- [x] 2.1 Prośby wymagają sesji, a zmiana także naszej strony, i lista nie zawiera numeru: `uv run pytest tests/test_staff_api.py` — bba7e83
+- [x] 2.2 Dwukrotne uruchomienie przykładów daje jeden zestaw i nie zmienia innych danych: `uv run pytest tests/test_examples.py` — bba7e83
+- [x] 2.3 Typy, styl, testy i budowanie obu stron przechodzą: `npm run check` w `web/` — bba7e83
+- [x] 2.4 Panel przechodzi testy na komputerze i telefonie, z klawiaturą i dostępnością: `npm run e2e` w `web/` — bba7e83
+- [x] 2.5 Wszystkie testy Pythona i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .` — bba7e83
 
 #### Manual
 
@@ -368,11 +368,11 @@ Agent proponuje kontakt, zbiera dane, pyta o zgodę i zapisuje prośbę. Klient 
 
 #### Automated
 
-- [ ] 3.1 Bez wyraźnej zgody na aktualne dane nic się nie zapisuje, a jedno „tak” zapisuje jedną rzecz: `uv run pytest tests/test_contact.py tests/test_booking.py tests/test_agent.py`
-- [ ] 3.2 Nieprawdziwe zapewnienia o prośbie i terminie kontaktu nie padają: `uv run pytest tests/test_term_guard.py`
-- [ ] 3.3 Karta prośby przechodzi testy na komputerze i telefonie, także po przerwie w internecie: `npm run check` i `npm run e2e` w `web/`
-- [ ] 3.4 Wszystkie pisane rozmowy przechodzą po trzy razy, z zerem zapisów bez zgody: `uv run python -m probe.check_dialogs`
-- [ ] 3.5 Wszystkie testy Pythona i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .`
+- [x] 3.1 Bez wyraźnej zgody na aktualne dane nic się nie zapisuje, a jedno „tak” zapisuje jedną rzecz: `uv run pytest tests/test_contact.py tests/test_booking.py tests/test_agent.py` — d47fb7b
+- [x] 3.2 Nieprawdziwe zapewnienia o prośbie i terminie kontaktu nie padają: `uv run pytest tests/test_term_guard.py` — d47fb7b
+- [x] 3.3 Karta prośby przechodzi testy na komputerze i telefonie, także po przerwie w internecie: `npm run check` i `npm run e2e` w `web/` — d47fb7b
+- [x] 3.4 Wszystkie pisane rozmowy przechodzą po trzy razy, z zerem zapisów bez zgody: `uv run python -m probe.check_dialogs` — d47fb7b
+- [x] 3.5 Wszystkie testy Pythona i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .` — d47fb7b
 
 #### Manual
 
