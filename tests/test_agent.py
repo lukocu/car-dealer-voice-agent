@@ -64,11 +64,18 @@ def cars(sample_cars) -> list[Car]:
     return [Car(**car) for car in sample_cars]
 
 
-def make_agent(*results):
+def make_agent(*results, others=None):
+    """`others` zbiera listy pod kartami, gdy test ich potrzebuje."""
     offer, cards = FakeOffer(*results), []
+
+    def show(cars, listed):
+        cards.append([car.id for car in cars])
+        if others is not None:
+            others.append([car.id for car in listed])
+
     agent = DealerAgent(
         *(offer, MemoryDrives(), MemoryContacts()),
-        *(lambda cars: cards.append([car.id for car in cars]), lambda _: None),
+        *(show, lambda _: None),
         *(lambda: None, lambda: None, lambda: NOW),
     )
     return agent, offer, cards
@@ -213,6 +220,56 @@ def test_return_to_a_visible_car_keeps_the_other_cards(cars):
     assert cards == [[1, 2, 3], [2]]
 
 
+def test_list_changes_only_with_cards_and_never_repeats_them(cars):
+    others = []
+    agent, offer, cards = make_agent(
+        SearchResult(cars[:2], None, 2, others=cars[4:7]),
+        SearchResult([], None, 0),
+        SearchResult(cars[4:5], None, 1, others=[cars[0], *cars[6:9]]),
+        others=others,
+    )
+    offer.available = {car.id: car for car in cars}
+
+    search(agent)
+    search(agent, max_price=1_000)
+    assert others == [[5, 6, 7]]
+    search(agent, max_price=70_000)
+    # Powrót do auta z pierwszych kart zdejmuje je z listy.
+    asyncio.run(agent.show_car(1))
+
+    assert cards == [[1, 2], [5], [1]]
+    assert others == [[5, 6, 7], [1, 7, 8, 9], [7, 8, 9]]
+    assert agent._listed.keys() == {1, 5, 6, 7, 8, 9}
+
+
+def test_mentioned_dearer_car_moves_to_the_end_of_the_list(cars):
+    others = []
+    listed = [cars[index] for index in (4, 6, 7, 8, 9, 10)]
+    first = SearchResult(cars[:1], cars[3], 2, others=listed)
+    second = SearchResult(cars[1:2], cars[3], 2, others=listed)
+    agent, _, cards = make_agent(first, second, others=others)
+
+    search(agent, max_price=60_000)
+    search(agent, show_others=True)
+
+    assert cards == [[1, 4], [2]]
+    assert others == [[5, 7, 8, 9, 10, 11], [5, 7, 8, 9, 10, 4]]
+
+
+def test_model_does_not_hear_about_the_list(monkeypatch, cars):
+    plain, _, _ = make_agent(SearchResult(cars[:2], None, 2))
+    agent, _, _ = make_agent(SearchResult(cars[:2], None, 2, others=cars[5:7]))
+
+    assert search(agent) == search(plain)
+    with pytest.raises(ToolError, match="nie znaczy, że nie ma go w ofercie"):
+        asyncio.run(agent.show_car(6))
+    # Ceny auta z listy agent jeszcze nie może podać.
+    chat = llm.ChatContext.empty()
+    chat.add_message(role="user", content="Co jeszcze macie?")
+    price = "Volvo XC 60 kosztuje 110 000 zł."
+    assert run_reply(monkeypatch, agent, chat, price) != [price]
+
+
 def test_sold_car_and_broken_database_give_no_card(cars):
     agent, offer, cards = make_agent(SearchResult(cars[:1], None, 1))
     search(agent)
@@ -265,7 +322,7 @@ def test_reply_is_checked_against_cars_from_this_conversation(monkeypatch, cars)
     blocked = []
     agent = DealerAgent(
         *(FakeOffer(SearchResult(cars[:2], None, 2)), MemoryDrives(), MemoryContacts()),
-        *(lambda _: None, lambda _: None, lambda: blocked.append(1), lambda: None),
+        *(lambda *_: None, lambda _: None, lambda: blocked.append(1), lambda: None),
     )
     chat = llm.ChatContext.empty()
     chat.add_message(role="user", content="Czy Kia będzie do 47 tysięcy?")
@@ -444,7 +501,7 @@ def booking_agent(cars, on_details=None, contacts=None):
     offer = FakeOffer(SearchResult(cars[:1], None, 1))
     agent = DealerAgent(
         *(offer, drives, contacts or MemoryContacts()),
-        *(lambda _: None, on_details or (lambda _: None)),
+        *(lambda *_: None, on_details or (lambda _: None)),
         *(lambda: None, lambda: None, lambda: NOW),
     )
     search(agent)

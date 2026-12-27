@@ -17,6 +17,7 @@ from livekit.agents.voice import SpeechHandle
 
 from app.calendar_rules import TIMEZONE
 from app.cars import (
+    MAX_OTHERS,
     Car,
     InvalidCriteria,
     Offer,
@@ -199,7 +200,7 @@ class DealerAgent(Agent):
         offer: Offer,
         drives: Drives,
         contacts: Contacts,
-        on_cards: Callable[[list[Car]], None],
+        on_cards: Callable[[list[Car], list[Car]], None],
         on_details: Callable[[DriveView | ContactView | None], None],
         on_price_blocked: Callable[[], None],
         on_term_blocked: Callable[[], None],
@@ -228,6 +229,10 @@ class DealerAgent(Agent):
         # Auta, które agent dostał w tej rozmowie. Tylko ich ceny może podać.
         self._cars: dict[int, Car] = {}
         self._visible: list[Car] = []
+        # Lista pod kartami i auta ze wszystkich list tej rozmowy. Agent nie podaje ich cen,
+        # dopóki klient o takie auto nie zapyta.
+        self._others: list[Car] = []
+        self._listed: dict[int, Car] = {}
         self._budgets: set[int] = set()
         self._criteria: SearchCriteria | None = None
         # Pokazane i wspomniane auta, osobno dla każdego zestawu wymagań.
@@ -445,7 +450,11 @@ class DealerAgent(Agent):
         if dearer:
             self._mentioned.add(criteria)
         # Karta trochę droższego auta pojawi się, gdy agent o nim powie.
-        self._show_cards([*result.cars, *([dearer] if dearer else []), *nearest])
+        others = list(result.others)
+        if result.over_budget and not dearer:
+            # Tym razem nie ma karty, więc wraca na listę jako już pokazane.
+            others = [*others[: MAX_OTHERS - 1], result.over_budget]
+        self._show_cards([*result.cars, *([dearer] if dearer else []), *nearest], others)
 
         if result.cars and dearer:
             hint = (
@@ -497,7 +506,7 @@ class DealerAgent(Agent):
             raise ToolError(f"{name} nie jest już dostępne. Powiedz to i zaproponuj inne auta.")
         # Powrót do auta z ekranu nie zabiera pozostałych kart. Strona sama przeniesie na nie ramkę.
         if car not in self._visible:
-            self._show_cards([car])
+            self._show_cards([car], self._others)
         return to_json({"auto": describe(car)})
 
     @function_tool
@@ -607,8 +616,13 @@ class DealerAgent(Agent):
             self._visible_details = details
             self._on_details(details)
 
-    def _show_cards(self, cars: list[Car]) -> None:
-        self._cars |= {car.id: car for car in cars}
-        if cars:
-            self._visible = cars
-            self._on_cards(cars)
+    def _show_cards(self, cars: list[Car], others: list[Car]) -> None:
+        """Bez nowych kart ekran się nie zmienia, więc lista też zostaje."""
+        if not cars:
+            return
+        on_cards = {car.id: car for car in cars}
+        self._cars |= on_cards
+        self._visible = cars
+        self._others = [car for car in others if car.id not in on_cards]
+        self._listed |= {car.id: car for car in self._others}
+        self._on_cards(cars, self._others)

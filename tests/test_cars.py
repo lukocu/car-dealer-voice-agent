@@ -366,6 +366,29 @@ def test_others_skip_shown_nearest_cars_and_then_end(offer):
     assert nearest(offer, {1, 3, 4, 6}, **criteria) == []
 
 
+@pytest.mark.parametrize(
+    ("criteria", "exclude", "expected"),
+    [
+        # Bez budżetu: ta sama cena i nadwozie znaczą więcej niż to samo paliwo.
+        (SearchCriteria(["SUV"], fuels=["benzyna"]), (), [4, 2, 8, 12, 7, 6]),
+        # Auto za 63 000 zł mieści się w zapasie i jest na karcie, a za 63 001 zł już nie.
+        (SearchCriteria(["SUV"], max_price=60_000), (), [12, 8, 9, 10]),
+        # To samo auto z dieslem nie ma tu karty, więc jest na liście, bo mieści się w zapasie.
+        (SearchCriteria(["SUV"], fuels=["benzyna"], max_price=60_000), (), [4, 2, 8, 12, 9, 10]),
+        # Rzadkie paliwo: nic więcej nie pasuje, więc cała lista to auta podobne.
+        (SearchCriteria(fuels=["elektryczny"]), (), [8, 7, 5, 4, 3, 6]),
+        # „Pokaż inne”: auta już widziane są za resztą pasujących, a przed niepasującymi.
+        (SUV, (1, 4, 6), [4, 1, 6, 12, 7, 8]),
+        # Wszystkie pasujące już były, więc nie ma kart ani listy.
+        (SUV, (1, 2, 3, 4, 5, 6), []),
+        # Najtańsze auto jest daleko ponad budżet, a w budżecie nie ma nic.
+        (SearchCriteria(max_price=20_000), (), []),
+    ],
+)
+def test_other_cars_follow_the_rules(offer, criteria, exclude, expected):
+    assert ids(offer.search(criteria, exclude).others) == expected
+
+
 def test_empty_offer_has_no_nearest_car():
     assert pick_nearest([], SUV, ()) == []
 
@@ -422,6 +445,29 @@ def find_unmet(
     )
     checks["min_power"] = car["power_hp"] >= (criteria.min_power or 0)
     return {name for name, passed in checks.items() if not passed}
+
+
+def list_others(
+    cards: set[int],
+    shown: set[int],
+    criteria: SearchCriteria,
+    stock: list[dict[str, Any]],
+) -> list[int]:
+    """Drugi, niezależny zapis zasad listy pod kartami."""
+    by_id = {car["id"]: car for car in stock}
+    ranked = []
+    for car in stock:
+        too_dear = criteria.max_price and car["price_pln"] > criteria.max_price * 1.05 + 1e-6
+        if not cards or car["id"] in cards or car["status"] != "available" or too_dear:
+            continue
+        gaps = []
+        for card in map(by_id.__getitem__, cards):
+            gap = abs(car["price_pln"] - card["price_pln"]) / card["price_pln"]
+            gap += 0.5 if car["body_type"] != card["body_type"] else 0
+            gaps.append(gap + (0.25 if car["fuel"] != card["fuel"] else 0))
+        group = 2 * bool(find_unmet(car, criteria, stock)) + (car["id"] in shown)
+        ranked.append((group, min(gaps), car["price_pln"], car["id"]))
+    return [car_id for *_, car_id in sorted(ranked)[:6]]
 
 
 def matches(car: dict[str, Any], criteria: SearchCriteria, stock: list[dict[str, Any]]) -> bool:
@@ -505,7 +551,7 @@ def test_random_searches_match_independent_rules(
     replace_cars(database, stock)
     database.commit()
     rng = random.Random(20261225)
-    not_empty = with_dearer = one_change = more_changes = 0
+    not_empty = with_dearer = one_change = more_changes = short_list = full_list = 0
 
     with Offer(empty_database_url) as offer:
         for _ in range(500):
@@ -544,6 +590,14 @@ def test_random_searches_match_independent_rules(
                 check_nearest(result.nearest, criteria, stock)
                 one_change += len(result.nearest[0].unmet) == 1
                 more_changes += len(result.nearest[0].unmet) > 1
+            # Pierwsza prośba i „pokaż inne” po niej.
+            seen = set(found) | {near.car.id for near in result.nearest}
+            for answer, shown in ((result, set()), (offer.search(criteria, seen), seen)):
+                shown_now = [*answer.cars, *(near.car for near in answer.nearest)]
+                cards = set(ids([*shown_now, *filter(None, [answer.over_budget])]))
+                assert ids(answer.others) == list_others(cards, shown, criteria, stock), criteria
+                short_list += 0 < len(answer.others) < 6
+                full_list += len(answer.others) == 6
             not_empty += bool(inside)
             with_dearer += bool(inside and dearer)
 
@@ -552,6 +606,8 @@ def test_random_searches_match_independent_rules(
     assert with_dearer > 30
     assert one_change > 50
     assert more_changes > 10
+    assert short_list > 30
+    assert full_list > 100
 
 
 def test_preview_shows_cards_and_mentions(offer, empty_database_url, monkeypatch, capsys):
@@ -563,3 +619,4 @@ def test_preview_shows_cards_and_mentions(offer, empty_database_url, monkeypatch
     assert "wzmianka  Ford Kuga" in output
     assert "brak aut do pokazania" in output
     assert "różnica: cena powyżej budżetu" in output
+    assert "lista     Škoda Fabia" in output

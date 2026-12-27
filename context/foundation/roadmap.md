@@ -25,7 +25,7 @@ milestone_status: open
 - **Intent:** Klient po godzinach pracy salonu znajduje głosem auto i umawia jazdę próbną, a pracownik widzi wynik rozmowy. Całość działa naprawdę i dobrze wygląda.
 - **Source materials:** `context/foundation/prd.md` (v1)
 - **Done when:** każdy element F-NN i S-NN poniżej ma status `done`, a do tego spełnione są kryteria sukcesu z PRD: 9 z 10 testowych rozmów kończy się poprawnie, ani razu nie pada zmyślona cena lub termin, a całość da się pokazać w 2-3 minuty.
-- **Scope anchors:** FR-001 do FR-009, US-01 do US-04
+- **Scope anchors:** FR-001 do FR-010, US-01 do US-04
 
 ## Vision recap
 
@@ -51,6 +51,7 @@ Gdy klient chce zapytać o auto po godzinach pracy salonu, nikt nie odbiera. Age
 | S-06 | contact-request | klient zostawia prośbę o kontakt, a pracownik widzi ją w panelu | S-05 | US-03, FR-006 | done |
 | S-07 | sales-chance-summary | pracownik widzi szansę na sprzedaż z uzasadnieniem i powód braku rezerwacji | S-04, S-05 | US-04, FR-008 | done |
 | S-08 | staff-calendar | pracownik widzi umówione jazdy w swoim kalendarzu | S-04 | US-01, FR-009 | done |
+| S-09 | other-cars-list | klient przewija pod kartami listę innych aut i może o nie zapytać lub umówić nimi jazdę | S-01, S-04 | US-01, FR-010 | in-progress |
 
 ## Streams
 
@@ -63,6 +64,7 @@ Pomoc w czytaniu: grupuje elementy w ścieżki, które mogą iść obok siebie. 
 | C | Rezerwacja | `S-04` → `S-08` | Zaczyna się po `S-01` ze ścieżki A. |
 | D | Panel pracownika | `S-05` → `S-06` → `S-07` | Zaczyna się po `S-01`; `S-07` potrzebuje też `S-04` ze ścieżki C, a nie potrzebuje `S-06`. |
 | E | Dostęp klienta | `S-02` | Zaczyna się po `S-01`; potrzebny przed pokazaniem rozmowy komukolwiek z zewnątrz. |
+| F | Inne auta | `S-09` | Zaczyna się po `S-01` i `S-04`; zmienia ekran rozmowy, więc najlepiej przed próbami na telefonie. |
 
 ## Baseline
 
@@ -205,6 +207,18 @@ Stan kodu na `2026-12-25`, sprawdzony w plikach i potwierdzony przez użytkownik
 - **Risk:** Zewnętrzny kalendarz może chwilowo nie działać, więc stoi po rezerwacji, która musi zapisać się poprawnie także bez niego.
 - **Status:** done
 
+### S-09: Inne auta, które mogą zainteresować
+
+- **Outcome:** klient widzi pod kartami od agenta estetyczną listę innych aut z oferty, przewija ją i może zapytać o każde z nich albo umówić nim jazdę. Agent wie, które auta są na liście, ale nie czyta jej sam z siebie.
+- **Change ID:** other-cars-list
+- **PRD refs:** US-01, FR-010
+- **Prerequisites:** S-01, S-04
+- **Parallel with:** S-02, S-05
+- **Blockers:** —
+- **Unknowns:** —
+- **Risk:** Agent zna dziś tylko auta, które sam podał, więc lista bez połączenia z rozmową byłaby ozdobą, która psuje zaufanie, gdy klient o nią zapyta. Nie może też zasłaniać aut, o których mówi agent, ani spowalniać odpowiedzi.
+- **Status:** in-progress
+
 ## Backlog Handoff
 
 | Roadmap ID | Change ID | Suggested issue title | Ready for `/10x-plan` | Notes |
@@ -219,6 +233,7 @@ Stan kodu na `2026-12-25`, sprawdzony w plikach i potwierdzony przez użytkownik
 | S-06 | contact-request | Prośba o kontakt z człowiekiem | no | Czeka na S-05 |
 | S-07 | sales-chance-summary | Szansa na sprzedaż i powód braku rezerwacji | no | Czeka na S-04 i S-05 |
 | S-08 | staff-calendar | Umówione jazdy w kalendarzu pracownika | yes | Plan gotowy: `context/changes/staff-calendar/plan.md` |
+| S-09 | other-cars-list | Lista innych aut pod kartami od agenta | yes | Plan gotowy: `context/changes/other-cars-list/plan.md` |
 
 ## Open Roadmap Questions
 

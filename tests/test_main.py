@@ -7,6 +7,7 @@ from livekit import rtc
 from livekit.agents import ConversationItemAddedEvent
 from livekit.agents.llm import ChatMessage
 
+from app.cars import Car
 from app.contacts import ContactStore
 from app.links import AccessLinksUnavailable
 from voice_agent import main
@@ -42,6 +43,17 @@ class FakeRoom(rtc.EventEmitter):
     def come_back(self) -> None:
         self.remote_participants["klient"] = None
         self.emit("participant_connected", None)
+
+
+def test_terminal_shows_the_list_under_the_cards(sample_cars, capsys):
+    first, second, third = (Car(**car) for car in sample_cars[:3])
+
+    main.print_cards([first], [second, third])
+    main.print_cards([first], [])
+
+    cards = "KARTY: Kia Sportage, 45 000 zł"
+    listed = "POSIADAMY RÓWNIEŻ: Nissan Qashqai, 52 000 zł | Hyundai Tucson, 60 000 zł"
+    assert capsys.readouterr().out == f"\n{cards}\n{listed}\n\n{cards}\n"
 
 
 def test_short_network_loss_keeps_the_conversation():

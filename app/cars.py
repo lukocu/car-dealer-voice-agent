@@ -45,6 +45,10 @@ GIVE_UP = (
 )
 NAMES = ("models", "brands")
 MAX_NEAREST = 2
+MAX_OTHERS = 6
+# O ile mniej podobne jest auto z innym nadwoziem lub paliwem. 0.5 to tyle, co cena inna o połowę.
+OTHER_BODY = 0.5
+OTHER_FUEL = 0.25
 # „Zamiast” łączy się z dopełniaczem: „diesel zamiast benzyny”. Test pilnuje, żeby była tu każda
 # wartość z oferty, także nieodmienna.
 INSTEAD_OF = {
@@ -158,6 +162,7 @@ class SearchResult:
     `missing` to marki i modele z pytania, z których nic nie pasuje, choć pasują inne.
     `nearest` to najbliższe auta. Jest puste, gdy w budżecie pasuje choć jedno. Gdy nie pasuje
     żadne, trochę droższe auto jest właśnie tam, a nie w `over_budget`.
+    `others` to podobne auta na listę pod kartami. Nie ma w nim aut z pozostałych pól.
     """
 
     cars: list[Car]
@@ -165,6 +170,7 @@ class SearchResult:
     total: int
     missing: Sequence[str] = ()
     nearest: Sequence[NearCar] = ()
+    others: Sequence[Car] = ()
 
 
 def format_number(value: int) -> str:
@@ -261,6 +267,41 @@ def pick_nearest(
     dearer = [one for one in pick(["max_price"]) if not (in_budget and is_far(one))]
     chosen = in_budget[:1] + dearer + in_budget[1:]
     return (chosen or pick(NAMES))[:MAX_NEAREST]
+
+
+def is_within_allowance(car: Car, budget: int | None) -> bool:
+    return budget is None or car.price_pln * 100 <= budget * (100 + OVER_BUDGET_PERCENT)
+
+
+def pick_others(
+    near: Sequence[NearCar], cards: Sequence[Car], budget: int | None, shown: Collection[int]
+) -> list[Car]:
+    """Auta na listę pod kartami: najpierw spełniające wymagania, potem podobne do kart.
+
+    `near` to wszystkie dostępne auta, a `shown` to auta, które klient już widział.
+    """
+    if not cards:
+        return []
+
+    def distance(car: Car) -> float:
+        """Do najbliższej karty: względna różnica ceny, inne nadwozie i inne paliwo."""
+        return min(
+            abs(car.price_pln - card.price_pln) / card.price_pln
+            + OTHER_BODY * (car.body_type != card.body_type)
+            + OTHER_FUEL * (car.fuel != card.fuel)
+            for card in cards
+        )
+
+    def order(one: NearCar) -> tuple[bool, bool, float, int, int]:
+        car = one.car
+        misses = one.unmet not in ((), ("max_price",))
+        return (misses, car.id in shown, distance(car), car.price_pln, car.id)
+
+    on_cards = {car.id for car in cards}
+    left = [
+        one for one in near if one.car.id not in on_cards and is_within_allowance(one.car, budget)
+    ]
+    return [one.car for one in sorted(left, key=order)[:MAX_OTHERS]]
 
 
 def describe_unmet(near: NearCar, criteria: SearchCriteria) -> str:
@@ -394,45 +435,34 @@ class Offer:
                 if brands or models:
                     names = sql.SQL("(brand = ANY(%s) OR model = ANY(%s))")
                     conditions["models"] = (names, [brands, list(criteria.models)])
-                matching = self._find_matching(connection, conditions, budget)
-                nearest: list[NearCar] = []
-                if not any(budget is None or car.price_pln <= budget for car in matching):
-                    near = self._find_near(connection, conditions, criteria, {*brands, *narrowed})
-                    nearest = pick_nearest(near, criteria, exclude_ids)
+                near = self._find_near(connection, conditions, criteria, {*brands, *narrowed})
         except psycopg.Error as error:
             raise OfferUnavailable from error
 
-        in_budget = [car for car in matching if budget is None or car.price_pln <= budget]
-        above = [car for car in matching[len(in_budget) :] if car.id not in exclude_ids]
+        in_budget = [one.car for one in near if not one.unmet]
+        above = [
+            one.car
+            for one in near
+            if one.unmet == ("max_price",)
+            and is_within_allowance(one.car, budget)
+            and one.car.id not in exclude_ids
+        ]
         asked = {brand: [car for car in in_budget if car.brand == brand] for brand in brands}
         for brand, model in models:
             name = f"{brand} {model}"
             asked[name] = [car for car in in_budget if car.name == name]
+        found = pick_from_each(list(asked.values()) or [in_budget], exclude_ids)
+        over_budget = above[0] if above and in_budget else None
+        nearest = [] if in_budget else pick_nearest(near, criteria, exclude_ids)
+        cards = [*found, *([over_budget] if over_budget else []), *(one.car for one in nearest)]
         return SearchResult(
-            cars=pick_from_each(list(asked.values()) or [in_budget], exclude_ids),
-            over_budget=above[0] if above and in_budget else None,
+            cars=found,
+            over_budget=over_budget,
             total=len(in_budget),
             missing=[name for name, cars in asked.items() if not cars] if in_budget else [],
             nearest=nearest,
+            others=pick_others(near, cards, budget, exclude_ids),
         )
-
-    @staticmethod
-    def _find_matching(
-        connection: psycopg.Connection,
-        conditions: dict[str, tuple[sql.Composable, list[Any]]],
-        budget: int | None,
-    ) -> list[Car]:
-        """Auta spełniające wszystko, także do 5% ponad budżet, od najtańszego."""
-        parts = [sql.SQL("status = 'available'"), *(part for part, _ in conditions.values())]
-        values = [value for _, group in conditions.values() for value in group]
-        if budget is not None:
-            parts.append(sql.SQL("price_pln <= %s"))
-            values.append(budget * (100 + OVER_BUDGET_PERCENT) // 100)
-        query = sql.SQL("SELECT {} FROM cars WHERE {} ORDER BY price_pln, year DESC, id").format(
-            CAR_FIELDS, sql.SQL(" AND ").join(parts)
-        )
-        with connection.cursor(row_factory=class_row(Car)) as cursor:
-            return cursor.execute(query, values).fetchall()
 
     @staticmethod
     def _find_near(
@@ -529,6 +559,8 @@ def print_result(title: str, result: SearchResult, criteria: SearchCriteria) -> 
         print(
             f"  zamiast   {line(near.car)}\n            różnica: {describe_unmet(near, criteria)}"
         )
+    for car in result.others:
+        print(f"  lista     {line(car)}")
 
 
 def main() -> int:

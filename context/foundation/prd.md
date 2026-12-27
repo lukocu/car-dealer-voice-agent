@@ -105,6 +105,8 @@ Klient, który szuka auta po godzinach pracy salonu i rozmawia z agentem.
   > Socrates: Ryzyko: każda dodatkowa informacja wydłuża rozmowę i zwiększa ryzyko błędu. Decyzja: zostaje; agent zbiera tylko imię i numer telefonu.
 - FR-006: Klient can zostać przekazany do człowieka, gdy agent czegoś nie wie. Priority: must-have
   > Socrates: Ryzyko: po godzinach nikt nie odbierze. Decyzja: zostaje; powstaje prośba o kontakt widoczna w panelu. Powody: klient o to prosi; negocjacja ceny, kredyt lub zamiana auta; agent dwa razy nie zrozumiał klienta; brak odpowiedzi w bazie, jeśli klient zgodzi się na kontakt.
+- FR-010: Klient can przewinąć pod kartami od agenta listę innych aut z oferty, które mogą go zainteresować, i zapytać o nie albo umówić nimi jazdę. Priority: must-have
+  > Socrates: Ryzyko: lista odciągnie uwagę od aut, o których mówi agent, albo klient zapyta o auto, którego agent nie zna z rozmowy. Decyzja: zostaje; lista jest spokojniejsza niż karty od agenta, pochodzi z tej samej oferty, a agent nie czyta jej sam z siebie, ale wie, co na niej jest.
 
 ### Panel
 

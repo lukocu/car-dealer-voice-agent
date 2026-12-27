@@ -877,7 +877,7 @@ async def run_dialog(model: llm.LLM, dialog: Dialog, stock: Sequence[Car], offer
     contacts = MemoryContacts()
     agent = DealerAgent(
         *(offer, drives, contacts),
-        *(lambda cars: cards.extend(car.name for car in cars), lambda _: None),
+        *(lambda cars, _: cards.extend(car.name for car in cars), lambda _: None),
         *(on_price_blocked, on_term_blocked, lambda: NOW),
     )
     says: list[str] = []

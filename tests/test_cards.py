@@ -1,5 +1,6 @@
 import asyncio
 import json
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -70,11 +71,14 @@ def test_card_has_photo_with_author_or_no_photo():
     async def run():
         room = FakeRoom()
         sender = CardSender(room, load_photos(PHOTOS_FILE))
-        sender.show([CAR, Car(**{**CAR.__dict__, "id": 1})])
+        sender.show([CAR, replace(CAR, id=1)], [replace(CAR, id=2)])
         await asyncio.sleep(0)
         return room.sent[0]
 
-    with_photo, without_photo = asyncio.run(run())["cars"]
+    message = asyncio.run(run())
+    with_photo, without_photo = message["cars"]
+    # Lista ma ten sam format co karty.
+    assert message["others"] == [{**without_photo, "id": 2}]
 
     assert with_photo["price_pln"] == 62000
     assert with_photo["photo"]["url"] == "/photos/kia-sportage.jpg"
@@ -86,9 +90,9 @@ def test_version_grows_without_waiting_for_the_page():
     async def run():
         room = FakeRoom()
         sender = CardSender(room, {})
-        assert await room.current() == {"version": 0, "cars": []}
-        sender.show([CAR])
-        sender.show([CAR])
+        assert await room.current() == {"version": 0, "cars": [], "others": []}
+        sender.show([CAR], [])
+        sender.show([CAR], [])
         await asyncio.sleep(0)
         assert [message["version"] for message in room.sent] == [1, 2]
         assert await room.current() == room.sent[1]
@@ -100,7 +104,7 @@ def test_version_grows_without_waiting_for_the_page():
 def test_lost_page_can_ask_for_cards_later(caplog):
     async def run():
         room = FakeRoom(rtc.RpcError(1503, "Recipient disconnected"))
-        CardSender(room, {}).show([CAR])
+        CardSender(room, {}).show([CAR], [])
         await asyncio.sleep(0.01)
         assert (await room.current())["cars"][0]["id"] == CAR.id
 
@@ -109,16 +113,16 @@ def test_lost_page_can_ask_for_cards_later(caplog):
 
 
 def test_longest_cards_fit_in_one_message():
-    """LiveKit przyjmuje do 15 KB."""
+    """LiveKit przyjmuje 15 KiB. Najwięcej to 5 kart i 6 aut na liście."""
     photos = load_photos(PHOTOS_FILE)
     longest = max(photos.values(), key=lambda photo: len(json.dumps(photo)))
 
     async def run():
         room = FakeRoom()
-        CardSender(room, {CAR.id: longest}).show([CAR] * 3)
+        CardSender(room, {CAR.id: longest}).show([CAR] * 5, [CAR] * 6)
         return await room.methods["getCurrentCars"](None)
 
-    assert len(asyncio.run(run()).encode()) < 15_000
+    assert len(asyncio.run(run()).encode()) < 15 * 1024
 
 
 TO_CONFIRM = DriveView("to_confirm", 70, "Kia Sportage", "W poniedziałek", "Anna", "601234045")

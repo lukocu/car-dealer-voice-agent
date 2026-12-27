@@ -90,9 +90,15 @@ def build_session(settings: Settings) -> AgentSession:
     )
 
 
-def print_cards(cars: list[Car]) -> None:
-    """W terminalu wiersz z nazwą i ceną zastępuje karty."""
-    print("\nKARTY:", " | ".join(f"{car.name}, {format_price(car.price_pln)}" for car in cars))
+def print_cards(cars: list[Car], others: list[Car]) -> None:
+    """W terminalu wiersz z nazwą i ceną zastępuje karty, a drugi listę pod nimi."""
+
+    def names(shown: list[Car]) -> str:
+        return " | ".join(f"{car.name}, {format_price(car.price_pln)}" for car in shown)
+
+    print("\nKARTY:", names(cars))
+    if others:
+        print("POSIADAMY RÓWNIEŻ:", names(others))
 
 
 def print_details(details: DriveView | ContactView | None) -> None:

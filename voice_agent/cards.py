@@ -68,19 +68,18 @@ def describe_details(details: DriveView | ContactView | None) -> dict[str, Any] 
 class PageSender:
     """Pamięta ostatnie dane, żeby strona mogła o nie zapytać po powrocie połączenia."""
 
-    def __init__(self, room: rtc.Room, show: str, get_current: str, field: str, empty: Any) -> None:
+    def __init__(self, room: rtc.Room, show: str, get_current: str, **empty: Any) -> None:
         self._room = room
         self._method = show
-        self._field = field
         self._version = 0
-        self._payload = json.dumps({"version": 0, field: empty})
+        self._payload = json.dumps({"version": 0, **empty})
         self._sending: set[asyncio.Task[None]] = set()
         room.local_participant.register_rpc_method(get_current, self._current)
 
-    def send(self, value: Any) -> None:
+    def send(self, **values: Any) -> None:
         """Nie czeka na stronę: brak odpowiedzi nie może wstrzymać głosu."""
         self._version += 1
-        message = {"version": self._version, self._field: value}
+        message = {"version": self._version, **values}
         self._payload = json.dumps(message, ensure_ascii=False)
         for identity in self._room.remote_participants:
             task = asyncio.create_task(self._send(identity, self._payload))
@@ -102,21 +101,25 @@ class PageSender:
 
 class CardSender(PageSender):
     def __init__(self, room: rtc.Room, photos: dict[int, dict[str, str]]) -> None:
-        super().__init__(room, SHOW_CARS, GET_CURRENT_CARS, "cars", [])
+        super().__init__(room, SHOW_CARS, GET_CURRENT_CARS, cars=[], others=[])
         self._photos = photos
 
-    def show(self, cars: list[Car]) -> None:
-        self.send([describe_card(car, self._photos) for car in cars])
+    def show(self, cars: list[Car], others: list[Car]) -> None:
+        """Lista idzie razem z kartami, więc zawsze do nich pasuje."""
+        self.send(
+            cars=[describe_card(car, self._photos) for car in cars],
+            others=[describe_card(car, self._photos) for car in others],
+        )
 
 
 class DetailsSender(PageSender):
     """Jazda albo prośba o kontakt. Na ekranie jest zawsze najwyżej jedna."""
 
     def __init__(self, room: rtc.Room) -> None:
-        super().__init__(room, SHOW_DETAILS, GET_CURRENT_DETAILS, "details", None)
+        super().__init__(room, SHOW_DETAILS, GET_CURRENT_DETAILS, details=None)
 
     def show(self, details: DriveView | ContactView | None) -> None:
-        self.send(describe_details(details))
+        self.send(details=describe_details(details))
 
 
 def read_car_id(payload: str) -> int | None:
