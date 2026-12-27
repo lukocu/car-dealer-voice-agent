@@ -371,14 +371,14 @@ Panel pokazuje aktualny stan jazd i problemy z kalendarzem.
 
 #### Automated
 
-- [x] 3.1 Przeniesienie i odwołanie pilnują zasad salonu, także przy jednoczesnym umawianiu: `uv run pytest tests/test_drives.py`
-- [x] 3.2 Każda zasada zmian w kalendarzu ma test, a awaria Google niczego nie odwołuje: `uv run pytest tests/test_calendar_sync.py`
-- [x] 3.3 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .`
+- [x] 3.1 Przeniesienie i odwołanie pilnują zasad salonu, także przy jednoczesnym umawianiu: `uv run pytest tests/test_drives.py` — 3179930
+- [x] 3.2 Każda zasada zmian w kalendarzu ma test, a awaria Google niczego nie odwołuje: `uv run pytest tests/test_calendar_sync.py` — 3179930
+- [x] 3.3 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .` — 3179930
 
 #### Manual
 
-- [x] 3.4 Przeniesienie zmyślonej jazdy w kalendarzu zmienia jej termin w bazie, a przeniesienie na zajętą godzinę wraca na poprzednie miejsce
-- [x] 3.5 Usunięcie zmyślonej jazdy zwalnia godzinę, a cofnięcie usunięcia w ciągu minuty zostawia jazdę bez zmian
+- [x] 3.4 Przeniesienie zmyślonej jazdy w kalendarzu zmienia jej termin w bazie, a przeniesienie na zajętą godzinę wraca na poprzednie miejsce — 3179930
+- [x] 3.5 Usunięcie zmyślonej jazdy zwalnia godzinę, a cofnięcie usunięcia w ciągu minuty zostawia jazdę bez zmian — 3179930
 
 ### Phase 4: Panel i pełna próba
 
