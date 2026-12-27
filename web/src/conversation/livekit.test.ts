@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AccessRefused } from "./access.ts";
+import { SILENCE_MS } from "./conversation.ts";
 import { LiveKitConversation } from "./livekit.ts";
 import { CAR, DRIVE } from "./testData.ts";
 
@@ -95,6 +96,8 @@ function lastRoom() {
       ),
     showCars: (version: number, ...cars: object[]) =>
       room.methods.get("showCars")!({ payload: JSON.stringify({ version, cars }) }),
+    showList: (version: number, cars: object[], others: object[]) =>
+      room.methods.get("showCars")!({ payload: JSON.stringify({ version, cars, others }) }),
     showDetails: (version: number, details: object | null) =>
       room.methods.get("showDetails")!({ payload: JSON.stringify({ version, details }) }),
     endConversation: (payload: string) => room.methods.get("endConversation")!({ payload }),
@@ -431,25 +434,28 @@ test("numer telefonu znika z ekranu po zapisie i po końcu rozmowy", async () =>
   expect(shown(second.view())).not.toContain("601234045");
 });
 
-test("„Umów jazdę” wysyła agentowi numer auta, ale nie w czasie łączenia ani po końcu", async () => {
+test.each([
+  ["Umów jazdę", "bookDrive", "bookDrive"],
+  ["Zapytaj", "askAbout", "askCar"],
+] as const)("„%s” wysyła agentowi numer auta, ale nie w czasie łączenia ani po końcu", async (_, press, method) => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   const { conversation, room, view } = await connected();
   const { performRpc } = room.localParticipant;
-  await conversation.bookDrive(7);
+  await conversation[press](7);
   expect(performRpc).toHaveBeenCalledExactlyOnceWith({
     destinationIdentity: "agent",
-    method: "bookDrive",
+    method,
     payload: JSON.stringify({ car_id: 7 }),
   });
   performRpc.mockRejectedValueOnce(new Error("agent nie zna auta"));
-  await conversation.bookDrive(8);
+  await conversation[press](8);
   expect(warn).toHaveBeenCalledOnce();
   expect(view().state).toBe("listening");
 
   room.emit("Reconnecting");
-  await conversation.bookDrive(7);
+  await conversation[press](7);
   await conversation.end();
-  await conversation.bookDrive(7);
+  await conversation[press](7);
   expect(performRpc).toHaveBeenCalledTimes(2);
   warn.mockRestore();
 });
@@ -461,5 +467,70 @@ test("auta z poprzedniej rozmowy nie są znane agentowi", async () => {
   expect(view().knownIds).toEqual([CAR.id, 2]);
   await conversation.end();
   await conversation.start();
+  expect(view().knownIds).toEqual([]);
+});
+
+const [JUKE, MICRA, LEAF] = ["Juke", "Micra", "Leaf"].map((model, index) => ({ ...CAR, id: index + 2, model }));
+const ids = (cars: readonly { id: number }[]) => cars.map(({ id }) => id);
+
+test("lista czeka na ostatnią nową kartę, także odsłoniętą po ciszy", async () => {
+  const { room, view } = await connected();
+  const onScreen = () => [ids(view().visibleCars), ids(view().visibleOthers)];
+  await room.showList(1, [CAR, JUKE!], [MICRA!]);
+  room.agentSays("speaking");
+  await room.caption("a", "agent", "Nissan Qashqai kosztuje 52 000 zł.");
+  expect(onScreen()).toEqual([[1], []]);
+  await room.caption("b", "agent", "Nissan Juke też jest wolny.");
+  expect(onScreen()).toEqual([[1, 2], [3]]);
+
+  // Nowy wynik w trakcie mówienia. Micra dostała kartę, więc schodzi ze starej listy od razu.
+  await room.showList(2, [MICRA!, LEAF!], [CAR]);
+  expect(onScreen()).toEqual([[1, 2], [3]]);
+  await room.caption("c", "agent", "Nissan Micra");
+  expect(onScreen()).toEqual([[3], []]);
+  room.agentSays("listening");
+  vi.advanceTimersByTime(SILENCE_MS);
+  expect(onScreen()).toEqual([[3, 4], [1]]);
+});
+
+test("auto z listy dostaje kartę, a pozostałe karty nie znikają nawet na chwilę", async () => {
+  const { room, view } = await connected();
+  const onScreen = () => [ids(view().visibleCars), ids(view().visibleOthers)];
+  await room.showList(1, [CAR], [JUKE!, MICRA!]);
+  await room.caption("a", "agent", "Nissan Qashqai kosztuje 52 000 zł.");
+  await room.showList(2, [CAR, JUKE!], [MICRA!]);
+  expect(onScreen()).toEqual([[1], [2, 3]]);
+  await room.caption("b", "agent", "Nissan Juke kosztuje 52 000 zł.");
+  expect(onScreen()).toEqual([[1, 2], [3]]);
+
+  // Następne auto zastępuje poprzednie dodane, a tamto wraca na listę.
+  await room.showList(3, [CAR, MICRA!], [JUKE!]);
+  expect(onScreen()).toEqual([[1, 2], [3]]);
+  await room.caption("c", "agent", "Nissan Micra kosztuje 52 000 zł.");
+  expect(onScreen()).toEqual([[1, 3], [2]]);
+
+  // Sprzedane auto znika z listy, a napisy dalej wskazują obecną kartę.
+  const { captionsBeforeCars } = view();
+  await room.showList(4, [CAR, MICRA!], []);
+  expect(onScreen()).toEqual([[1, 3], []]);
+  expect(view().captionsBeforeCars).toBe(captionsBeforeCars);
+});
+
+test("po przerwie wraca aktualna lista, a po końcu rozmowy zostaje bez znanych aut", async () => {
+  const { conversation, room, view } = await connected();
+  await room.showList(1, [CAR], [JUKE!]);
+  await room.caption("a", "agent", "Nissan Qashqai");
+  room.answers({ getCurrentCars: { version: 2, cars: [CAR], others: [MICRA] } });
+  room.emit("Reconnecting");
+  expect(ids(view().visibleOthers)).toEqual([2]);
+  room.emit("Reconnected");
+  await vi.waitFor(() => expect(ids(view().visibleOthers)).toEqual([3]));
+  // Klient mógł nacisnąć auto z poprzedniej listy, więc agent i strona nadal je znają.
+  expect(view().knownIds).toEqual([1, 2, 3]);
+
+  await conversation.end();
+  expect(ids(view().visibleOthers)).toEqual([3]);
+  await conversation.start();
+  expect(ids(view().visibleOthers)).toEqual([3]);
   expect(view().knownIds).toEqual([]);
 });

@@ -66,3 +66,19 @@ test("karty pojawiają się z nazwami aut, w kolejności wyniku, i zostają", ()
   expect(visible([old], before, says("Skoda Fabia"))).toEqual([4]);
   expect(visible([CARS[3]!], before, says("Tańsza jest Kuga"))).toEqual([3, 4]);
 });
+
+test("te same auta w nowej wiadomości to te same karty", () => {
+  const copies = (...ids: number[]) => ids.map((id) => ({ ...CARS[id - 1]!, price_pln: 1 }));
+  const visible = (cars: Car[], visibleCars: Car[], ...captions: Caption[]) =>
+    findVisibleCars({ captions, cars, captionsBeforeCars: 0, visibleCars });
+
+  // Same dane aut mogły się zmienić, więc liczy się nowa wiadomość.
+  const same = copies(1, 3);
+  expect(visible(same, [CARS[0]!, CARS[2]!])).toBe(same);
+
+  // Auto z listy czeka na swoją nazwę, a poprzednie dodane na zamianę.
+  const swapped = copies(1, 3, 4);
+  const before = [CARS[0]!, CARS[2]!, CARS[4]!];
+  expect(visible(swapped, before)).toBe(before);
+  expect(visible(swapped, before, says("Skoda Fabia kosztuje 30 000 zł."))).toBe(swapped);
+});

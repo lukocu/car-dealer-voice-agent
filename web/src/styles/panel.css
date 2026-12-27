@@ -50,15 +50,6 @@
   border-color: var(--color-control-border);
 }
 
-.quiet-button {
-  min-height: var(--touch-target);
-  padding: 0 var(--space-4);
-  border: 1px solid var(--color-control-border);
-  border-radius: var(--radius-pill);
-  background: var(--color-surface);
-  font-weight: var(--font-weight-medium);
-}
-
 a.quiet-button {
   display: inline-flex;
   align-items: center;
@@ -70,10 +61,6 @@ a.quiet-button {
   border-color: var(--color-accent);
   background: var(--color-accent-soft);
   color: var(--color-accent-strong);
-}
-
-.quiet-button:hover {
-  background: var(--color-surface-muted);
 }
 
 /* Logowanie */

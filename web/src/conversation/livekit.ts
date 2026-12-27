@@ -125,16 +125,20 @@ export class LiveKitConversation extends ViewStore implements Conversation {
     }
   };
 
-  readonly bookDrive = async (carId: number): Promise<void> => {
+  readonly bookDrive = (carId: number): Promise<void> => this.#pressCarButton("bookDrive", carId);
+
+  readonly askAbout = (carId: number): Promise<void> => this.#pressCarButton("askCar", carId);
+
+  async #pressCarButton(method: string, carId: number): Promise<void> {
     const room = this.#room;
     // W czasie przerwy agent i tak by tego nie dostał.
     if (!room || this.getView().state === "connecting") return;
     try {
-      await this.#askAgent(room, "bookDrive", JSON.stringify({ car_id: carId }));
+      await this.#askAgent(room, method, JSON.stringify({ car_id: carId }));
     } catch (error) {
-      console.warn("Nie udało się zacząć umawiania jazdy", error);
+      console.warn(`Agent nie przyjął przycisku (${method})`, error);
     }
-  };
+  }
 
   #createRoom(): Room {
     const room = new Room({ reconnectPolicy: new DefaultReconnectPolicy(RECONNECT_DELAYS_MS) });
@@ -228,7 +232,7 @@ export class LiveKitConversation extends ViewStore implements Conversation {
     if (!message) return false;
     if (this.#room === room && message.version > this.#carsVersion) {
       this.#carsVersion = message.version;
-      this.showCars(message.cars);
+      this.showCars(message.cars, message.others);
     }
     return true;
   }

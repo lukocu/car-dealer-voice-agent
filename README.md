@@ -2,7 +2,7 @@
 
 Głosowy agent AI dla salonu samochodowego: po polsku podaje auta z oferty i umawia jazdy próbne.
 
-**Stan:** działa rozmowa po polsku o autach z oferty, w przeglądarce i w terminalu. Strona pokazuje pasujące auta na kartach, a agent umawia jazdy próbne i zapisuje je w bazie.
+**Stan:** działa rozmowa po polsku o autach z oferty, w przeglądarce i w terminalu. Strona pokazuje pasujące auta na kartach, a pod nimi listę „Posiadamy również:”. Klient może o nie zapytać głosem albo przyciskiem, a agent umawia jazdy próbne i zapisuje je w bazie.
 
 Wymagania i zakres: [context/foundation/prd.md](context/foundation/prd.md)
 

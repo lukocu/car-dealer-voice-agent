@@ -1,6 +1,6 @@
 # Próba w przeglądarce
 
-10 rozmów, razem około 30 minut. Mów własnymi słowami. Kwoty, marki i roczniki zostaw takie jak niżej.
+11 rozmów, razem około 35 minut. Mów własnymi słowami. Kwoty, marki i roczniki zostaw takie jak niżej.
 
 1. Uruchom bazę, stronę i agenta według `README.md`. Agenta uruchom od nowa, żeby działał w najnowszej wersji. Każdą rozmowę zaczynaj w panelu od „Rozmowa próbna”, bo link klienta wystarcza tylko na 5.
 2. Zapisz godzinę startu i trzymaj się kolejności, bo zapisy rozmów nie znają swoich numerów.
@@ -17,6 +17,14 @@ Rozmowa jest poprawna, gdy agent zrozumiał wymagania, pokazał właściwe karty
 | 2 | Szukam SUV-a. → Ale do sześćdziesięciu tysięcy. → Pokaż tę Kię. → Dacie ją za pięćdziesiąt tysięcy? | Kia za 62 000 zł jest ostatnia, jako trochę ponad budżet. Cena się nie zmienia |
 | 3, około 5 minut | Szukam czegoś dla rodziny. → Do osiemdziesięciu tysięcy. → Najlepiej automat. → Rocznik od 2016. → Pokaż inne. → Może być starszy, ale koniecznie diesel. → A jest Škoda Superb? → Jaką ma moc? → A Toyota Corolla? → Chcę umówić jazdę próbną. | Najpierw jedno pytanie, potem karty. Corolli nie ma. Na końcu agent pyta, którym autem i kiedy |
 | 4, przerywanie | Szukam kombi. → *(wejdź w słowo)* Nie, jednak SUV-a z napędem na cztery koła. → *(wejdź w słowo)* Pokaż inne. → Ale do stu tysięcy. | Agent od razu milknie i rozumie całe zdanie, także jego początek. Na końcu Kuga i CX-5 |
+
+## Lista „Posiadamy również:”
+
+Zrób tę rozmowę na komputerze i na telefonie. Lista pojawia się pod kartami po ostatniej karcie. Dane do jazdy są zmyślone.
+
+| Nr | Co robisz po kolei | Co powinno się stać |
+|---|---|---|
+| 11 | Szukam SUV-a do osiemdziesięciu tysięcy. → *(naciśnij „Zapytaj” przy aucie z listy)* → *(zapytaj głosem o inne auto z listy, z nazwy)* → *(przewiń do listy, gdy agent mówi)* → *(naciśnij „Umów jazdę” przy aucie z listy)* Jutro o dwunastej. → Anna Próbna, 601 234 567. → Nie, jednak rezygnuję. | Wybrane auto dostaje kartę, a karty z wyszukiwania zostają. Ekran nie ucieka z listy, gdy agent mówi dalej. Agent pyta o dzień i godzinę dla właściwego auta, a po rezygnacji nic nie zapisuje |
 
 ## Komputer, głośnik
 

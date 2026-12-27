@@ -1,4 +1,4 @@
-/* Karta auta. Wzór: design/card.css. */
+/* Karta auta i lista innych aut pod kartami. Wzór karty: design/card.css. */
 .car-card {
   position: relative;
   display: flex;
@@ -44,24 +44,25 @@
 }
 
 /* Miejsce na zdjęcie ma stałe proporcje, więc po wczytaniu nic nie skacze. */
-.car-card__photo {
+.car-photo {
   position: relative;
   aspect-ratio: var(--photo-ratio);
   background: var(--color-surface-muted);
 }
 
-.car-card__photo img {
+.car-photo img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.car-card__photo img[hidden] {
-  display: none;
+/* Zdjęcie bez miejsca w układzie nie zaczęłoby się wczytywać z opóźnieniem. */
+.car-photo img[hidden] {
+  visibility: hidden;
 }
 
-.car-card__missing {
+.car-photo__missing {
   position: absolute;
   inset: 0;
   display: grid;
@@ -72,7 +73,7 @@
   font-weight: var(--font-weight-medium);
 }
 
-.car-card__missing svg {
+.car-photo__missing svg {
   width: 6rem;
   fill: none;
   stroke: currentColor;
@@ -81,7 +82,7 @@
 }
 
 /* Zdjęcie zwykle wczytuje się od razu, więc napis nie mignie. */
-.car-card__loading {
+.car-photo__loading {
   animation: card-wait 0.3s 0.3s backwards;
 }
 
@@ -141,20 +142,110 @@
   margin-top: var(--space-4);
 }
 
-.car-card__book[aria-disabled="true"] {
+.car-card__book[aria-disabled="true"],
+.other-car__buttons [aria-disabled="true"] {
   background: var(--color-surface-muted);
   color: var(--color-text-muted);
   cursor: default;
 }
 
-.car-card__credit {
+.car-photo__credit {
   margin-top: var(--space-3);
   font-size: var(--font-size-caption);
   color: var(--color-text-muted);
 }
 
-.car-card__credit a {
+.car-photo__credit a {
   color: inherit;
+}
+
+/* Lista jest płaska, a karty mają cień, żeby auta od asystenta były ważniejsze. */
+.others {
+  flex: none;
+  padding: 0 var(--space-6) var(--space-6);
+}
+
+.others__title {
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-strong);
+  line-height: var(--line-height-tight);
+  letter-spacing: var(--letter-spacing-title);
+}
+
+.others__note {
+  margin-top: var(--space-1);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+/* Najwyżej dwie kolumny. */
+.others__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(max(22rem, 40%), 1fr));
+  column-gap: var(--space-6);
+  margin-top: var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.other-car {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-4);
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--color-divider);
+}
+
+.other-car .car-photo {
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-caption);
+}
+
+.other-car .car-photo__missing {
+  gap: var(--space-1);
+}
+
+.other-car .car-photo__missing svg {
+  width: 3.5rem;
+}
+
+.other-car__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+}
+
+.other-car__name,
+.other-car__price {
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-strong);
+}
+
+.other-car__price {
+  white-space: nowrap;
+}
+
+.other-car__fact,
+.other-car__buttons,
+.other-car .car-photo__credit {
+  grid-column: 1 / -1;
+}
+
+.other-car__fact {
+  color: var(--color-text-muted);
+}
+
+.other-car__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.other-car .car-photo__credit {
+  margin-top: var(--space-2);
 }
 
 @keyframes card-wait {
@@ -193,6 +284,14 @@
   .car-card__book {
     margin-top: var(--space-2);
   }
+
+  .others {
+    padding: 0 var(--space-4) var(--space-4);
+  }
+
+  .others__title {
+    font-size: var(--font-size-subtitle);
+  }
 }
 
 /* Telefon w pionie: cena stoi obok nazwy. */
@@ -223,12 +322,29 @@
 
   .car-card__fact,
   .car-card__book,
-  .car-card__credit {
+  .car-photo__credit {
     grid-column: 1 / -1;
   }
 
   .car-card__book,
-  .car-card__credit {
+  .car-photo__credit {
     margin-top: var(--space-2);
+  }
+
+  .others {
+    padding: 0 var(--space-4) var(--space-5);
+  }
+
+  .others__title {
+    font-size: var(--font-size-subtitle);
+  }
+
+  .others__list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .other-car {
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    gap: var(--space-3);
   }
 }

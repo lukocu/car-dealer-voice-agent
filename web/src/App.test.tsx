@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { App } from "./App.tsx";
 import type { AccessState, AccessView } from "./conversation/access.ts";
@@ -167,6 +167,45 @@ test("karta z poprzedniej rozmowy nie ma przycisku, bo agent nie zna tego auta",
   act(() => conversation.show({ state: "listening" }));
   expect(screen.getAllByRole("article")).toHaveLength(1);
   expect(screen.queryByRole("button", { name: /Umów jazdę/ })).toBeNull();
+});
+
+test("lista innych aut ma ich dane i przyciski, a pustej nie widać", () => {
+  const juke = { ...CAR, id: 2, model: "Juke" };
+  const conversation = new ScriptedConversation({ state: "speaking", cars: [CAR] });
+  render(<App conversation={conversation} access={new ScriptedAccess()} />);
+  const list = () => screen.queryByRole("region", { name: "Posiadamy również:" });
+  const setState = (state: ConversationState) => act(() => conversation.show({ state }));
+  expect(list()).toBeNull();
+
+  act(() => conversation.show({ others: [juke] }));
+  expect(within(list()!).getAllByRole("listitem").map((item) => item.textContent?.replace(/\s/g, " "))).toEqual([
+    "Wczytuję autoNissan Juke52 000 zł2015 · 70 403 km · benzynaZapytajUmów jazdęFot. Jan Testowy, CC BY 2.0, zmienione",
+  ]);
+  expect(within(list()!).getByText("Zdjęcia poglądowe")).toBeTruthy();
+  expect(screen.getAllByRole("article")).toHaveLength(1);
+
+  fireEvent.click(button("Zapytaj: Nissan Juke"));
+  fireEvent.click(button("Umów jazdę: Nissan Juke"));
+  expect([conversation.asked, conversation.booked]).toEqual([[2], [2]]);
+  setState("connecting");
+  for (const name of ["Zapytaj: Nissan Juke", "Umów jazdę: Nissan Juke"]) {
+    expect(button(name).getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(button(name));
+  }
+  expect([conversation.asked, conversation.booked]).toEqual([[2], [2]]);
+
+  setState("ended");
+  expect(within(list()!).getByRole("heading", { name: "Nissan Juke" })).toBeTruthy();
+  expect(within(list()!).queryByRole("button")).toBeNull();
+});
+
+test("nowa rozmowa zostawia starą listę bez przycisków", async () => {
+  const conversation = new ScriptedConversation({ state: "ended", cars: [CAR], others: [{ ...CAR, id: 2, model: "Juke" }] });
+  render(<App conversation={conversation} access={new ScriptedAccess()} />);
+  await act(() => conversation.start());
+  act(() => conversation.show({ state: "listening" }));
+  expect(screen.getByRole("heading", { name: "Nissan Juke" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Nissan/ })).toBeNull();
 });
 
 test("podsumowanie jazdy pokazuje cały numer tylko do zapisu", () => {

@@ -311,9 +311,9 @@ Baza się nie zmienia. Stara strona pominie pole `others`, a nowa strona przyjmi
 
 #### Automated
 
-- [ ] 3.1 Lista pojawia się po ostatniej nowej karcie, a karty nie znikają po pytaniu o auto z listy
-- [ ] 3.2 Lista działa na komputerze i telefonie, także z klawiatury i bez zdjęcia
-- [ ] 3.3 Zbudowana strona i wszystkie testy Pythona przechodzą
+- [x] 3.1 Lista pojawia się po ostatniej nowej karcie, a karty nie znikają po pytaniu o auto z listy
+- [x] 3.2 Lista działa na komputerze i telefonie, także z klawiatury i bez zdjęcia
+- [x] 3.3 Zbudowana strona i wszystkie testy Pythona przechodzą
 
 #### Manual
 

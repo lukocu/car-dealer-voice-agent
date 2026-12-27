@@ -21,6 +21,8 @@ export class ScriptedAccess extends AccessStore implements Access {
 export class ScriptedConversation extends ViewStore implements Conversation {
   /** Auta, dla których naciśnięto „Umów jazdę”. */
   readonly booked: number[] = [];
+  /** Auta, dla których naciśnięto „Zapytaj”. */
+  readonly asked: number[] = [];
 
   constructor(view: Partial<ConversationView> = {}) {
     super();
@@ -29,13 +31,15 @@ export class ScriptedConversation extends ViewStore implements Conversation {
 
   /** Podane auta są na ekranie od razu i pochodzą z tej rozmowy. */
   show(change: Partial<ConversationView>): void {
-    const { cars } = change;
-    this.update(cars ? { visibleCars: cars, knownIds: cars.map(({ id }) => id), ...change } : change);
+    if (!change.cars && !change.others) return this.update(change);
+    const { cars, others } = { ...this.getView(), ...change };
+    const knownIds = [...cars, ...others].map(({ id }) => id);
+    this.update({ visibleCars: cars, knownIds, ...change });
   }
 
   /** Agent znalazł auta, ale jeszcze o nich nie mówi. */
-  find(cars: readonly Car[]): void {
-    this.showCars(cars);
+  find(cars: readonly Car[], others: readonly Car[] = []): void {
+    this.showCars(cars, others);
   }
 
   readonly start = async (): Promise<void> => this.reset();
@@ -49,6 +53,8 @@ export class ScriptedConversation extends ViewStore implements Conversation {
   };
 
   readonly bookDrive = async (carId: number): Promise<void> => void this.booked.push(carId);
+
+  readonly askAbout = async (carId: number): Promise<void> => void this.asked.push(carId);
 
   readonly enableAudio = async (): Promise<void> => this.update({ audioBlocked: false });
 }

@@ -27,18 +27,24 @@ function namePattern({ brand, model }: Pick<Car, "brand" | "model">): RegExp {
 
 type SpokenResult = Pick<ConversationView, "captions" | "cars" | "captionsBeforeCars">;
 
+const hasCar = (cars: readonly Car[], { id }: Car) => cars.some((car) => car.id === id);
+
+/** To samo auto przychodzi w każdej wiadomości jako nowy obiekt, więc liczy się jego numer. */
+export const hasSameCars = (one: readonly Car[], other: readonly Car[]) =>
+  one.length === other.length && one.every((car) => hasCar(other, car));
+
 /** Auta na ekranie. Karta pojawia się z nazwą auta w głosie, a poprzedni wynik czeka na pierwszą. */
 export function findVisibleCars(view: SpokenResult & Pick<ConversationView, "visibleCars">): readonly Car[] {
   const { captions, cars, captionsBeforeCars, visibleCars } = view;
-  if (cars.every((car) => visibleCars.includes(car))) return cars;
+  if (hasSameCars(cars, visibleCars)) return cars;
   const spoken = captions
     .slice(captionsBeforeCars)
     .filter(({ speaker }) => speaker === "agent")
     .map(({ text }) => simplify(text));
-  const visible = cars.filter(
-    (car) => visibleCars.includes(car) || spoken.some((text) => text.search(namePattern(car)) >= 0),
-  );
-  return visible.length ? visible : visibleCars;
+  const named = cars.filter((car) => spoken.some((text) => text.search(namePattern(car)) >= 0));
+  if (!named.length) return visibleCars;
+  const visible = cars.filter((car) => named.includes(car) || hasCar(visibleCars, car));
+  return visible.length === cars.length ? cars : visible;
 }
 
 /** Auto, którego nazwę agent powiedział jako ostatnią. Liczą się napisy, które już wybrzmiały. */

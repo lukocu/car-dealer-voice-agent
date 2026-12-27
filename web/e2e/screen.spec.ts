@@ -247,6 +247,135 @@ test("karty wchodzą po kolei, gdy agent mówi o autach, i nie przesuwają poprz
   await expectGoodScreen(page);
 });
 
+const OTHERS: Car[] = [
+  ["Audi", "A3", "audi-a3"],
+  ["Mercedes-Benz", "Klasa S", "mercedes-benz-klasa-s"],
+  ["Volkswagen", "Passat", "volkswagen-passat"],
+  ["Opel", "Insignia", "opel-insignia"],
+  ["Hyundai", "Tucson", "hyundai-tucson"],
+  ["BMW", "i3", "bmw-i3"],
+].map(([brand, model, file], index) => ({
+  ...CAR,
+  id: 11 + index,
+  brand: brand!,
+  model: model!,
+  price_pln: 48000 + index * 3400,
+  photo: { ...CAR.photo!, url: `/photos/${file}.jpg` },
+}));
+const AUDI = OTHERS[0]!;
+const list = (page: Page) => page.getByRole("region", { name: "Posiadamy również:" });
+const scrollTop = (page: Page) => page.locator(".results").evaluate((results) => results.scrollTop);
+const showList = async (page: Page) => {
+  await list(page).getByRole("listitem").last().scrollIntoViewIfNeeded();
+  await expect.poll(() => scrollTop(page)).toBeGreaterThan(0);
+};
+
+/** Agent odpowiada na przycisk albo pytanie o auto z listy: daje mu kartę i mówi o nim. */
+const answer = async (page: Page, cars: Car[], others: Car[], ...captions: Caption[]) => {
+  await page.evaluate(([one, other]) => window.conversation.find(one!, other), [cars, others]);
+  await page.evaluate((change) => window.conversation.show(change), { state: "speaking" as const, captions });
+};
+
+for (const count of [0, 1, 6]) {
+  test(`lista innych aut: ${count}`, async ({ page, show }) => {
+    await show({ state: "listening", cars: CARS, others: OTHERS.slice(0, count), captions: TALK });
+    await expect(list(page)).toHaveCount(count ? 1 : 0);
+    await expectGoodScreen(page);
+    if (!count) return;
+    const items = list(page).getByRole("listitem");
+    await expect(items).toHaveCount(count);
+    await items.last().scrollIntoViewIfNeeded();
+    const image = items.last().getByRole("img");
+    await expect(image).toBeVisible();
+    // Lista zostaje pod kartami, a rozmowa i informacja o AI na swoim miejscu.
+    await expect(button(page, "Zakończ")).toBeInViewport({ ratio: 1 });
+    await expectGoodScreen(page);
+    const columns = await items.evaluateAll((all) => new Set(all.map((item) => (item as HTMLElement).offsetLeft)).size);
+    expect(columns).toBe(test.info().project.name === "komputer" && count > 1 ? 2 : 1);
+    await page.mouse.move(0, 0);
+    await page.screenshot({ path: test.info().outputPath("lista.png") });
+  });
+}
+
+test("lista pojawia się po ostatniej karcie i niczego nie przesuwa", async ({ page, show }) => {
+  await show({ state: "thinking" });
+  await page.evaluate(([cars, others]) => window.conversation.find(cars!, others), [CARS, OTHERS]);
+  await show({ state: "speaking", captions: [agent("1", "Nissan Qashqai i Mitsubishi Outlander")] });
+  await expect(page.getByRole("article")).toHaveCount(2);
+  await expect(list(page)).toHaveCount(0);
+  const book = button(page, "Umów jazdę: Nissan Qashqai");
+  await book.focus();
+  const place = () =>
+    card(page, "Nissan Qashqai").evaluate(({ offsetLeft, offsetTop, offsetWidth, offsetHeight }: HTMLElement) => [
+      offsetLeft,
+      offsetTop,
+      offsetWidth,
+      offsetHeight,
+    ]);
+  const before = await place();
+  await show({ captions: [agent("1", "Nissan Qashqai i Mitsubishi Outlander, a także Kia Sportage")] });
+  await expect(list(page).getByRole("listitem")).toHaveCount(6);
+  await expect(card(page, "Kia Sportage").getByText("Teraz omawiane")).toBeInViewport({ ratio: 0.999 });
+  expect(await place()).toEqual(before);
+  await expect(book).toBeFocused();
+});
+
+test("kolejne zdania agenta nie zabierają klientowi listy, a nowy wynik wraca do kart", async ({ page, show }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await show({ state: "speaking", cars: CARS, others: OTHERS, captions: [agent("1", "Nissan Qashqai")] });
+  await showList(page);
+  const top = await scrollTop(page);
+  await show({ captions: [agent("1", "Nissan Qashqai jest tańszy niż Mitsubishi Outlander")] });
+  await expect(card(page, "Mitsubishi").getByText("Teraz omawiane")).toHaveCount(1);
+  expect(await scrollTop(page)).toBe(top);
+  await show({ state: "listening" });
+  expect(await scrollTop(page)).toBe(top);
+  // Bez przycisków lista jest niższa, ale klient dalej widzi to samo auto.
+  await show({ state: "ended" });
+  await expect(list(page).getByRole("listitem").last()).toBeInViewport({ ratio: 0.99 });
+
+  await show({ state: "speaking" });
+  await answer(page, OTHERS.slice(1, 3), CARS, agent("1", "Nissan Qashqai"), agent("2", "Mercedes Klasa S"));
+  await expect(card(page, "Mercedes").getByText("Teraz omawiane")).toBeInViewport({ ratio: 0.999 });
+});
+
+for (const name of ["Zapytaj", "Umów jazdę"]) {
+  test(`„${name}” na liście przenosi do karty auta, także z klawiatury`, async ({ page, show }) => {
+    await show({ state: "listening", cars: CARS, others: OTHERS, captions: TALK });
+    await showList(page);
+    await button(page, `${name}: Audi A3`).focus();
+    await page.keyboard.press("Enter");
+    expect(await page.evaluate(() => [window.conversation.asked, window.conversation.booked])).toEqual(
+      name === "Zapytaj" ? [[AUDI.id], []] : [[], [AUDI.id]],
+    );
+
+    await answer(page, [...CARS, AUDI], OTHERS.slice(1), ...TALK, agent("4", "Audi A3 kosztuje 48 000 zł."));
+    await expect(page.getByRole("article")).toHaveCount(4);
+    await expect(list(page).getByRole("listitem")).toHaveCount(5);
+    await expect(card(page, "Audi A3").getByText("Teraz omawiane")).toBeInViewport({ ratio: 0.99 });
+    await expect(button(page, "Umów jazdę: Audi A3")).toBeFocused();
+    await expectGoodScreen(page);
+  });
+}
+
+test("lista bez zdjęć działa bez przycisków i przy ograniczonym ruchu", async ({ page, show }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route("**/photos/zepsute.jpg", (route) => route.fulfill({ contentType: "image/jpeg", body: "x" }));
+  const others = [{ ...AUDI, photo: null }, { ...OTHERS[1]!, photo: { ...AUDI.photo!, url: "/photos/zepsute.jpg" } }];
+  await show({ state: "ended", cars: [{ ...NISSAN, photo: null }], others });
+  await list(page).getByRole("listitem").last().scrollIntoViewIfNeeded();
+  await expect(list(page).getByText("Brak zdjęcia")).toHaveCount(2);
+  await expect(page.getByRole("link")).toHaveCount(0);
+  await expect(list(page).getByRole("button")).toHaveCount(0);
+  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+  await expectGoodScreen(page);
+  // Bez przycisków i linków strzałka nadal dowozi do końca listy.
+  await page.locator(".results").evaluate((results) => results.scrollTo(0, 0));
+  await page.getByRole("group", { name: "Karty" }).focus();
+  await page.keyboard.press("End");
+  await expect(list(page).getByRole("listitem").last()).toBeInViewport({ ratio: 0.99 });
+});
+
 test("brak zdjęcia i zepsuty plik wyglądają tak samo", async ({ page, show }) => {
   await page.route("**/photos/zepsute.jpg", (route) => route.fulfill({ contentType: "image/jpeg", body: "x" }));
   const broken = { ...KIA, photo: { ...KIA.photo!, url: "/photos/zepsute.jpg" } };
@@ -255,7 +384,7 @@ test("brak zdjęcia i zepsuty plik wyglądają tak samo", async ({ page, show })
   await expect(page.getByRole("link")).toHaveCount(0);
   // Rozmiar w układzie strony, bo animacja wejścia chwilowo zmniejsza kartę.
   const heights = await page
-    .locator(".car-card__photo")
+    .locator(".car-photo")
     .evaluateAll((photos) => photos.map((element) => (element as HTMLElement).offsetHeight));
   expect(heights[0]).toBe(heights[1]);
   await expectGoodScreen(page);
@@ -343,12 +472,15 @@ test("wyłączone napisy znikają, a przyciski zostają na miejscu", async ({ pa
 });
 
 test("klawisz Tab idzie tak, jak wygląda ekran", async ({ page, show }) => {
-  await show({ state: "listening", cars: [NISSAN], captions: TALK });
-  await expect(page.getByRole("link")).toHaveCount(2);
+  await show({ state: "listening", cars: [NISSAN], others: [AUDI], captions: TALK });
+  await expect(page.getByRole("link")).toHaveCount(4);
   const talk = ["Napisy rozmowy", "Mikrofon", "Napisy", "Zakończ"];
-  const car = ["Umów jazdę: Nissan Qashqai", "Jan Testowy", "CC BY 2.0"];
+  const car = [
+    ...["Umów jazdę: Nissan Qashqai", "Jan Testowy", "CC BY 2.0"],
+    ...["Zapytaj: Audi A3", "Umów jazdę: Audi A3", "Jan Testowy", "CC BY 2.0"],
+  ];
   const visited: (string | null)[] = [];
-  for (let step = 0; step < 7; step += 1) {
+  for (let step = 0; step < 11; step += 1) {
     await page.keyboard.press("Tab");
     visited.push(
       await page.evaluate(() => {

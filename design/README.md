@@ -17,15 +17,16 @@ Wzór: [`layout-a.html`](layout-a.html), przegląd stanów: [`index.html`](index
 | Rozmowa | lewy panel 25 rem, wszystkie napisy | pasek na dole, ostatnia wypowiedź |
 | Jazda próbna lub prośba o kontakt | w panelu, nad napisami | w pasku na dole, nad napisem |
 | Auta | po prawej, trzy obok siebie, gdy jest miejsce | rząd przesuwany w bok |
+| „Posiadamy również:” | pod kartami, dwie kolumny, gdy jest miejsce | pod kartami, jedna kolumna |
 | Duży znak głosu | w miejscu aut | nad paskiem rozmowy |
 
 - „Rozmawiasz z asystentem AI” jest widoczne zawsze, także przed zgodą na mikrofon.
 - Duży znak głosu jest widoczny do pierwszej karty. Potem zostaje mały, obok stanu słowami.
 - Układ zmienia się sam. Pionowy obowiązuje do 899 px szerokości. Wyjątek: szerokość od 600 px i wysokość do 500 px, wtedy układ jak na komputerze, tylko ciaśniejszy.
-- Nowa karta nie przesuwa napisów, które klient czyta. Lista sama przewija się do auta, o którym mówi agent.
+- Nowa karta nie przesuwa napisów, które klient czyta. Karty same przewijają się do auta, o którym mówi agent. Gdy klient przegląda listę pod kartami, kolejne zdania agenta jej nie przewijają. Do kart wraca dopiero nowy wynik albo auto wybrane z listy.
 - Napisy przewijają się za wypowiadanym słowem. Gdy klient sam je przewinie, czekają do następnej wypowiedzi.
 - Karty pojawiają się po kolei, każda dopiero wtedy, gdy agent wypowie nazwę auta. Gdy klient przerwie, pozostałe pojawiają się po sekundzie ciszy.
-- Nowe wyszukiwanie zastępuje karty, gdy agent wypowie nazwę pierwszego nowego auta. Powrót do auta z ekranu wysuwa jego kartę, a pozostałe zostają.
+- Nowe wyszukiwanie zastępuje karty, gdy agent wypowie nazwę pierwszego nowego auta. Powrót do auta z ekranu wysuwa jego kartę, a pozostałe zostają. Auto z listy pod kartami dostaje kartę obok nich.
 - Na niskim telefonie karty przewija się w pionie, a pasek rozmowy zostaje na miejscu.
 
 ## Stany rozmowy
@@ -58,6 +59,15 @@ Kolejność: zdjęcie, marka i model, rok, przebieg i kolor, paliwo, moc i skrzy
 | `card-no-photo` | rysunek auta i „Brak zdjęcia”, także gdy plik się nie wczyta |
 
 - „Umów jazdę” zaczyna umawianie głosem. Widać go tylko w trwającej rozmowie, na autach, które agent w niej podał. W czasie łączenia jest szary i nic nie robi. Czytnik ekranu słyszy też nazwę auta.
+
+## „Posiadamy również:”
+
+Do 6 innych aut pod kartami. Lista jest spokojniejsza niż karty: małe zdjęcia, cienkie linie, przyciski bez zielonego tła i bez „Teraz omawiane”.
+
+- Kolejność w pozycji: zdjęcie, marka i model, cena, rok, przebieg i paliwo, „Zapytaj” i „Umów jazdę”, autor zdjęcia. Napis „Zdjęcia poglądowe” jest raz, pod nagłówkiem.
+- Pojawia się, gdy widać wszystkie nowe karty, i niczego nie przesuwa. Pustej listy nie widać. Auto z kartą nie jest jednocześnie na liście.
+- Po naciśnięciu przycisku agent mówi o aucie, a ono dostaje kartę. Zaznaczenie przechodzi z listy na tę kartę.
+- Po końcu rozmowy lista zostaje bez przycisków, także na początku nowej rozmowy, do pierwszego wyniku.
 
 ## Jazda próbna i prośba o kontakt
 

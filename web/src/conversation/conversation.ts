@@ -1,4 +1,4 @@
-import { findVisibleCars } from "./currentCar.ts";
+import { findVisibleCars, hasSameCars } from "./currentCar.ts";
 
 export type ConversationState =
   | "start"
@@ -84,6 +84,10 @@ export interface ConversationView {
   cars: readonly Car[];
   /** Karty na ekranie. */
   visibleCars: readonly Car[];
+  /** Lista innych aut z ostatniego wyniku. */
+  others: readonly Car[];
+  /** Lista na ekranie. Nowa czeka na wszystkie nowe karty, żeby nie zdradzić ich przed agentem. */
+  visibleOthers: readonly Car[];
   /** Tyle napisów było, gdy pojawiły się obecne karty. Wcześniejsze mówiły o innym wyniku. */
   captionsBeforeCars: number;
   /** Auta z tej rozmowy. Karty z poprzedniej zostają na ekranie, ale agent ich nie zna. */
@@ -101,6 +105,8 @@ export interface Conversation {
   enableAudio(): Promise<void>;
   /** Agent zaczyna umawiać jazdę próbną tym autem. */
   bookDrive(carId: number): Promise<void>;
+  /** Agent zaczyna mówić o tym aucie z listy. */
+  askAbout(carId: number): Promise<void>;
 }
 
 export const EMPTY_VIEW: ConversationView = {
@@ -112,6 +118,8 @@ export const EMPTY_VIEW: ConversationView = {
   captions: [],
   cars: [],
   visibleCars: [],
+  others: [],
+  visibleOthers: [],
   captionsBeforeCars: 0,
   knownIds: [],
   details: null,
@@ -151,24 +159,33 @@ export class ViewStore {
     return () => this.#listeners.delete(listener);
   };
 
-  /** Nowa rozmowa. Poprzednie karty zostają do pierwszego nowego wyniku. */
+  /** Nowa rozmowa. Poprzednie karty i lista zostają do pierwszego nowego wyniku. */
   protected reset(): void {
     this.#savedDetails = null;
     this.#phones.clear();
-    const { cars } = this.#view;
-    this.update({ ...EMPTY_VIEW, state: "connecting", cars, visibleCars: cars });
+    const { cars, others } = this.#view;
+    this.update({ ...EMPTY_VIEW, state: "connecting", cars, visibleCars: cars, others });
   }
 
-  protected showCars(cars: readonly Car[]): void {
-    const { captions, knownIds } = this.#view;
-    const ids = new Set([...knownIds, ...cars.map(({ id }) => id)]);
-    this.update({ cars, captionsBeforeCars: captions.length, knownIds: [...ids] });
+  protected showCars(cars: readonly Car[], others: readonly Car[]): void {
+    const { captions, knownIds, cars: before, captionsBeforeCars } = this.#view;
+    const ids = new Set([...knownIds, ...[...cars, ...others].map(({ id }) => id)]);
+    this.update({
+      cars,
+      others,
+      // Gdy zmienia się tylko lista, napisy dalej mówią o tych samych kartach.
+      captionsBeforeCars: hasSameCars(cars, before) ? captionsBeforeCars : captions.length,
+      knownIds: [...ids],
+    });
   }
 
   protected update(change: Partial<ConversationView>): void {
     const view = { ...this.#view, ...change };
     const finished = FINISHED.includes(view.state);
     view.visibleCars = finished ? view.cars : findVisibleCars(view);
+    const others = view.visibleCars === view.cars ? view.others : view.visibleOthers;
+    // Auto z nową kartą schodzi z listy od razu.
+    view.visibleOthers = others.filter(({ id }) => view.visibleCars.every((car) => car.id !== id));
     if (view.details?.state === "saved") this.#savedDetails = view.details;
     if (view.details?.state === "to_confirm") {
       this.#phones.add(view.details.phone);

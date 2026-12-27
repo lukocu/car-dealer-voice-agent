@@ -31,7 +31,7 @@ interface AppProps {
 export function App({ conversation, access }: AppProps) {
   const view = useSyncExternalStore(conversation.subscribe, conversation.getView);
   const entry = useSyncExternalStore(access.subscribe, access.getView);
-  const { state, muted, captions, visibleCars, audioBlocked, details } = view;
+  const { state, muted, captions, visibleCars, visibleOthers, audioBlocked, details } = view;
   const [captionsOn, setCaptionsOn] = useState(true);
   const portraitPhone = useMediaQuery(PORTRAIT_PHONE);
   const app = useRef<HTMLElement>(null);
@@ -101,10 +101,12 @@ export function App({ conversation, access }: AppProps) {
     <Results
       key="results"
       cars={visibleCars}
+      others={visibleOthers}
       currentId={screen.notice ? null : findCurrentCar(view)}
       bookableIds={started && !screen.notice ? view.knownIds : []}
       waiting={state === "connecting"}
       onBook={conversation.bookDrive}
+      onAsk={conversation.askAbout}
       screen={screen}
       started={started}
     />

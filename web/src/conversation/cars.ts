@@ -3,6 +3,8 @@ import type { Car, CarPhoto } from "./conversation.ts";
 export interface CarsMessage {
   version: number;
   cars: Car[];
+  /** Lista „Posiadamy również:” pod kartami. */
+  others: Car[];
 }
 
 type Fields = Record<string, unknown>;
@@ -39,6 +41,8 @@ function isCar(value: unknown): value is Car {
   );
 }
 
+const isCarList = (value: unknown): value is Car[] => Array.isArray(value) && value.every(isCar);
+
 /** Zwraca `null`, gdy choć jedno pole się nie zgadza. Lepiej nie pokazać karty niż złe dane. */
 export function parseCars(payload: string): CarsMessage | null {
   let message: unknown;
@@ -48,7 +52,7 @@ export function parseCars(payload: string): CarsMessage | null {
     return null;
   }
   if (!isObject(message)) return null;
-  const { version, cars } = message;
-  if (!isCount(version) || !Array.isArray(cars) || !cars.every(isCar)) return null;
-  return { version, cars };
+  const { version, cars, others = [] } = message;
+  if (!isCount(version) || !isCarList(cars) || !isCarList(others)) return null;
+  return { version, cars, others };
 }
