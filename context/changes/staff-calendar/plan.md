@@ -357,15 +357,15 @@ Panel pokazuje aktualny stan jazd i problemy z kalendarzem.
 
 #### Automated
 
-- [x] 2.1 Migracja działa na nowej i na istniejącej bazie: `uv run python -m app.db migrate`
-- [x] 2.2 Jazda ma dokładnie jeden wpis także po awarii i przy dwóch serwerach: `uv run pytest tests/test_calendar_sync.py`
-- [x] 2.3 7 dni po jeździe tekst wpisu jest czyszczony przed usunięciem: `uv run pytest tests/test_calendar_sync.py tests/test_cleanup.py`
-- [x] 2.4 Zwykły start serwera w testach nie łączy się z Google: `uv run pytest tests/test_calendar_sync.py tests/test_main.py`
-- [x] 2.5 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .`
+- [x] 2.1 Migracja działa na nowej i na istniejącej bazie: `uv run python -m app.db migrate` — 165534b
+- [x] 2.2 Jazda ma dokładnie jeden wpis także po awarii i przy dwóch serwerach: `uv run pytest tests/test_calendar_sync.py` — 165534b
+- [x] 2.3 7 dni po jeździe tekst wpisu jest czyszczony przed usunięciem: `uv run pytest tests/test_calendar_sync.py tests/test_cleanup.py` — 165534b
+- [x] 2.4 Zwykły start serwera w testach nie łączy się z Google: `uv run pytest tests/test_calendar_sync.py tests/test_main.py` — 165534b
+- [x] 2.5 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .` — 165534b
 
 #### Manual
 
-- [x] 2.6 Zapisana jazda pojawia się w kalendarzu na telefonie pracownika z właściwym autem, godziną, imieniem i numerem
+- [x] 2.6 Zapisana jazda pojawia się w kalendarzu na telefonie pracownika z właściwym autem, godziną, imieniem i numerem — 165534b
 
 ### Phase 3: Zmiany w kalendarzu działają w bazie
 
