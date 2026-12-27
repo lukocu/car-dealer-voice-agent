@@ -318,16 +318,16 @@ Migracja tylko dodaje tabele i nie zmienia istniejących danych. Po fazie 3 doty
 
 #### Automated
 
-- [x] 2.1 Migracja działa na nowej i na istniejącej bazie
-- [x] 2.2 Linki mają właściwy stan na granicy 5 rozmów i 14 dni, a kod nie trafia do bazy ani logu
-- [x] 2.3 Bez sesji lub z obcej strony nie można czytać ani zmieniać linków
-- [x] 2.4 Stare linki i podpisy znikają na czas
-- [x] 2.5 Zakładka działa na komputerze i telefonie, także bez dostępu do schowka
-- [x] 2.6 Wszystkie testy i kontrola stylu przechodzą
+- [x] 2.1 Migracja działa na nowej i na istniejącej bazie — 7c1672c
+- [x] 2.2 Linki mają właściwy stan na granicy 5 rozmów i 14 dni, a kod nie trafia do bazy ani logu — 7c1672c
+- [x] 2.3 Bez sesji lub z obcej strony nie można czytać ani zmieniać linków — 7c1672c
+- [x] 2.4 Stare linki i podpisy znikają na czas — 7c1672c
+- [x] 2.5 Zakładka działa na komputerze i telefonie, także bez dostępu do schowka — 7c1672c
+- [x] 2.6 Wszystkie testy i kontrola stylu przechodzą — 7c1672c
 
 #### Manual
 
-- [x] 2.7 Pracownik tworzy, kopiuje i wyłącza link w panelu, a zakładka jest czytelna na komputerze i telefonie
+- [x] 2.7 Pracownik tworzy, kopiuje i wyłącza link w panelu, a zakładka jest czytelna na komputerze i telefonie — 7c1672c
 
 ### Phase 3: Wejście tylko z linku
 
