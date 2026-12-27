@@ -345,13 +345,13 @@ Panel pokazuje aktualny stan jazd i problemy z kalendarzem.
 
 #### Automated
 
-- [x] 1.1 Klient poprawnie obsługuje odpowiedzi i błędy Google, a log nie ujawnia danych: `uv run pytest tests/test_google_calendar.py tests/test_config.py`
-- [x] 1.2 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .`
+- [x] 1.1 Klient poprawnie obsługuje odpowiedzi i błędy Google, a log nie ujawnia danych: `uv run pytest tests/test_google_calendar.py tests/test_config.py` — ed374c7
+- [x] 1.2 Wszystkie testy i kontrola stylu przechodzą: `uv run pytest`, `uv run ruff check .` i `uv run ruff format --check .` — ed374c7
 
 #### Manual
 
-- [x] 1.3 Kalendarz „Jazdy próbne” jest utworzony i udostępniony kontu technicznemu, a jego identyfikator jest tylko w `.env`
-- [x] 1.4 Próba na prawdziwym kalendarzu przechodzi w całości: `uv run python -m probe.check_calendar`
+- [x] 1.3 Kalendarz „Jazdy próbne” jest utworzony i udostępniony kontu technicznemu, a jego identyfikator jest tylko w `.env` — ed374c7
+- [x] 1.4 Próba na prawdziwym kalendarzu przechodzi w całości: `uv run python -m probe.check_calendar` — ed374c7
 
 ### Phase 2: Jazdy trafiają do kalendarza
 
