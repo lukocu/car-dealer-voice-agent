@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from voice_agent.config import ConfigError, load_allowed_origins, load_settings
+from voice_agent.config import ConfigError, load_allowed_origins, load_settings, ratings_enabled
 
 
 @pytest.fixture
@@ -56,6 +56,12 @@ def test_missing_credentials_file_does_not_reveal_value(env):
 
 def test_settings_repr_hides_key(env):
     assert "tajny-klucz" not in repr(load_settings(env))
+
+
+def test_only_zero_turns_ratings_off():
+    assert not ratings_enabled({"RATE_CONVERSATIONS": " 0 "})
+    assert ratings_enabled({"RATE_CONVERSATIONS": ""})
+    assert ratings_enabled({})
 
 
 def test_own_page_addresses_are_added_to_local_ones():

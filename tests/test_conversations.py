@@ -1,5 +1,7 @@
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+from threading import Barrier
 from uuid import uuid4
 
 import psycopg
@@ -10,6 +12,7 @@ from app.cars import create_pool
 from app.contacts import ContactStore
 from app.conversations import (
     HIDDEN_NUMBER,
+    RETRY_AFTER,
     BookedDrive,
     ConversationStore,
     ConversationsUnavailable,
@@ -18,6 +21,7 @@ from app.conversations import (
     first_words,
 )
 from app.db import MIGRATIONS_DIR, connect, migrate
+from app.rating import Rating
 
 NOW = datetime(2026, 9, 7, 12, tzinfo=TIMEZONE)
 PHONE = "512345678"
@@ -201,6 +205,119 @@ def test_existing_database_gets_the_new_table(empty_database_url, tmp_path):
         assert migrate(connection, tmp_path) == list(older)
         assert "003_conversations.sql" in migrate(connection)
         assert connection.execute("SELECT count(*) FROM conversations").fetchone() == (0,)
+
+
+RATING = Rating("warm", "Klient szuka Škody.", "thinking", "Klient musi się zastanowić.")
+
+
+def test_rating_is_visible_on_the_list_and_in_the_conversation(store):
+    number = save(store)
+    assert store.list(NOW)[0].rating is None
+
+    assert store.claim_unrated(NOW).messages == MESSAGES
+    assert store.get(number, NOW).rating is None
+    store.save_rating(number, RATING, NOW)
+
+    assert store.get(number, NOW).rating == RATING
+    assert store.list(NOW)[0].rating == RATING
+    assert store.claim_unrated(NOW + timedelta(days=1)) is None
+
+
+@pytest.mark.parametrize("rating", [Rating("unclear", None), Rating("cold", "Pytał.", "not_said")])
+def test_rating_without_sentences_is_saved(store, rating):
+    number = save(store)
+    store.claim_unrated(NOW)
+    store.save_rating(number, rating, NOW)
+
+    assert store.get(number, NOW).rating == rating
+
+
+def test_first_rating_stays(store):
+    number = save(store)
+    store.claim_unrated(NOW)
+    store.save_rating(number, RATING, NOW)
+    store.save_rating(number, Rating("unclear", None), NOW)
+
+    assert store.get(number, NOW).rating == RATING
+
+
+def test_drive_is_hot_and_never_goes_to_ai(store):
+    number = save(store, drives=[DRIVE])
+
+    assert store.claim_unrated(NOW) is None
+    assert store.get(number, NOW).rating == Rating("hot", "Umówiona jazda próbna: Kia Ceed.")
+    assert store.list(NOW)[0].rating.level == "hot"
+
+
+def test_newest_is_rated_first_without_examples_and_old_ones(store, database):
+    older, newest, _, example = (save(store, NOW - timedelta(days=days)) for days in (2, 1, 8, 0))
+    make_example(database, example)
+
+    assert [store.claim_unrated(NOW).id for _ in range(2)] == [newest, older]
+    assert store.claim_unrated(NOW) is None
+
+
+def test_rating_is_tried_five_times(store):
+    save(store)
+    now = NOW
+    for wait in RETRY_AFTER:
+        assert store.claim_unrated(now)
+        now += wait
+        assert store.claim_unrated(now - timedelta(seconds=1)) is None
+    assert store.claim_unrated(now)
+    assert store.claim_unrated(now + timedelta(days=5)) is None
+
+
+def test_two_servers_do_not_rate_the_same_conversation(store):
+    for _ in range(5):
+        save(store)
+    start = Barrier(4)
+
+    def claim(_):
+        start.wait()
+        return [found.id for _ in range(5) if (found := store.claim_unrated(NOW))]
+
+    with ThreadPoolExecutor(4) as servers:
+        claimed = [number for numbers in servers.map(claim, range(4)) for number in numbers]
+
+    assert claimed
+    assert len(claimed) == len(set(claimed))
+
+
+def test_rating_disappears_with_the_conversation(store, database):
+    number = save(store)
+    store.claim_unrated(NOW)
+    store.save_rating(number, RATING, NOW)
+    store.delete_old(NOW + timedelta(days=8))
+    # Ocena przyszła, gdy rozmowy już nie było.
+    store.save_rating(number, RATING, NOW)
+
+    assert database.execute("SELECT count(*) FROM conversation_ratings").fetchone() == (0,)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        "'lukewarm', 'Pytał.', 'price', 'Za drogo.', now()",
+        "'warm', 'Pytał.', 'weather', 'Pada.', now()",
+        "'warm', NULL, 'price', 'Za drogo.', now()",
+        "'warm', 'Pytał.', NULL, NULL, now()",
+        "'warm', 'Pytał.', 'price', NULL, now()",
+        "'warm', 'Pytał.', 'not_said', 'Nie wiem.', now()",
+        "'warm', 'Pytał.', 'price', 'Za drogo.', NULL",
+        "'unclear', 'Pytał.', NULL, NULL, now()",
+        "'warm', E'Pytał\\no auto.', 'price', 'Za drogo.', now()",
+        "NULL, 'Pytał.', NULL, NULL, NULL",
+    ],
+)
+def test_table_itself_refuses_half_a_rating(store, database, values):
+    number = save(store)
+    with pytest.raises(psycopg.errors.CheckViolation):
+        database.execute(
+            "INSERT INTO conversation_ratings (conversation_id, attempts, level, basis, reason,"
+            f" reason_detail, rated_at) VALUES (%s, 1, {values})",
+            [number],
+        )
 
 
 def test_database_failure_is_reported_without_client_data(store, database, caplog):

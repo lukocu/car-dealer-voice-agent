@@ -68,6 +68,12 @@ def load_allowed_origins(env: Mapping[str, str | None] | None = None) -> frozens
     return LOCAL_ORIGINS | {origin.strip() for origin in extra.split(",") if origin.strip()}
 
 
+def ratings_enabled(env: Mapping[str, str | None] | None = None) -> bool:
+    """`RATE_CONVERSATIONS=0` wyłącza wysyłanie zakończonych rozmów do oceny."""
+    value = (read_env() if env is None else env).get("RATE_CONVERSATIONS") or ""
+    return value.strip() != "0"
+
+
 def load_settings(env: Mapping[str, str | None] | None = None) -> Settings:
     values = require(
         env,

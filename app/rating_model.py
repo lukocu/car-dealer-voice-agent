@@ -12,7 +12,7 @@ from app.conversations import HIDDEN_NUMBER, PHONE, Conversation
 from app.rating import Level, Rating, Reason
 from voice_agent.calendar_text import fold
 from voice_agent.contact import has_phone
-from voice_agent.price_guard import find_amounts, spoken_amounts
+from voice_agent.price_guard import NUMERALS, find_amounts, spoken_amounts
 
 TIMEOUT_S = 30
 SENTENCE_LENGTH = range(3, 201)
@@ -38,7 +38,8 @@ zakupu, ceny lub kredytu.
 następnego kroku.
 Pożegnanie, odmowa jazdy, za wysoka cena, brak auta i urwana rozmowa same nie robią z klienta \
 zimnego. Klient, który opisał, czego szuka, jest co najmniej ciepły, chyba że potem \
-powiedział, że już nie kupuje auta: wtedy jest zimny. Gdy klient zmienił zdanie, liczy się tylko \
+powiedział wprost, że w ogóle nie kupuje auta: wtedy jest zimny. „Za drogo, dziękuję” to odmowa \
+jednego auta, a nie zakupu, więc klient zostaje ciepły. Gdy klient zmienił zdanie, liczy się tylko \
 to, co powiedział później, także w basis.
 
 reason, główny powód braku jazdy, a gdy nie widać, który jest główny, ostatni:
@@ -113,7 +114,7 @@ def transcript(conversation: Conversation) -> str:
     lines = [
         {
             "kto": "klient" if message.role == "client" else "asystent",
-            "tekst": PHONE.sub(HIDDEN_NUMBER, message.text),
+            "tekst": PHONE.sub(HIDDEN_NUMBER, fix_thousands(message.text)),
         }
         | ({"przerwane": True} if message.interrupted else {})
         for message in conversation.messages
@@ -123,6 +124,15 @@ def transcript(conversation: Conversation) -> str:
     return json.dumps(data, ensure_ascii=False)
 
 
+def fix_thousands(text: str) -> str:
+    """Rozpoznawanie mowy zapisuje „do stu tysięcy” jako „do stu 1000”."""
+    return re.sub(
+        r"\b([^\W\d]+) 1000\b",
+        lambda found: f"{found[1]} tysięcy" if fold(found[1]) in NUMERALS else found[0],
+        text,
+    )
+
+
 def check_answer(answer: Answer, conversation: Conversation) -> Rating:
     if answer.level == "unclear":
         return Rating("unclear", None)
@@ -130,11 +140,14 @@ def check_answer(answer: Answer, conversation: Conversation) -> Rating:
     if answer.reason == "not_said":
         return Rating(answer.level, basis, "not_said")
     detail = check_sentence(answer.reason_detail, conversation)
-    return Rating(answer.level, basis, answer.reason, detail)
+    # Kto chciał jazdy i odpadł tylko przez termin, zrobił już następny krok.
+    level = "hot" if answer.reason == "no_slot" else answer.level
+    return Rating(level, basis, answer.reason, detail)
 
 
 def check_sentence(sentence: str, conversation: Conversation) -> str:
-    sentence = sentence.strip()
+    # Model pisze raz „80000 zł”, a raz „80 000 zł”.
+    sentence = re.sub(r"\b(\d{2,3})(\d{3})(?= zł)", r"\1 \2", sentence.strip())
     if len(sentence) not in SENTENCE_LENGTH or "\n" in sentence or "\r" in sentence:
         raise AnswerRejected("zła długość zdania")
     if has_phone(sentence) or HIDDEN_NUMBER in sentence:
@@ -144,8 +157,7 @@ def check_sentence(sentence: str, conversation: Conversation) -> str:
     known = known_amounts(conversation)
     if any(not known.intersection(map(int, one.values)) for one in find_amounts(sentence)):
         raise AnswerRejected("kwota spoza rozmowy")
-    # Model pisze raz „80000 zł”, a raz „80 000 zł”.
-    return re.sub(r"\b(\d{2,3})(\d{3})(?= zł)", r"\1 \2", sentence)
+    return sentence
 
 
 def has_name(sentence: str, name: str) -> bool:
@@ -161,7 +173,7 @@ def has_name(sentence: str, name: str) -> bool:
 
 def known_amounts(conversation: Conversation) -> set[int]:
     """Kwoty z rozmowy. Samo „do 40” to też 40 tysięcy."""
-    texts = [message.text for message in conversation.messages]
+    texts = [fix_thousands(message.text) for message in conversation.messages]
     texts += [contact.matter for contact in conversation.contacts]
     amounts = set().union(*map(spoken_amounts, texts))
     bare = {int(number) for text in texts for number in re.findall(r"(?<!\d)\d{1,3}(?!\d)", text)}

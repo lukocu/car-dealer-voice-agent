@@ -15,10 +15,14 @@ from psycopg_pool import ConnectionPool
 from app.contacts import CONTACT_FIELDS, ContactRequest
 from app.contacts import VISIBLE as CONTACT_VISIBLE
 from app.db import private_transaction
+from app.rating import Rating, drive_rating
 
 KEEP_FOR = timedelta(days=7)
 FIRST_WORDS_LENGTH = 160
 HIDDEN_NUMBER = "[numer]"
+# Odstępy między próbami oceny. Po ostatniej, piątej próbie nie ma następnej.
+RETRY_AFTER = (timedelta(minutes=2), timedelta(minutes=10), timedelta(hours=1), timedelta(hours=12))
+RATING_FIELDS = "level, basis, reason, reason_detail"
 
 # Dziewięć cyfr z odstępami lub kreskami albo trzy trójki po przecinku, także z „+48”.
 # Kolejna trójka oznacza dwie kwoty obok siebie, np. „100 000, 120 000”, a nie telefon.
@@ -56,6 +60,8 @@ class Conversation:
     drives: tuple[BookedDrive, ...]
     contacts: tuple[ContactRequest, ...]
     is_example: bool
+    # Puste, dopóki rozmowa nie jest oceniona.
+    rating: Rating | None = None
 
 
 @dataclass(frozen=True)
@@ -94,6 +100,7 @@ class ConversationRow:
     drives: tuple[DriveTerm, ...]
     has_contact: bool
     is_example: bool
+    rating: Rating | None
 
 
 class ConversationsUnavailable(Exception):
@@ -158,29 +165,31 @@ class ConversationStore:
                 "SELECT id, started_at, ended_at, is_example, drives, jsonb_path_query_first("
                 """messages, '$[*] ? (@.role == "client").text') #>> '{}' AS first_words,"""
                 " EXISTS (SELECT 1 FROM contact_requests"
-                f" WHERE conversation_id = conversations.id AND {CONTACT_VISIBLE}) AS has_contact"
-                f" FROM conversations WHERE {VISIBLE} ORDER BY ended_at DESC, id DESC",
+                f" WHERE conversation_id = conversations.id AND {CONTACT_VISIBLE}) AS has_contact,"
+                f" {RATING_FIELDS} FROM conversations"
+                " LEFT JOIN conversation_ratings ON conversation_id = conversations.id"
+                f" WHERE {VISIBLE} ORDER BY ended_at DESC, id DESC",
                 {"oldest": now - KEEP_FOR},
             ).fetchall()
-        return [
-            ConversationRow(
-                **row
-                | {
-                    "first_words": first_words(row["first_words"] or ""),
-                    "drives": tuple(
-                        DriveTerm(drive["car_name"], datetime.fromisoformat(drive["starts_at"]))
-                        for drive in row["drives"]
-                    ),
-                }
+        found = []
+        for row in rows:
+            drives = tuple(
+                DriveTerm(drive["car_name"], datetime.fromisoformat(drive["starts_at"]))
+                for drive in row["drives"]
             )
-            for row in rows
-        ]
+            words = first_words(row["first_words"] or "")
+            rating = take_rating(row, drives)
+            changed = {"first_words": words, "drives": drives, "rating": rating}
+            found.append(ConversationRow(**row | changed))
+        return found
 
     def get(self, number: int, now: datetime) -> Conversation | None:
         with self._transaction() as connection, connection.cursor(row_factory=dict_row) as cursor:
             row = cursor.execute(
-                "SELECT id, started_at, ended_at, messages, drives, is_example"
-                f" FROM conversations WHERE id = %(id)s AND {VISIBLE}",
+                "SELECT id, started_at, ended_at, messages, drives, is_example,"
+                f" {RATING_FIELDS} FROM conversations"
+                " LEFT JOIN conversation_ratings ON conversation_id = conversations.id"
+                f" WHERE id = %(id)s AND {VISIBLE}",
                 {"id": number, "oldest": now - KEEP_FOR},
             ).fetchone()
             if row is None:
@@ -193,9 +202,42 @@ class ConversationStore:
             ).fetchall()
         messages = tuple(Message(**from_json(message, "at")) for message in row["messages"])
         drives = tuple(BookedDrive(**from_json(drive, "starts_at")) for drive in row["drives"])
-        return Conversation(
-            **row | {"messages": messages, "drives": drives, "contacts": tuple(contacts)}
-        )
+        rating = take_rating(row, drives)
+        changed = {"messages": messages, "drives": drives, "contacts": tuple(contacts)}
+        return Conversation(**row | changed | {"rating": rating})
+
+    def claim_unrated(self, now: datetime) -> Conversation | None:
+        """Rezerwuje najnowszą rozmowę do oceny i od razu ustala czas następnej próby.
+
+        Dzięki temu dwa serwery nie ocenią jej naraz, a po nagłym wyłączeniu próba się powtórzy.
+        """
+        with self._transaction() as connection:
+            claimed = connection.execute(
+                "INSERT INTO conversation_ratings AS rating"
+                " (conversation_id, attempts, next_try_at)"
+                " SELECT id, 1, %(now)s + (%(waits)s::interval[])[1] FROM conversations"
+                " LEFT JOIN conversation_ratings AS earlier ON conversation_id = id"
+                " WHERE NOT is_example AND ended_at >= %(oldest)s AND drives = '[]'"
+                " AND (conversation_id IS NULL OR level IS NULL AND next_try_at <= %(now)s)"
+                " ORDER BY ended_at DESC, id DESC LIMIT 1"
+                " ON CONFLICT (conversation_id) DO UPDATE SET attempts = rating.attempts + 1,"
+                " next_try_at = %(now)s + (%(waits)s::interval[])[rating.attempts + 1]"
+                # Drugi serwer mógł zarezerwować ją przed chwilą.
+                " WHERE rating.level IS NULL AND rating.next_try_at <= %(now)s"
+                " RETURNING conversation_id",
+                {"now": now, "oldest": now - KEEP_FOR, "waits": list(RETRY_AFTER)},
+            ).fetchone()
+        return self.get(claimed[0], now) if claimed else None
+
+    def save_rating(self, number: int, rating: Rating, now: datetime) -> None:
+        """Zapisuje pierwszą ocenę. Gdy rozmowa już zniknęła, nic nie powstaje."""
+        with self._transaction() as connection:
+            connection.execute(
+                "UPDATE conversation_ratings SET level = %(level)s, basis = %(basis)s,"
+                " reason = %(reason)s, reason_detail = %(reason_detail)s, rated_at = %(now)s"
+                " WHERE conversation_id = %(id)s AND level IS NULL",
+                vars(rating) | {"id": number, "now": now},
+            )
 
     def delete_old(self, now: datetime) -> int:
         """Usuwa rozmowy, od których końca minęło ponad 7 dni. Zwraca ich liczbę."""
@@ -203,6 +245,12 @@ class ConversationStore:
             return connection.execute(
                 f"DELETE FROM conversations WHERE NOT {VISIBLE}", {"oldest": now - KEEP_FOR}
             ).rowcount
+
+
+def take_rating(row: dict[str, Any], drives: Sequence[BookedDrive | DriveTerm]) -> Rating | None:
+    """Wyjmuje z wiersza pola oceny. Umówiona jazda jest ważniejsza od oceny AI."""
+    fields = [row.pop(name) for name in RATING_FIELDS.split(", ")]
+    return drive_rating(drives) or (Rating(*fields) if fields[0] else None)
 
 
 def to_json(items: Sequence[Message | BookedDrive]) -> Jsonb:

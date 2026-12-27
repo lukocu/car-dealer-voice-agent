@@ -117,6 +117,16 @@ CASES = [
         ],
     ),
     Case(
+        "budżet zapisany przez rozpoznawanie mowy",
+        "warm",
+        "thinking",
+        [
+            "K: Szukam SUV-a z napędem na 4 koła, ale do stu 1000.",
+            "A: Mam Mazdę CX-5 za 93 480 zł. Umówić jazdę?",
+            "K: Jeszcze się zastanowię. Do widzenia.",
+        ],
+    ),
+    Case(
         "SUV ponad budżet",
         "warm",
         "price",

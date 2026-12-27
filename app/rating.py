@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
-    from app.conversations import BookedDrive
+    from app.conversations import BookedDrive, DriveTerm
 
 Level = Literal["hot", "warm", "cold", "unclear"]
 Reason = Literal[
@@ -33,7 +33,7 @@ class Rating:
     reason_detail: str | None = field(default=None, repr=False)
 
 
-def drive_rating(drives: Sequence[BookedDrive]) -> Rating | None:
+def drive_rating(drives: Sequence[BookedDrive | DriveTerm]) -> Rating | None:
     """Umówiona jazda to pewny fakt, więc nie trzeba pytać AI. Bez jazdy zwraca None."""
     if not drives:
         return None

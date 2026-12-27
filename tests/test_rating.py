@@ -86,6 +86,11 @@ def test_rating_hides_sentences_in_logs():
     assert "Passat" not in repr(ask())
 
 
+@pytest.mark.parametrize("level", ["hot", "warm", "cold"])
+def test_client_without_a_free_slot_is_hot(level):
+    assert ask(level=level, reason="no_slot").level == "hot"
+
+
 def test_extra_sentences_are_removed():
     assert ask(level="unclear") == Rating("unclear", None)
     assert ask(reason="not_said") == Rating("warm", GOOD["basis"], "not_said")
@@ -116,7 +121,7 @@ def test_bad_sentence_is_rejected_without_quoting(place, sentence):
     assert not sentence.strip() or sentence not in str(caught.value)
 
 
-@pytest.mark.parametrize("said", ["do 40", "do 40 tysięcy", "do 40 000 zł", "czterdzieści tysięcy"])
+@pytest.mark.parametrize("said", ["do 40", "do 40 tysięcy", "do 40 000 zł", "czterdziestu 1000"])
 def test_amount_from_conversation_is_allowed(said):
     assert ask(talk(f"Szukam kombi {said}")).basis == GOOD["basis"]
 
@@ -154,6 +159,17 @@ def test_model_gets_no_phone_or_name_field():
         assert number not in sent
     assert "Kombi" not in instructions.text_content
     assert call["conn_options"].max_retry == 0
+
+
+@pytest.mark.parametrize(
+    ("heard", "sent"),
+    [
+        ("Do dwudziestu pięciu 1000.", "Do dwudziestu pięciu tysięcy."),
+        ("Pojemność 1000 i cena od 1000", "Pojemność 1000 i cena od 1000"),
+    ],
+)
+def test_thousands_from_speech_recognition_are_fixed(heard, sent):
+    assert json.loads(rating_model.transcript(talk(heard)))["rozmowa"][0]["tekst"] == sent
 
 
 def test_interrupted_message_is_marked():

@@ -72,6 +72,24 @@ Rozmowa z przeglądarki trafia po zakończeniu do bazy na tym komputerze: wypowi
 
 Po aktualizacji ze starszej wersji uruchom `uv run python -m app.db migrate`, a potem ponownie stronę i agenta. Ponowne wczytanie oferty nie usuwa jazd ani rozmów.
 
+## Ocena rozmów
+
+Serwer strony sam ocenia zakończone rozmowy: szansę na sprzedaż (gorący, ciepły, zimny albo za mało danych) i powód, dla którego klient nie umówił jazdy. Umówiona jazda zawsze oznacza „gorący” i nie wymaga AI.
+
+- **Dokąd trafia tekst:** do tej samej usługi Google, z której korzysta agent podczas rozmowy. Numery telefonów zapisane cyframi są wcześniej ukrywane, a pola z imieniem i telefonem nie są wysyłane. Imię wypowiedziane w rozmowie może zostać w tekście.
+- **Usuwanie:** ocena znika razem z rozmową, po 7 dniach.
+- **Awaria:** serwer próbuje ponownie, razem najwyżej 5 razy.
+- **Koszt:** około 0,06 USD za 100 krótkich rozmów.
+- **Wyłączenie:** `RATE_CONVERSATIONS=0` w pliku `.env`, a potem ponowne uruchomienie strony.
+
+Pomiar trafności na zmyślonych rozmowach, kosztuje kilka centów:
+
+```
+uv run python -m probe.check_ratings
+```
+
+## Panel pracownika
+
 ### PIN do panelu pracownika
 
 Rozmowy może czytać tylko osoba, która zna PIN. Ustaw go w PowerShell na tym komputerze:

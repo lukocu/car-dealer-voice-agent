@@ -10,6 +10,7 @@ from psycopg_pool import ConnectionPool
 
 from app.cars import create_pool
 from app.cleanup import clean_up
+from app.rater import rate_conversations
 from app.session import create_session
 from app.staff_api import login_router, router
 from voice_agent.config import (
@@ -19,6 +20,7 @@ from voice_agent.config import (
     load_allowed_origins,
     load_database_url,
     load_livekit_settings,
+    ratings_enabled,
 )
 
 WEB_DIR = PROJECT_ROOT / "web" / "dist"
@@ -59,11 +61,15 @@ async def clean_every_day() -> None:
 async def lifespan(server: FastAPI) -> AsyncIterator[None]:
     """Dane znikają na czas także wtedy, gdy nikt nie rozmawia. Strona nie czeka na bazę."""
     server.state.pool = pool = open_pool()
-    cleaning = asyncio.create_task(clean_every_day())
+    tasks = [asyncio.create_task(clean_every_day())]
+    if pool and ratings_enabled():
+        tasks.append(asyncio.create_task(rate_conversations(pool)))
     yield
-    cleaning.cancel()
-    with suppress(asyncio.CancelledError):
-        await cleaning
+    for task in tasks:
+        task.cancel()
+    for task in tasks:
+        with suppress(asyncio.CancelledError):
+            await task
     if pool:
         await asyncio.to_thread(pool.close)
 
