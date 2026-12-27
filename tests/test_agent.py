@@ -28,7 +28,7 @@ from voice_agent.agent import DealerAgent
 from voice_agent.booking import TERM_QUESTION
 from voice_agent.config import PROJECT_ROOT
 from voice_agent.consent import SAY
-from voice_agent.contact import AFTER_REFUSAL, OFFER, TIME_UNKNOWN, MemoryContacts
+from voice_agent.contact import AFTER_REFUSAL, NEW_OFFER, OFFER, TIME_UNKNOWN, MemoryContacts
 from voice_agent.private_logs import HIDDEN, hide_client_data, hide_private_fields
 from voice_agent.prompt import FILLER, GREETING, LOST_RULE, build_instructions
 from voice_agent.services import OFFER_MODELS
@@ -673,6 +673,34 @@ def test_contact_is_offered_after_two_misunderstandings_in_a_row(monkeypatch, ca
 
     assert [replies[n] for n in (0, 2, 3)] == [lost, lost, offered]
     assert replies[5:] == [lost, lost]
+
+
+def test_second_misunderstanding_repeats_the_question_about_waiting_details(monkeypatch, cars):
+    agent, _ = booking_agent(cars, contacts=MemoryContacts())
+    lost = "Przepraszam, nie zrozumiałam. Proszę powtórzyć."
+
+    replies = talk(
+        monkeypatch, agent, CHECK_CONTACT, ("Siedem zielony", lost), ("Wczoraj z tamtym", lost)
+    )
+
+    assert replies[1:] == [lost, "Przepraszam, nie zrozumiałam. Czy przekazać tę prośbę?"]
+
+
+def test_new_matter_after_a_saved_request_needs_a_new_request(monkeypatch, cars):
+    contacts = MemoryContacts()
+    agent, _ = booking_agent(cars, contacts=contacts)
+
+    replies = talk(
+        monkeypatch,
+        agent,
+        CHECK_CONTACT,
+        ("Tak", tool_call_chunk("save_contact")),
+        ("Jeszcze opony zimowe", "Dobrze, przekażę to też pracownikowi."),
+        ("Nie, dziękuję", "Dobrze, przekażę to."),
+    )
+
+    assert replies[2:] == [NEW_OFFER, AFTER_REFUSAL]
+    assert len(contacts.requests) == 1
 
 
 def test_model_cannot_ask_to_repeat_after_a_tool_result(monkeypatch, cars):

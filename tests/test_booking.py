@@ -4,7 +4,14 @@ import pytest
 
 from app.calendar_rules import TIMEZONE, slot_start
 from app.cars import Car
-from app.drives import CarUnavailable, Drive
+from app.drives import (
+    CarUnavailable,
+    Drive,
+    DrivesUnavailable,
+    PhoneBusy,
+    PhoneLimitReached,
+    SlotUnavailable,
+)
 from probe.memory_drives import MemoryDrives
 from voice_agent.booking import ALL_HOURS, CONSENT, Booking, claims_saved
 from voice_agent.consent import HINT, SAY, Said
@@ -331,6 +338,24 @@ def test_short_yes_saves_only_right_after_the_question(booking, drives, cars):
     assert drives.drives == []
     booking.save([agent(SUMMARY), client("Dobrze")])
     assert len(drives.drives) == 1
+
+
+@pytest.mark.parametrize(
+    "error", [SlotUnavailable, CarUnavailable, PhoneBusy, PhoneLimitReached, DrivesUnavailable]
+)
+def test_after_a_refused_save_the_earlier_drive_does_not_count_as_saved(
+    booking, drives, cars, monkeypatch, error
+):
+    def refuse(*_):
+        raise error
+
+    booking.check(cars[0], **DETAILS, said_before=0)
+    booking.save([agent(SUMMARY), client("Tak")])
+    summary = booking.check(cars[0], **{**DETAILS, "hour": 12}, said_before=0)[SAY]
+    monkeypatch.setattr(drives, "save", refuse)
+    booking.save([agent(summary), client("Tak")])
+
+    assert not booking.can_say_saved
 
 
 def test_after_a_failed_save_the_earlier_drive_does_not_count_as_saved(booking, drives, cars):

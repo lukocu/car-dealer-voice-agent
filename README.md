@@ -53,8 +53,15 @@ Klient prosi o jazdę głosem albo wybiera „Umów jazdę” na karcie auta. Ag
 - **Jak długo:** godzinę, więc ostatnia jazda zaczyna się godzinę przed zamknięciem.
 - **Ile naraz:** najwyżej dwie jazdy o tej samej godzinie, każda innym autem.
 - **Na jeden numer telefonu:** najwyżej dwie nadchodzące jazdy, o różnych godzinach.
-- **Zmiana lub odwołanie:** tylko w salonie, agent tego nie robi.
+- **Zmiana lub odwołanie:** agent tego nie robi, ale może przekazać pracownikowi prośbę o kontakt.
 - **Dane klienta:** imię i numer są w bazie na tym komputerze. Znikają, gdy od dnia jazdy minie ponad 7 dni: przy starcie strony, potem raz na dobę i na początku każdej rozmowy.
+
+## Prośby o kontakt
+
+Gdy klient prosi o człowieka albo o coś, czego agent nie załatwi (np. rabat, kredyt, auto w rozliczeniu), agent proponuje kontakt. Pyta o imię i numer, czyta podsumowanie i zapisuje prośbę dopiero po wyraźnej zgodzie. Nie obiecuje, kiedy ktoś się odezwie.
+
+- **Gdzie:** na górze panelu pracownika. „Załatwione” zdejmuje prośbę z listy.
+- **Dane klienta:** imię, numer i sprawa są w bazie na tym komputerze. Znikają po 7 dniach.
 
 ## Zapis rozmów
 

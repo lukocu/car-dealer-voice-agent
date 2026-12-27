@@ -5,8 +5,17 @@ import pytest
 
 from app.calendar_rules import TIMEZONE
 from voice_agent.booking import TERM_QUESTION
-from voice_agent.contact import AFTER_REFUSAL, CONSENT, OFFER, SAVED_TEXT, TIME_UNKNOWN
-from voice_agent.term_guard import guard_terms, is_allowed, is_true_about_contact, known_terms
+from voice_agent.contact import AFTER_REFUSAL, CONSENT, NEW_OFFER, OFFER, SAVED_TEXT, TIME_UNKNOWN
+from voice_agent.term_guard import (
+    GO_ON,
+    UNCHANGED,
+    claims_changed_drive,
+    guard_terms,
+    is_allowed,
+    is_true_about_contact,
+    known_terms,
+    promises_new_request,
+)
 
 NOW = datetime(2027, 1, 2, 10, tzinfo=TIMEZONE)
 MONDAY = date(2027, 1, 4)
@@ -128,6 +137,7 @@ AFTER_DRIVE = known_terms(NOW, (), {}, (), (), True)
         "Na jakie imię i jaki numer telefonu przekazać prośbę?",
         "Mogę przekazać pracownikowi salonu prośbę o kontakt.",
         "Prośba nie została jeszcze przekazana.",
+        "Prośba czeka na Państwa potwierdzenie.",
         "Nie wiem, kiedy pracownik oddzwoni.",
         "Nie mogę obiecać, że ktoś zadzwoni jutro.",
         "Prośba będzie zapisana dopiero, gdy potwierdzą Państwo dane.",
@@ -152,6 +162,8 @@ def test_offers_and_denials_pass_before_the_request_is_saved(text):
         "Ktoś z salonu skontaktuje się z Państwem.",
         "Nie mogę zmienić ceny, ale pracownik do Państwa zadzwoni.",
         "Zgłoszenie zostało przyjęte.",
+        "Prośba czeka na pracownika salonu.",
+        "Prośba trafiła do pracownika.",
         "Wysłano wiadomość do pracownika.",
     ],
 )
@@ -187,6 +199,109 @@ def test_saved_request_is_not_a_saved_drive():
 def test_time_of_the_call_is_never_promised(text):
     assert not is_true_about_contact(text, BEFORE)
     assert not is_true_about_contact(text, AFTER)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Tak, jazda jest odwołana.",
+        "Jazda została już anulowana.",
+        "Odwołane.",
+        "Odwołałam jazdę.",
+        "Dobrze, odwołam tę jazdę.",
+        "Zmieniłam termin jazdy.",
+        "Jazda jest przełożona na wtorek.",
+        "Pracownik odwoła jazdę.",
+        "Pracownik przełoży jazdę na wtorek.",
+        "Nie ma problemu, jazda jest odwołana.",
+    ],
+)
+def test_drive_is_never_called_changed(text):
+    assert claims_changed_drive(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        UNCHANGED,
+        "Jazda nie jest jeszcze odwołana.",
+        "Jazda jest na razie bez zmian. Prośba czeka na pracownika salonu.",
+        "Podsumowuję: prośba o kontakt, sprawa: odwołanie jazdy w poniedziałek.",
+        "Podsumowuję: prośba o kontakt, sprawa: przełożenie jazdy na wtorek.",
+        "Czy jazda ma być odwołana?",
+        "Pracownik może odwołać jazdę.",
+        "W jaki dzień Państwu pasuje jazda?",
+        "Jazda zapisana: Mazda 6, w poniedziałek 4 stycznia o 10:00.",
+    ],
+)
+def test_true_sentences_about_the_drive_pass(text):
+    assert not claims_changed_drive(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Dobrze, przekażę to też pracownikowi.",
+        "Przekażemy tę sprawę do salonu.",
+        "Dopisałam to do prośby.",
+        "Dodam opony do prośby.",
+        "Prośba została uzupełniona.",
+    ],
+)
+def test_new_matter_is_not_promised(text):
+    assert promises_new_request(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        SAVED_TEXT,
+        OFFER,
+        NEW_OFFER,
+        CONSENT.question,
+        "Prośba została przekazana.",
+        "Nie mogę zmienić zapisanej prośby.",
+        "Kia ma dodane radio.",
+        "Przekażę prośbę dopiero, gdy potwierdzą Państwo dane.",
+    ],
+)
+def test_true_sentences_about_the_request_pass(text):
+    assert not promises_new_request(text)
+    assert is_true_about_contact(text, AFTER)
+
+
+@pytest.mark.parametrize(
+    ("terms", "text", "heard"),
+    [
+        (AFTER, "Jazda jest odwołana.", UNCHANGED),
+        (AFTER, "Dobrze, przekażę to też pracownikowi.", NEW_OFFER),
+        (BEFORE, "Dobrze, przekażę to pracownikowi.", OFFER),
+        (AFTER, "Pracownik oddzwoni jutro.", OFFER),
+    ],
+)
+def test_false_promise_is_replaced(terms, text, heard):
+    async def sentences():
+        yield text
+
+    async def collect():
+        return [chunk async for chunk in guard_terms(sentences(), terms, lambda: None)]
+
+    assert asyncio.run(collect()) == [heard]
+
+
+@pytest.mark.parametrize(
+    ("question", "heard"), [(TERM_QUESTION, GO_ON), (CONSENT.question, CONSENT.question)]
+)
+def test_instructions_for_the_model_are_not_read_aloud(question, heard):
+    async def sentences():
+        yield "Ten termin jest wolny. "
+        yield "Od razu użyj check_drive z tym samym imieniem. "
+
+    async def collect():
+        terms = known(agreed={(MONDAY, 10)})
+        return [text async for text in guard_terms(sentences(), terms, lambda: None, question)]
+
+    assert asyncio.run(collect()) == ["Ten termin jest wolny. ", heard + " "]
 
 
 def test_false_term_and_false_promise_give_one_question():

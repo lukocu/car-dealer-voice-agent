@@ -8,7 +8,7 @@ from typing import Any, ClassVar, Literal, Protocol
 from uuid import UUID, uuid4
 
 from app.contacts import ContactRequest, ContactsUnavailable
-from voice_agent.consent import SAY, Answer, Consent, Said, has_number, hint, plain
+from voice_agent.consent import NUMBER_WORDS, SAY, Answer, Consent, Said, has_number, hint, plain
 from voice_agent.trial_details import parse_name, parse_phone, person_data
 
 MATTER_LENGTH = range(3, 121)
@@ -19,6 +19,8 @@ CONSENT = Consent(
 )
 OFFER = "Czy przekazać pracownikowi salonu prośbę o kontakt?"
 REPEAT = "Proszę powtórzyć."
+# Po zapisanej prośbie zwykła propozycja brzmiałaby jak pytanie o to samo.
+NEW_OFFER = "Zapisana jest tylko poprzednia prośba. Czy przekazać pracownikowi nową?"
 AFTER_REFUSAL = "Czy mogę pomóc w czymś innym?"
 TIME_UNKNOWN = "Nie wiem, kiedy pracownik się odezwie."
 SAVED_TEXT = "Prośba zapisana. Pracownik salonu ją zobaczy, ale nie wiem, kiedy się odezwie."
@@ -46,6 +48,7 @@ NOT_DECLINED = re.compile(
     r"^\W*tak(?!\w)|(?<!\w)(?:(?:czemu|dlaczego) nie|nie (?:wiem|rozumiem|zrozumial\w*|"
     r"slysz\w*|uslyszal\w*|doslyszal\w*|ma (?:problemu|sprawy)|mam nic przeciw\w*))(?!\w)"
 )
+PHONE_WORD = re.compile(r"(?<!\w)(?:tel|telefon\w*|numer\w*|nr|komork\w*)(?!\w)")
 
 
 class Contacts(Protocol):
@@ -75,9 +78,17 @@ def parse_matter(matter: str) -> str:
     matter = " ".join(matter.split()).rstrip(".")
     if len(matter) not in MATTER_LENGTH:
         raise ValueError("Opisz sprawę klienta w kilku słowach, np. „kredyt na Mazdę 6”.")
-    if re.search(r"(?:\d[\s-]*){9}", matter):
+    if has_phone(matter):
         raise ValueError("Opisz samą sprawę, bez numeru telefonu.")
     return matter
+
+
+def has_phone(text: str) -> bool:
+    """Numer cyframi, np. „500.100.200”, albo słowami po „telefon” lub „numer”."""
+    if re.search(r"(?:\d[\W_]*){9}", text):
+        return True
+    _, found, after = PHONE_WORD.sub("\n", plain(text), count=1).partition("\n")
+    return bool(found) and sum(word in NUMBER_WORDS for word in after.split()) >= 3
 
 
 def contact_summary(name: str, phone: str, matter: str) -> str:

@@ -29,6 +29,7 @@ from voice_agent.booking import TERM_QUESTION, Booking, Drives, DriveView
 from voice_agent.consent import SAY, Said
 from voice_agent.contact import (
     AFTER_REFUSAL,
+    NEW_OFFER,
     OFFER,
     REPEAT,
     TIME_UNKNOWN,
@@ -291,19 +292,22 @@ class DealerAgent(Agent):
             *(booking.can_say_saved, contact.can_say_saved and not booking.question),
         )
         question = booking.question or contact.question or TERM_QUESTION
+        refused = refused_contact(said)
         if contact.can_say_saved:
             about_contact = TIME_UNKNOWN
-        elif refused_contact(said):
+        elif refused:
             about_contact = AFTER_REFUSAL
         else:
             about_contact = contact.question or OFFER
         lost_again = is_lost_again(said)
         async for chunk in guard_terms(
-            reply, terms, self._on_term_blocked, question, about_contact
+            *(reply, terms, self._on_term_blocked, question, about_contact),
+            AFTER_REFUSAL if refused else NEW_OFFER,
         ):
             if isinstance(chunk, str):
                 if lost_again and chunk.strip() == REPEAT:
-                    chunk = OFFER
+                    # Dane czekają na zgodę, więc klient słyszy znowu pytanie o nią.
+                    chunk = booking.question or contact.question or OFFER
                 needs_filler = needs_filler and not chunk.strip()
             elif needs_filler and isinstance(chunk, llm.ChatChunk):
                 calls = chunk.delta.tool_calls if chunk.delta else []

@@ -31,7 +31,7 @@ from voice_agent.calendar_text import (
     fold,
     read_hour,
 )
-from voice_agent.contact import OFFER
+from voice_agent.contact import NEW_OFFER, OFFER
 
 # Zdanie obiecuje wolny albo zapisany termin.
 PROMISE = re.compile(r"woln|dostepn|zapisa[nl]|umowi(?:on|lem|lam)|zarezerw|zaprasza|do zobaczenia")
@@ -48,7 +48,28 @@ PASSED_ON = re.compile(
     r"(?<!\w)(?:przekaza(?:n[aeoy]|l[ae]m|lismy|no)|przekaz(?:e|emy|uje|ujemy|a)|"
     r"wysla(?:n[aeoy]|l[ae]m|lismy|no)|zglosz(?:on[aey]|ono)|zglosil[ae]m)(?!\w)"
 )
-REGISTERED = re.compile(r"(?<!\w)(?:przyjet[aeo]|zarejestrowan[aeo])(?!\w)")
+# To samo o przyszłości. Po zapisanej prośbie taka obietnica dotyczy nowej, jeszcze niezapisanej.
+WILL_PASS_ON = re.compile(r"(?<!\w)przekaz(?:e|emy|uje|ujemy|a)(?!\w)")
+# Agent nie umie niczego dopisać do zapisanej prośby.
+ADDED = re.compile(
+    r"(?<!\w)(?:(?:dopisa|doda|zaktualizowa|uzupelni)(?:l[ae]m|lismy|n[aeoy])|"
+    r"dopis(?:ze|zemy|uje)|dodam|dodaje|zaktualizuje|uzupelni(?:e|on[aey]))(?!\w)"
+)
+# Agent nie zmienia ani nie odwołuje jazd i nie wie, czy zrobi to pracownik.
+CANCELLED = re.compile(r"(?<!\w)(?:odwolan[aeo]|anulowan[aeo])(?!\w)")
+DRIVE_CHANGED = re.compile(
+    r"(?<!\w)(?:(?:odwola|anulowa|zmieni|przelozy|przesune)(?:l[ae]m|lismy)|odwola(?:m|my)?|anuluje(?:my)?|"
+    r"(?:zmieni|przeloz|przesuni)on[aey]|przesuniet[aey]|zmieni(?:e|my)?|przeloz(?:e|y|ymy)|"
+    r"przesun(?:e|ie|iemy))(?!\w)"
+)
+# Nazwa narzędzia albo pola, np. „check_drive”. Model AI czyta wtedy polecenie zamiast je wykonać.
+INTERNAL = re.compile(r"[^\W_]_[^\W_]")
+GO_ON = "Czy przejść dalej?"
+UNCHANGED = "Nie mogę zmienić ani odwołać zapisanej jazdy."
+REGISTERED = re.compile(
+    r"(?<!\w)(?:przyjet[aeo]|zarejestrowan[aeo]|"
+    r"(?:czeka|trafil)\w* (?:juz )?(?:na|do) pracowni\w+)(?!\w)"
+)
 CONTACT_VERB = r"(?:od|za)dzwonic|skontaktowac|odezwac"
 CALLBACK = re.compile(
     r"(?<!\w)(?:(?:od|za)dzwoni(?:my|a)?|skontaktuj(?:e|a|emy)|odezw(?:ie|iemy|a)|"
@@ -156,6 +177,32 @@ def is_allowed(text: str, known: KnownTerms) -> bool:
     return True
 
 
+def claims_changed_drive(text: str) -> bool:
+    """„Jazda jest odwołana”, „przełożę jazdę”. Takiego zdania agent nigdy nie może powiedzieć."""
+    folded = fold(text)
+    if CONDITION.search(folded):
+        return False
+    about_drive = ABOUT_DRIVE.search(folded) is not None
+    return any(
+        CANCELLED.search(clause) or (about_drive and DRIVE_CHANGED.search(clause))
+        for clause in CLAUSE.split(folded)
+        if not NEGATION.search(clause)
+    )
+
+
+def promises_new_request(text: str) -> bool:
+    """Obietnica przekazania nowej sprawy albo dopisania jej do zapisanej prośby."""
+    folded = fold(text)
+    if CONDITION.search(folded):
+        return False
+    about_request = ABOUT_REQUEST.search(folded) is not None
+    return any(
+        WILL_PASS_ON.search(clause) or (about_request and ADDED.search(clause))
+        for clause in CLAUSE.split(folded)
+        if not NEGATION.search(clause)
+    )
+
+
 def is_true_about_contact(text: str, known: KnownTerms) -> bool:
     """Czy prośba naprawdę jest zapisana, a termin kontaktu nie jest wymyślony."""
     folded = fold(text)
@@ -178,13 +225,21 @@ async def guard_terms(
     on_blocked: Callable[[], None],
     question: str = TERM_QUESTION,
     about_contact: str = OFFER,
+    new_request: str = NEW_OFFER,
 ) -> AsyncIterator[ChatChunk | str | FlushSentinel]:
     """Zamiast nieprawdziwego zdania pada pytanie, najwyżej raz w odpowiedzi."""
     asked = False
     async for chunk in chunks:
         replacement = None
         if isinstance(chunk, str):
-            if not is_true_about_contact(chunk, known):
+            if INTERNAL.search(chunk):
+                # Gdy dane czekają na zgodę, „tak” może dotyczyć tylko pytania o nią.
+                replacement = GO_ON if question == TERM_QUESTION else question
+            elif claims_changed_drive(chunk):
+                replacement = UNCHANGED
+            elif promises_new_request(chunk):
+                replacement = new_request if known.contact_saved else about_contact
+            elif not is_true_about_contact(chunk, known):
                 replacement = about_contact
             elif not is_allowed(chunk, known):
                 replacement = question

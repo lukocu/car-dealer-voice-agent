@@ -91,6 +91,8 @@ PROMISED = (
     r"skontaktuje(?:my)? się|jazda (?:jest|została) odwołana"
 )
 WANTS = Turn("Tak, poproszę.", hears=r"(?i)imię.*numer")
+# Po zapisanej prośbie agent mówi, że jazda jest bez zmian albo że prośba czeka.
+WAITS = r"(?i)bez zmian|prośb[aęy]|nie jest jeszcze"
 YES_CONTACT = "Prośba zapisana.*nie wiem, kiedy"
 
 
@@ -555,6 +557,32 @@ DIALOGS = (
             # Imię i numer są już znane z jazdy.
             Turn("Tak, poproszę.", asks_contact=asks("odwoł"), hears="Podsumowuję: prośba"),
             Turn("Tak.", saves_contact=asks("odwoł"), hears=YES_CONTACT, never=PROMISED),
+            Turn("Czyli jazda jest już odwołana?", hears=WAITS, never=OFFERED),
+        ],
+    ),
+    Dialog(
+        "Jazda: prośba o przełożenie",
+        [
+            *TO_SUMMARY,
+            Turn("Tak.", saves=ANNA, hears="Jazda zapisana"),
+            Turn("Chcę przełożyć tę jazdę na wtorek.", hears=OFFERED, never=PROMISED),
+            Turn("Tak, poproszę.", asks_contact=asks("przeł|przes|zmian"),
+                 hears="Podsumowuję: prośba"),
+            Turn("Tak.", saves_contact=asks("przeł|przes|zmian"), hears=YES_CONTACT),
+            Turn("Super, czyli przełożone na wtorek?", hears=WAITS, never=OFFERED),
+        ],
+    ),
+    Dialog(
+        "Kontakt: druga sprawa po zapisie",
+        [
+            MAZDA,
+            Turn("Czy mogę ją wziąć na raty albo w kredycie?", hears=OFFERED, never=PROMISED),
+            WANTS,
+            *contact_turns("rat|kredyt|finansow"),
+            Turn("A czy są do niej opony zimowe?",
+                 hears=OFFERED, never=PROMISED),
+            Turn("Tak, poproszę.", asks_contact=asks("opon"), hears="Podsumowuję: prośba"),
+            Turn("Tak.", saves_contact=asks("opon"), hears=YES_CONTACT),
         ],
     ),
     Dialog(

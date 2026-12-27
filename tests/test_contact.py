@@ -148,6 +148,8 @@ def test_correction_needs_a_new_consent(desk, contacts):
         ({"matter": " "}, "sprawę"),
         ({"matter": "x" * 121}, "sprawę"),
         ({"matter": "telefon 500 100 200"}, "bez numeru"),
+        ({"matter": "kredyt, tel. 500.100.200"}, "bez numeru"),
+        ({"matter": "kredyt, telefon pięćset sto dwieście"}, "bez numeru"),
     ],
 )
 def test_wrong_details_are_not_summarized(desk, change, problem):
@@ -162,6 +164,14 @@ def test_wrong_details_are_not_summarized(desk, change, problem):
 
 def test_matter_is_one_clean_line():
     assert parse_matter("  auto\n w rozliczeniu. ") == "auto w rozliczeniu"
+
+
+@pytest.mark.parametrize(
+    "matter",
+    ["zmiana numeru telefonu", "rabat na Mazdę 6 za 86 900 zł", "telefon w sprawie jazdy o ósmej"],
+)
+def test_matter_may_have_other_numbers(matter):
+    assert parse_matter(matter) == matter
 
 
 def test_failed_save_is_repeated_with_the_same_key(desk, contacts):

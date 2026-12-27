@@ -126,7 +126,7 @@ class Booking:
         self._contact_known = False
         self._taken: list[TakenSlot] = []
         self._saved: DriveView | None = None
-        # Ostatni zapis nie udał się przez awarię bazy.
+        # Ostatni zapis się nie udał, np. ktoś zajął termin albo baza nie działa.
         self._failed = False
         # Klient odrzucił podsumowanie, więc znika z ekranu do następnego.
         self._rejected = False
@@ -258,6 +258,7 @@ class Booking:
 
         details = pending.details
         self._pending = None
+        self._failed = True
         term = term_text(details.day, details.hour)
         try:
             drive = self._drives.save(
@@ -282,7 +283,6 @@ class Booking:
                 "więcej nie można. Powiedz to. Nie proponuj innego terminu ani innego numeru."
             )
         except DrivesUnavailable:
-            self._failed = True
             return {SAY: DATABASE_ERROR}
         self._failed = False
         self._saved = DriveView(
