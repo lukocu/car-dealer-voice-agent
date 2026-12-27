@@ -147,6 +147,16 @@ uv run python -m probe.check_calendar
 
 Gdy działa strona, każda umówiona jazda pojawia się w kalendarzu zwykle w ciągu minuty. Awaria Google nie przeszkadza w umawianiu, a zaległe wpisy pojawią się po jej ustąpieniu.
 
+Zmiany w kalendarzu działają też w drugą stronę:
+
+- Przeciągnięcie wpisu zmienia termin jazdy. Musi to być pełna, wolna godzina, w której salon jest otwarty. Inaczej wpis wraca na poprzednie miejsce.
+- Usunięcie wpisu odwołuje jazdę i zwalnia godzinę. Przez minutę można je cofnąć, więc inną jazdę przenieś w to miejsce dopiero po około dwóch minutach.
+- Usunięcie wpisu jazdy, która się już odbyła, niczego nie odwołuje.
+- Program nie powiadamia klienta o zmianie. Robi to pracownik.
+- Wpisy dodane ręcznie nie tworzą jazd, a zmiana tytułu, opisu lub długości nie zmienia danych jazdy.
+
+Dane klientów w kalendarzu:
+
 - Do Google trafiają: auto, termin, imię i telefon klienta.
 - Po 7 dniach od jazdy program usuwa te dane z wpisu, także z kosza, a potem usuwa wpis. Robi to tylko wtedy, gdy strona działa.
 - Kopie wpisów i wpisy przeniesione do innego kalendarza trzeba usunąć ręcznie.

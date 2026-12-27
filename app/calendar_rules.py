@@ -32,6 +32,18 @@ class DayProblem(Enum):
     HOLIDAY = "holiday"
 
 
+class MoveProblem(Enum):
+    """Dlaczego jazda nie może przejść na termin wybrany przez pracownika."""
+
+    PAST = "past"
+    NOT_FULL_HOUR = "not_full_hour"
+    CLOSED = "closed"
+    ALL_DAY = "all_day"
+    CAR_BUSY = "car_busy"
+    CLIENT_BUSY = "client_busy"
+    FULL = "full"
+
+
 @dataclass(frozen=True)
 class TakenSlot:
     car_id: int
@@ -81,6 +93,18 @@ def opening_hours(day: date) -> range:
 
 def slot_start(day: date, hour: int) -> datetime:
     return datetime.combine(day, time(hour), TIMEZONE)
+
+
+def move_problem(starts_at: datetime, now: datetime) -> MoveProblem | None:
+    """Pracownik może wybrać też dzisiejszy termin i dalszy niż 14 dni."""
+    local = starts_at.astimezone(TIMEZONE)
+    if starts_at <= now:
+        return MoveProblem.PAST
+    if local != slot_start(local.date(), local.hour):
+        return MoveProblem.NOT_FULL_HOUR
+    if local.hour not in opening_hours(local.date()):
+        return MoveProblem.CLOSED
+    return None
 
 
 def free_hours(day: date, car_id: int, taken: Collection[TakenSlot], now: datetime) -> list[int]:

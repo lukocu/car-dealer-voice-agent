@@ -8,7 +8,15 @@ import psycopg
 from psycopg.rows import class_row
 from psycopg_pool import ConnectionPool
 
-from app.calendar_rules import DRIVES_AT_ONCE, TIMEZONE, TakenSlot, free_hours, slot_start
+from app.calendar_rules import (
+    DRIVES_AT_ONCE,
+    TIMEZONE,
+    MoveProblem,
+    TakenSlot,
+    free_hours,
+    move_problem,
+    slot_start,
+)
 from app.db import private_transaction
 
 # Dowolna stała liczba, inna niż przy zmianach tabel: zapisy jazd czekają na siebie.
@@ -50,6 +58,14 @@ class PhoneBusy(BookingRefused):
     """Ten numer ma już o tej godzinie jazdę innym autem."""
 
 
+class MoveRefused(Exception):
+    """Jazda zostaje na poprzednim terminie."""
+
+    def __init__(self, problem: MoveProblem) -> None:
+        super().__init__(problem.value)
+        self.problem = problem
+
+
 class DrivesUnavailable(Exception):
     """Baza nie odpowiada. Nie wolno mówić, że jazda jest zapisana."""
 
@@ -74,8 +90,7 @@ class DriveStore:
         """Zapisuje jazdę. Powtórzony zapis zwraca tę samą jazdę."""
         starts_at = slot_start(day, hour)
         with self._connection() as connection, connection.cursor(row_factory=class_row(Drive)) as c:
-            # Od tego miejsca do końca transakcji nikt inny nie zapisuje jazdy.
-            connection.execute("SELECT pg_advisory_xact_lock(%s)", [BOOKING_LOCK])
+            lock_bookings(connection)
             upcoming = c.execute(
                 f"SELECT {DRIVE_FIELDS} FROM trial_drives WHERE phone = %s AND starts_at > %s",
                 [phone, now],
@@ -101,12 +116,50 @@ class DriveStore:
             places = connection.execute(
                 "SELECT place FROM trial_drives WHERE starts_at = %s", [starts_at]
             )
-            place = min({*range(1, DRIVES_AT_ONCE + 1)} - {place for (place,) in places})
+            place = first_free({place for (place,) in places})
             return c.execute(
                 "INSERT INTO trial_drives (car_id, car_name, starts_at, place, client_name, phone)"
                 f" VALUES (%s, %s, %s, %s, %s, %s) RETURNING {DRIVE_FIELDS}",
                 [car_id, car[0], starts_at, place, client_name, phone],
             ).fetchone()
+
+    def move(self, drive_id: int, starts_at: datetime, now: datetime) -> bool:
+        """Zmienia termin na wybrany przez pracownika. False, gdy tej jazdy już nie ma."""
+        with self._connection() as connection:
+            lock_bookings(connection)
+            row = connection.execute(
+                "SELECT car_id, phone, starts_at FROM trial_drives WHERE id = %s", [drive_id]
+            ).fetchone()
+            if row is None:
+                return False
+            car_id, phone, current = row
+            if current == starts_at:
+                return True
+            if problem := move_problem(starts_at, now):
+                raise MoveRefused(problem)
+            others = connection.execute(
+                "SELECT car_id, phone, place FROM trial_drives WHERE starts_at = %s", [starts_at]
+            ).fetchall()
+            if any(car_id == other for other, _, _ in others):
+                raise MoveRefused(MoveProblem.CAR_BUSY)
+            if any(phone == other for _, other, _ in others):
+                raise MoveRefused(MoveProblem.CLIENT_BUSY)
+            if len(others) >= DRIVES_AT_ONCE:
+                raise MoveRefused(MoveProblem.FULL)
+            connection.execute(
+                "UPDATE trial_drives SET starts_at = %s, place = %s WHERE id = %s",
+                [starts_at, first_free({place for _, _, place in others}), drive_id],
+            )
+            return True
+
+    def cancel(self, drive_id: int, now: datetime) -> bool:
+        """Usuwa jazdę, która się jeszcze nie zaczęła."""
+        with self._connection() as connection:
+            lock_bookings(connection)
+            deleted = connection.execute(
+                "DELETE FROM trial_drives WHERE id = %s AND starts_at > %s", [drive_id, now]
+            )
+            return deleted.rowcount > 0
 
     def delete_old(self, now: datetime) -> int:
         """Usuwa jazdy, od których dnia minęło ponad 7 dni. Zwraca ich liczbę."""
@@ -115,6 +168,15 @@ class DriveStore:
             return connection.execute(
                 "DELETE FROM trial_drives WHERE starts_at < %s", [slot_start(oldest_kept, 0)]
             ).rowcount
+
+
+def lock_bookings(connection: psycopg.Connection) -> None:
+    """Od tego miejsca do końca transakcji nikt inny nie zmienia jazd."""
+    connection.execute("SELECT pg_advisory_xact_lock(%s)", [BOOKING_LOCK])
+
+
+def first_free(places: set[int]) -> int:
+    return min({*range(1, DRIVES_AT_ONCE + 1)} - places)
 
 
 def read_taken(connection: psycopg.Connection, first: date, last: date) -> list[TakenSlot]:

@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta
 import psycopg
 import pytest
 
-from app.calendar_rules import TIMEZONE, TakenSlot, slot_start
+from app.calendar_rules import TIMEZONE, MoveProblem, TakenSlot, slot_start
 from app.cars import create_pool
 from app.db import migrate, replace_cars
 from app.drives import (
@@ -14,6 +14,7 @@ from app.drives import (
     CarUnavailable,
     DriveStore,
     DrivesUnavailable,
+    MoveRefused,
     PhoneBusy,
     PhoneLimitReached,
     SlotUnavailable,
@@ -174,6 +175,108 @@ def test_new_offer_and_repeated_migration_keep_drives(store, database, sample_ca
     database.commit()
 
     assert rows(database) == before
+
+
+def test_moved_drive_frees_its_hour_and_takes_the_new_one(store, database):
+    drive = save(store)
+
+    assert store.move(drive.id, slot_start(DAY, 12), NOW)
+    assert store.move(drive.id, slot_start(DAY, 12), NOW)
+
+    assert [starts_at for _, starts_at, _, _ in rows(database)] == [slot_start(DAY, 12)]
+    save(store, hour=10, phone="500000002")
+    with pytest.raises(SlotUnavailable):
+        save(store, hour=12, phone="500000003")
+
+
+def test_drive_moves_next_to_another_one(store, database):
+    first = save(store, car_id=1, hour=10, phone="500000001")
+    second = save(store, car_id=2, hour=11, phone="500000002")
+
+    store.move(second.id, slot_start(DAY, 10), NOW)
+
+    assert {starts_at for _, starts_at, _, _ in rows(database)} == {first.starts_at}
+
+
+def test_sold_car_does_not_block_a_move(store, database):
+    drive = save(store)
+    database.execute("UPDATE cars SET status = 'sold' WHERE id = 1")
+    database.commit()
+
+    assert store.move(drive.id, slot_start(DAY, 12), NOW)
+
+
+@pytest.mark.parametrize(
+    ("day", "hour", "problem"),
+    [
+        (NOW.date(), 12, MoveProblem.PAST),
+        (NOW.date(), 13, None),
+        (date(2026, 9, 12), 12, None),
+        (date(2026, 9, 12), 13, MoveProblem.CLOSED),
+        (date(2026, 9, 13), 10, MoveProblem.CLOSED),
+        (date(2026, 12, 25), 10, MoveProblem.CLOSED),
+        (date(2026, 12, 28), 10, None),
+    ],
+)
+def test_staff_can_move_to_any_future_opening_hour(store, database, day, hour, problem):
+    drive = save(store)
+    if problem is None:
+        assert store.move(drive.id, slot_start(day, hour), NOW)
+        return
+
+    with pytest.raises(MoveRefused) as refusal:
+        store.move(drive.id, slot_start(day, hour), NOW)
+
+    assert refusal.value.problem is problem
+    assert [starts_at for _, starts_at, _, _ in rows(database)] == [drive.starts_at]
+
+
+def test_booking_and_moving_to_the_last_place_at_once(store, database):
+    for hour in range(9, 13):
+        save(store, car_id=2, hour=hour, phone=f"7000000{hour:02}")
+        drive = save(store, car_id=1, hour=hour + 4, phone=f"8000000{hour:02}")
+        barrier = threading.Barrier(2, timeout=10)
+
+        def move(drive=drive, hour=hour, barrier=barrier):
+            barrier.wait()
+            try:
+                return store.move(drive.id, slot_start(DAY, hour), NOW)
+            except MoveRefused as refusal:
+                return refusal.problem
+
+        def book(hour=hour, barrier=barrier):
+            barrier.wait()
+            try:
+                return save(store, car_id=3, hour=hour, phone=f"9000000{hour:02}")
+            except SlotUnavailable:
+                return None
+
+        with ThreadPoolExecutor(2) as executor:
+            tasks = executor.submit(move), executor.submit(book)
+            moved, booked = [task.result() for task in tasks]
+
+        assert (moved is True) != (booked is not None)
+        assert moved in (True, MoveProblem.FULL)
+
+
+def test_cancelled_drive_frees_the_hour_and_the_phone_limit(store, database):
+    drive = save(store)
+    save(store, car_id=2, hour=11)
+
+    assert store.cancel(drive.id, NOW)
+    assert not store.cancel(drive.id, NOW)
+    assert not store.move(drive.id, slot_start(DAY, 12), NOW)
+
+    save(store, car_id=1, hour=10)
+    assert len(rows(database)) == 2
+
+
+def test_drive_that_has_started_cannot_be_cancelled(store, database):
+    drive = save(store)
+
+    assert not store.cancel(drive.id, drive.starts_at)
+
+    assert len(rows(database)) == 1
 
 
 def test_drive_disappears_after_seven_days(store, database):

@@ -2,25 +2,34 @@
 
 import asyncio
 import logging
-from collections.abc import Callable
-from contextlib import AbstractContextManager
+from collections.abc import Iterator
+from contextlib import AbstractContextManager, contextmanager, suppress
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import psycopg
 from psycopg.rows import class_row
 from psycopg_pool import ConnectionPool
 
-from app.calendar_rules import TIMEZONE
+from app.calendar_rules import TIMEZONE, MoveProblem
 from app.db import private_transaction
-from app.drives import DRIVE_FIELDS, Drive
-from app.google_calendar import CalendarUnavailable, EventRefused, GoogleCalendar, open_calendar
+from app.drives import DRIVE_FIELDS, Drive, DriveStore, MoveRefused
+from app.google_calendar import (
+    CalendarUnavailable,
+    Event,
+    EventChanged,
+    EventRefused,
+    GoogleCalendar,
+    open_calendar,
+)
 from app.logs import show_info
 from voice_agent.config import ConfigError, load_calendar_settings
 
 CHECK_EVERY_S = 30
 PAUSE_AFTER_FAILURE_S = 60
 LONGEST_PAUSE_S = 600
+# Tyle czasu pracownik ma na cofnięcie przypadkowego usunięcia.
+UNDO_TIME = timedelta(minutes=1)
 
 logger = logging.getLogger(__name__)
 
@@ -30,26 +39,152 @@ class LinksUnavailable(Exception):
 
 
 @dataclass(frozen=True)
+class Link:
+    """Jazda z bazy i jej potwierdzony wpis."""
+
+    drive_id: int
+    event_id: str
+    starts_at: datetime
+    deleted_seen_at: datetime | None
+
+
+@dataclass
 class Changes:
-    added: int
-    erased: int
+    moved: int = 0
+    reverted: int = 0
+    cancelled: int = 0
+    added: int = 0
+    erased: int = 0
     # Wpisy, których Google nie przyjęło. Następne porównanie próbuje ponownie.
-    refused: int
+    refused: int = 0
+
+    def describe(self) -> str:
+        """Same liczby, np. „dodane 2, wyczyszczone 1”."""
+        counts = {
+            "przeniesione": self.moved,
+            "cofnięte": self.reverted,
+            "odwołane": self.cancelled,
+            "dodane": self.added,
+            "wyczyszczone": self.erased,
+        }
+        return ", ".join(f"{name} {count}" for name, count in counts.items() if count)
 
 
 class CalendarSync:
-    """Doprowadza kalendarz do stanu bazy. Nie trzyma transakcji podczas pytania Google."""
+    """Przenosi zmiany pracownika do bazy, a potem doprowadza kalendarz do jej stanu.
+
+    Termin w bazie zmienia się tylko tutaj, więc różnica zawsze jest zmianą
+    pracownika. Nie trzyma transakcji podczas pytania Google.
+    """
 
     def __init__(self, pool: ConnectionPool, calendar: GoogleCalendar) -> None:
         self._pool = pool
         self._calendar = calendar
+        self._drives = DriveStore(pool)
 
     def run(self, now: datetime) -> Changes:
         # Bez dostępu do kalendarza każdy wpis wygląda na usunięty, więc najpierw sprawdzamy całość.
-        self._calendar.all()
-        added = [attempt(self._add, event_id, drive) for event_id, drive in self._waiting(now)]
-        erased = [attempt(self._erase, event_id) for event_id in self._abandoned()]
-        return Changes(sum(added), sum(erased), [*added, *erased].count(False))
+        events = self._calendar.all()
+        changes = Changes()
+        self._receive(events, now, changes)
+        for event_id, drive in self._waiting(now):
+            with one_event(changes):
+                self._add(event_id, drive)
+                changes.added += 1
+        for event_id in self._abandoned():
+            with one_event(changes):
+                self._erase(event_id)
+                changes.erased += 1
+        return changes
+
+    def _receive(self, events: dict[str, Event], now: datetime, changes: Changes) -> None:
+        moves = []
+        for link in self._links():
+            with one_event(changes):
+                event = self._current(link, events.get(link.event_id), now)
+                if event is None:
+                    continue
+                if event.deleted:
+                    changes.cancelled += self._cancel(link, now)
+                    continue
+                if link.deleted_seen_at:
+                    self._remember(link, deleted_seen_at=None)
+                if event.starts_at != link.starts_at:
+                    moves.append((link, event))
+
+        for link, event, problem in self._move_all(moves, now, changes):
+            with one_event(changes):
+                self._revert(link, event, problem, now)
+                changes.reverted += 1
+
+    def _links(self) -> list[Link]:
+        with self._connection() as connection, connection.cursor(row_factory=class_row(Link)) as c:
+            return c.execute(
+                "SELECT drive_id, event_id, starts_at, deleted_seen_at"
+                " FROM calendar_events JOIN trial_drives ON id = drive_id"
+                " WHERE added_at IS NOT NULL ORDER BY drive_id"
+            ).fetchall()
+
+    def _current(self, link: Link, event: Event | None, now: datetime) -> Event | None:
+        """Aktualny wpis albo nic, gdy nie ma czego zmieniać."""
+        if event and event.deleted and link.starts_at <= now:
+            # Jazda już się odbyła, więc sprzątanie kalendarza jej nie odwołuje.
+            return None
+        if event and not event.deleted and event.starts_at == link.starts_at:
+            return event
+        # Lista mogła powstać przed ostatnią zmianą, więc przed zmianą jazdy pytamy jeszcze raz.
+        event = self._calendar.find(link.event_id)
+        if event is None:
+            # Brak wpisu to nie odwołanie. Bez powiązania jazda dostanie nowy wpis.
+            self._forget(link.event_id)
+        return event
+
+    def _cancel(self, link: Link, now: datetime) -> bool:
+        if link.deleted_seen_at is None:
+            self._remember(link, deleted_seen_at=now)
+            return False
+        return now - link.deleted_seen_at >= UNDO_TIME and self._drives.cancel(link.drive_id, now)
+
+    def _move_all(
+        self, moves: list[tuple[Link, Event]], now: datetime, changes: Changes
+    ) -> list[tuple[Link, Event, MoveProblem]]:
+        """Zwraca odrzucone. Udane przeniesienie może zwolnić miejsce dla odrzuconego wcześniej."""
+        while True:
+            refused = [
+                (link, event, problem)
+                for link, event in moves
+                if (problem := self._move(link, event, now))
+            ]
+            changes.moved += len(moves) - len(refused)
+            if len(refused) == len(moves):
+                return refused
+            moves = [(link, event) for link, event, _ in refused]
+
+    def _move(self, link: Link, event: Event, now: datetime) -> MoveProblem | None:
+        if event.starts_at is None:
+            return MoveProblem.ALL_DAY
+        try:
+            self._drives.move(link.drive_id, event.starts_at, now)
+        except MoveRefused as refusal:
+            return refusal.problem
+        self._remember(link, refused_reason=None, refused_starts_at=None, refused_at=None)
+        return None
+
+    def _revert(self, link: Link, event: Event, problem: MoveProblem, now: datetime) -> None:
+        self._remember(
+            link, refused_reason=problem.value, refused_starts_at=event.starts_at, refused_at=now
+        )
+        # Nowszą zmianę pracownika odbierze następne porównanie.
+        with suppress(EventChanged):
+            self._calendar.move(event, link.starts_at)
+
+    def _remember(self, link: Link, **fields: object) -> None:
+        names = ", ".join(f"{name} = %s" for name in fields)
+        with self._connection() as connection:
+            connection.execute(
+                f"UPDATE calendar_events SET {names} WHERE event_id = %s",
+                [*fields.values(), link.event_id],
+            )
 
     def _connection(self) -> AbstractContextManager[psycopg.Connection]:
         return private_transaction(self._pool, "Baza kalendarza", LinksUnavailable)
@@ -98,17 +233,20 @@ class CalendarSync:
 
     def _erase(self, event_id: str) -> None:
         self._calendar.erase(event_id)
+        self._forget(event_id)
+
+    def _forget(self, event_id: str) -> None:
         with self._connection() as connection:
             connection.execute("DELETE FROM calendar_events WHERE event_id = %s", [event_id])
 
 
-def attempt(change: Callable[..., None], *arguments: object) -> bool:
+@contextmanager
+def one_event(changes: Changes) -> Iterator[None]:
     """Jeden odrzucony wpis nie zatrzymuje pozostałych. Awaria całości przerywa porównanie."""
     try:
-        change(*arguments)
+        yield
     except EventRefused:
-        return False
-    return True
+        changes.refused += 1
 
 
 def describe(drive: Drive) -> tuple[str, str]:
@@ -141,8 +279,8 @@ async def keep_syncing(sync: CalendarSync) -> None:
             pause = min(max(pause * 2, PAUSE_AFTER_FAILURE_S), LONGEST_PAUSE_S)
         else:
             pause = CHECK_EVERY_S
-            if changes.added or changes.erased:
-                logger.info("Kalendarz: dodane %s, wyczyszczone %s", changes.added, changes.erased)
+            if done := changes.describe():
+                logger.info("Kalendarz: %s", done)
             if changes.refused != refused:
                 refused = changes.refused
                 logger.warning("Kalendarz: wpisy odrzucone przez Google: %s", refused)
