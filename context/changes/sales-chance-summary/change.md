@@ -1,7 +1,7 @@
 ---
 change_id: sales-chance-summary
 title: Ocena szansy na sprzedaż
-status: implemented
+status: impl_reviewed
 created: 2026-12-27
 updated: 2026-12-27
 archived_at: null

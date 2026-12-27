@@ -1,6 +1,8 @@
 import asyncio
 import json
 import logging
+import subprocess
+import sys
 import time
 from datetime import datetime, timedelta
 from types import SimpleNamespace
@@ -101,8 +103,10 @@ def test_failed_rating_is_tried_again_without_private_logs(store, database, capl
         keep_rating_until(store, model, lambda: model.calls == 1)
         assert store.get(number, now()).rating is None
         make_due(database)
-        keep_rating_until(store, model, lambda: store.get(number, now()).rating)
+        # Wpis powstaje tuż po zapisie oceny, więc czekanie na samą ocenę bywa za krótkie.
+        keep_rating_until(store, model, lambda: "oceniona" in caplog.text)
 
+    assert store.get(number, now()).rating
     assert model.calls == 2
     assert f"Rozmowa {number} oceniona, tokeny: 400 + 60" in caplog.text
     for private in ("Škody", "Zenobia", "zastanowić"):
@@ -144,6 +148,15 @@ def test_missing_settings_turn_off_only_rating(monkeypatch, caplog):
     asyncio.run(rater.rate_conversations(None))
 
     assert caplog.text.count("GOOGLE_CLOUD_PROJECT") == 1
+
+
+def test_usage_is_visible_in_server_log():
+    code = (
+        "from app import rater; rater.show_usage(); rater.show_usage();"
+        "rater.logger.info('tokeny: 400 + 60')"
+    )
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert result.stderr.count("tokeny: 400 + 60") == 1
 
 
 def start_server(monkeypatch, url):

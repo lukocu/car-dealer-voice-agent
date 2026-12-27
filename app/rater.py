@@ -32,12 +32,20 @@ async def rate_conversations(pool: ConnectionPool) -> None:
         from voice_agent.services import build_llm
 
         hide_client_data()
+        show_usage()
         async with utils.http_context.open(), build_llm(settings) as model:
             await keep_rating(ConversationStore(pool), model)
     except ConfigError as error:
         logger.error("Ocenianie rozmów wyłączone. Ustawienia: %s", error)
     except Exception as error:
         logger.error("Ocenianie rozmów wyłączone: %s", type(error).__name__)
+
+
+def show_usage() -> None:
+    """Serwer domyślnie pomija zwykłe wpisy, więc nie byłoby widać zużycia AI."""
+    logger.setLevel(logging.INFO)
+    if not logger.hasHandlers():
+        logger.addHandler(logging.StreamHandler())
 
 
 async def keep_rating(store: ConversationStore, model: "llm.LLM") -> None:

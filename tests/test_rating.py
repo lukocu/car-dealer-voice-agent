@@ -126,6 +126,65 @@ def test_amount_from_conversation_is_allowed(said):
     assert ask(talk(f"Szukam kombi {said}")).basis == GOOD["basis"]
 
 
+@pytest.mark.parametrize(
+    ("said", "sentence"),
+    [
+        ("SUV do osiemdziesięciu", "Klient szuka SUV-a do 80 000 zł."),
+        ("tak do pięćdziesiątki", "Klient ma do 50 000 zł."),
+        ("najwyżej trzydziestka", "Klient ma do 30 000 zł."),
+        ("mam dwudziestkę", "Klient ma 20 000 zł."),
+        ("do setki", "Klient ma do 100 000 zł."),
+        ("mam sto dwadzieścia", "Klient ma 120 000 zł."),
+        ("czterdzieści, pięćdziesiąt", "Klient ma od 40 000 zł do 50 000 zł."),
+        ("czterdzieści pięćdziesiąt", "Klient ma od 40 000 zł do 50 000 zł."),
+        ("rata do 800", "Klient chce ratę do 800 zł."),
+        ("rata do ośmiuset", "Klient chce ratę do 800 zł."),
+        ("wpłacę 1 500", "Klient ma 1500 zł wpłaty."),
+        ("półtora tysiąca wpłaty", "Klient ma 1500 zł wpłaty."),
+    ],
+)
+def test_amount_said_in_short_is_allowed(said, sentence):
+    assert ask(talk(said), basis=sentence, reason="not_said").basis == sentence
+
+
+@pytest.mark.parametrize(
+    ("said", "sentence"),
+    [
+        ("mam sto dwadzieścia", "Klient ma 125 000 zł."),
+        ("do osiemdziesięciu", "Klient ma do 85 000 zł."),
+        ("rata do 800", "Klient chce ratę do 900 zł."),
+        ("czterdzieści, pięćdziesiąt", "Klient ma 90 000 zł."),
+    ],
+)
+def test_amount_changed_by_ai_is_rejected(said, sentence):
+    with pytest.raises(AnswerRejected):
+        ask(talk(said), basis=sentence, reason="not_said")
+
+
+@pytest.mark.parametrize(
+    ("name", "form"),
+    [
+        ("Ewa", "Ewy"),
+        ("Ola", "Oli"),
+        ("Jan", "Janem"),
+        ("Marek", "Marka"),
+        ("Paweł", "Pawłowi"),
+        ("Beata", "Beacie"),
+        ("Monika", "Monice"),
+    ],
+)
+def test_inflected_name_is_rejected(name, form):
+    with pytest.raises(AnswerRejected):
+        ask(talk("Kombi do 40", contacts=[contact(name)]), basis=f"Auto jest dla {form}.")
+
+
+@pytest.mark.parametrize("name", ["Jan", "Ewa", "Kamil", "Marek", "Ola", "Tomasz"])
+def test_car_names_are_not_client_names(name):
+    sentence = "Klient szuka Mazdy, Kii, Opla, Audi, Forda, Toyoty lub Škody."
+    conversation = talk("Kombi do 40", contacts=[contact(name)])
+    assert ask(conversation, basis=sentence, reason="not_said").basis == sentence
+
+
 def test_sentence_is_tidied():
     assert ask(basis=" Klient szuka kombi do 40000 zł. ").basis == GOOD["basis"]
 

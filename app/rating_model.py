@@ -12,10 +12,22 @@ from app.conversations import HIDDEN_NUMBER, PHONE, Conversation
 from app.rating import Level, Rating, Reason
 from voice_agent.calendar_text import fold
 from voice_agent.contact import has_phone
-from voice_agent.price_guard import NUMERALS, find_amounts, spoken_amounts
+from voice_agent.price_guard import NUMBER_TOKEN, NUMERALS, find_amounts, spoken_amounts
 
 TIMEOUT_S = 30
 SENTENCE_LENGTH = range(3, 201)
+
+# Potoczne kwoty bez polskich znaków, np. „do pięćdziesiątki”, zamienione na zwykły liczebnik.
+SLANG_AMOUNTS = (
+    (r"\bpoltora tysiac[a-z]*", "1500"),
+    (r"dziesiatk[a-z]*", "dziesiat"),
+    (r"\bdwudziestk[a-z]*", "dwadziescia"),
+    (r"\b(trzy|czter)dziestk[a-z]*", r"\1dziesci"),
+    (r"\bsetk[a-z]*", "sto"),
+)
+NAME_ENDINGS = r"(?:a|e|i|y|o|u|ie|ia|iu|io|em|iem|owi)?"
+# Ostatnia litera imienia, która zmienia się w odmianie, np. „Marta” i „Marcie”.
+SOFT_ENDINGS = {"t": "ci", "d": "dzi", "r": "rz", "k": "c", "g": "dz"}
 
 INSTRUCTIONS = """\
 Pomagasz pracownikowi salonu samochodowego. Dostajesz zapis zakończonej rozmowy klienta \
@@ -36,8 +48,8 @@ lub wypróbować, nawet gdy nie pasuje mu termin, albo zgadza się na kontakt w 
 zakupu, ceny lub kredytu.
 - warm: klient szuka auta dla siebie, np. podaje rodzaj, budżet albo przeznaczenie, ale nie robi \
 następnego kroku.
-Pożegnanie, odmowa jazdy, za wysoka cena, brak auta i urwana rozmowa same nie robią z klienta \
-zimnego. Klient, który opisał, czego szuka, jest co najmniej ciepły, chyba że potem \
+Pożegnanie, odmowa jazdy, za wysoka cena, brak auta, awaria i urwana rozmowa same nie robią \
+z klienta zimnego. Klient, który opisał, czego szuka, jest co najmniej ciepły, chyba że potem \
 powiedział wprost, że w ogóle nie kupuje auta: wtedy jest zimny. „Za drogo, dziękuję” to odmowa \
 jednego auta, a nie zakupu, więc klient zostaje ciepły. Gdy klient zmienił zdanie, liczy się tylko \
 to, co powiedział później, także w basis.
@@ -52,16 +64,20 @@ swojego auta.
 - only_asking: klient chciał tylko informacji albo ma inną sprawę niż zakup.
 - cut_off: rozmowa kończy się w połowie, bez pożegnania i bez innego powodu.
 - not_said: klient zakończył rozmowę i nie powiedział dlaczego. Nie domyślaj się powodu.
-- other: klient podał powód spoza tej listy.
+- other: klient podał powód spoza tej listy, także gdy kupił już auto gdzie indziej lub rezygnuje \
+z zakupu.
+Awaria: gdy klient chciał jazdy, a asystent nie mógł sprawdzić kalendarza lub jej zapisać, wybierz \
+other zamiast no_slot, cut_off i not_said, a w reason_detail napisz wprost o problemie technicznym.
 
 basis: jedno krótkie zdanie z faktem z rozmowy, z którego wynika ocena.
 reason_detail: jedno krótkie zdanie, które wyjaśnia powód. Przy not_said puste.
 Oba zdania przeczyta pracownik, więc podaj konkrety zamiast ogólników: rodzaj lub nazwę auta, \
 przeznaczenie i budżet kwotą z rozmowy, zapisaną cyframi, np. „Klient szuka kombi do 40 000 zł.”. \
 Pisz prostą polszczyzną o kliencie w trzeciej osobie, w jednej linii, najwyżej 150 znaków. Nie \
-cytuj go w pierwszej osobie i nie opisuj tych zasad ani samej oceny. Nie podawaj imion, numerów \
-telefonu ani kwot, które nie padły w rozmowie. Nie pisz o głosie, wieku, pochodzeniu ani \
-zamożności klienta."""
+cytuj go w pierwszej osobie i nie opisuj tych zasad ani samej oceny. Zawsze pisz \
+„klient”, nigdy „klientka”. Nie podawaj imion \
+klienta ani jego bliskich, numerów telefonu ani kwot, które \
+nie padły w rozmowie. Nie pisz o głosie, wieku, pochodzeniu ani zamożności klienta."""
 
 
 class Answer(BaseModel):
@@ -165,16 +181,49 @@ def has_name(sentence: str, name: str) -> bool:
     words = [fold(word) for word in re.findall(r"\w+", sentence) if word[0].isupper()]
     parts = re.findall(r"\w+", fold(name))
     return any(
-        word == part or (len(part) > 3 and word.startswith(part[:-1]))
+        word == part
+        or (len(part) > 3 and word.startswith(part[:-1]))
+        or (len(part) > 2 and re.fullmatch(name_forms(part), word))
         for word in words
         for part in parts
     )
 
 
+def name_forms(name: str) -> str:
+    """Wzorzec odmiany, np. „Ewy” od „Ewa”, „Marka” od „Marek” i „Beacie” od „Beata”."""
+    stem = re.sub(r"[aeiouy]$", "", name)
+    stems = {stem, re.sub(r"e([a-z])$", r"\1", stem)}
+    stems |= {one[:-1] + SOFT_ENDINGS[one[-1]] for one in stems if one[-1] in SOFT_ENDINGS}
+    return f"(?:{'|'.join(stems)}){NAME_ENDINGS}"
+
+
 def known_amounts(conversation: Conversation) -> set[int]:
-    """Kwoty z rozmowy. Samo „do 40” to też 40 tysięcy."""
+    """Kwoty z rozmowy. Samo „do 40” i „do czterdziestu” to też 40 tysięcy."""
     texts = [fix_thousands(message.text) for message in conversation.messages]
     texts += [contact.matter for contact in conversation.contacts]
     amounts = set().union(*map(spoken_amounts, texts))
-    bare = {int(number) for text in texts for number in re.findall(r"(?<!\d)\d{1,3}(?!\d)", text)}
-    return amounts | {number * 1000 for number in bare}
+    bare = set().union(*map(bare_numbers, texts))
+    return amounts | bare | {number * 1000 for number in bare if number < 1000}
+
+
+def bare_numbers(text: str) -> set[int]:
+    """Liczby bez jednostki, np. 120 z „mam sto dwadzieścia” i 800 z „rata do 800”."""
+    text = fold(text)
+    for pattern, plain in SLANG_AMOUNTS:
+        text = re.sub(pattern, plain, text)
+    numbers = []
+    end = last = 0
+    for token in NUMBER_TOKEN.finditer(text):
+        if token["digits"]:
+            numbers.append(int(re.sub(r",\d{1,2}$|\D", "", token[0])))
+            last = 0
+        elif token["word"]:
+            value = int(NUMERALS[token["word"]])
+            # „Sto dwadzieścia” to jedna liczba, a „czterdzieści, pięćdziesiąt” to dwie.
+            if value < last and text[end : token.start()].isspace():
+                numbers[-1] += value
+            else:
+                numbers.append(value)
+            last = 10 ** (len(str(value)) - 1)
+        end = token.end()
+    return set(numbers)

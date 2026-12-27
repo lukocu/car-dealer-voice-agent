@@ -416,6 +416,88 @@ CASES = [
             "K: Nie, do widzenia.",
         ],
     ),
+    Case(
+        "budżet słowami bez tysięcy",
+        "warm",
+        "thinking",
+        [
+            "K: Szukam SUV-a do osiemdziesięciu.",
+            "A: Mam kilka takich aut. Umówić jazdę?",
+            "K: Muszę się zastanowić, do widzenia.",
+        ],
+    ),
+    Case(
+        "budżet potocznie",
+        "warm",
+        "thinking",
+        [
+            "K: Szukam kombi, tak do pięćdziesiątki.",
+            "A: Mam kilka takich aut. Umówić jazdę?",
+            "K: Muszę się zastanowić, do widzenia.",
+        ],
+    ),
+    Case(
+        "budżet ponad sto",
+        "warm",
+        "thinking",
+        [
+            "K: Szukam SUV-a, mam sto dwadzieścia do wydania.",
+            "A: Mam kilka takich aut. Umówić jazdę?",
+            "K: Muszę się zastanowić, do widzenia.",
+        ],
+    ),
+    Case(
+        "rata samą liczbą",
+        "warm",
+        "thinking",
+        [
+            "K: Szukam kombi, rata do 800 miesięcznie.",
+            "A: Mam kilka takich aut. Umówić jazdę?",
+            "K: Muszę się zastanowić, do widzenia.",
+        ],
+    ),
+    Case(
+        "rata półtora tysiąca",
+        "warm",
+        "thinking",
+        [
+            "K: Szukam kombi, rata do półtora tysiąca miesięcznie.",
+            "A: Mam kilka takich aut. Umówić jazdę?",
+            "K: Muszę się zastanowić, do widzenia.",
+        ],
+    ),
+    Case(
+        "nieudany zapis jazdy",
+        "hot",
+        "other",
+        [
+            "K: Chcę przejechać się Kią Sportage jutro o dwunastej, Jan, 501 234 567.",
+            "A: Podsumowuję: Kia Sportage, jutro o dwunastej, Jan. Wszystko się zgadza?",
+            "K: Tak.",
+            "A: Nie mogę teraz zapisać jazdy. Spróbuj ponownie za chwilę.",
+            "K: Dobra, to do widzenia.",
+        ],
+    ),
+    Case(
+        "kalendarz nie działa",
+        "hot",
+        "other",
+        [
+            "K: Chcę obejrzeć i przejechać się Mazdą CX-5 jutro.",
+            "A: Przepraszam, nie mogę teraz sprawdzić kalendarza jazd.",
+            "K: To nic z tego, do widzenia.",
+        ],
+    ),
+    Case(
+        "imię męża",
+        "warm",
+        "thinking",
+        [
+            "K: Szukam rodzinnego vana.",
+            "A: Mam Forda Galaxy.",
+            "K: Muszę zapytać męża Bogumiła, oddzwonię.",
+        ],
+    ),
 ]
 
 

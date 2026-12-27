@@ -69,9 +69,9 @@ def load_allowed_origins(env: Mapping[str, str | None] | None = None) -> frozens
 
 
 def ratings_enabled(env: Mapping[str, str | None] | None = None) -> bool:
-    """`RATE_CONVERSATIONS=0` wyłącza wysyłanie zakończonych rozmów do oceny."""
+    """Każdy wpis poza `1` wyłącza wysyłanie rozmów do oceny, także „nie” i „false”."""
     value = (read_env() if env is None else env).get("RATE_CONVERSATIONS") or ""
-    return value.strip() != "0"
+    return value.strip() in ("", "1")
 
 
 def load_settings(env: Mapping[str, str | None] | None = None) -> Settings:

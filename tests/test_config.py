@@ -58,8 +58,10 @@ def test_settings_repr_hides_key(env):
     assert "tajny-klucz" not in repr(load_settings(env))
 
 
-def test_only_zero_turns_ratings_off():
-    assert not ratings_enabled({"RATE_CONVERSATIONS": " 0 "})
+def test_any_other_value_turns_ratings_off():
+    for value in (" 0 ", "nie", "false", "off"):
+        assert not ratings_enabled({"RATE_CONVERSATIONS": value})
+    assert ratings_enabled({"RATE_CONVERSATIONS": "1"})
     assert ratings_enabled({"RATE_CONVERSATIONS": ""})
     assert ratings_enabled({})
 
