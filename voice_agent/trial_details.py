@@ -30,10 +30,14 @@ def parse_name(name: str) -> str:
     return name
 
 
-def parse_phone(phone: str) -> str:
+def phone_digits(phone: str) -> str:
+    """Same cyfry, bez polskiego numeru kierunkowego."""
     digits = re.sub(r"[^0-9]", "", phone)
-    if len(digits) == 11 and digits.startswith("48"):
-        digits = digits[2:]
+    return digits[2:] if len(digits) == 11 and digits.startswith("48") else digits
+
+
+def parse_phone(phone: str) -> str:
+    digits = phone_digits(phone)
     if len(digits) != 9:
         raise ValueError("Numer telefonu musi mieć dziewięć cyfr. Poproś o cały numer.")
     # „000 000 000” to zastępstwo wymyślone przez model AI, a nie numer.
@@ -54,9 +58,15 @@ def parse_day(day: str) -> date:
         raise ValueError("Nieprawidłowy dzień. Dopytaj, który dzień pasuje.") from None
 
 
-def parse_details(car_id: int, name: str, phone: str, day: str, hour: int) -> TrialDetails:
-    """Sprawdza dane przed podsumowaniem. Komunikaty błędów czyta model AI."""
+def parse_term(day: str, hour: int) -> date:
+    """Sprawdza dzień i godzinę. Komunikaty błędów czyta model AI."""
     parsed_day = parse_day(day)
     if not 0 <= hour <= 23:
         raise ValueError("Nieprawidłowa godzina. Dopytaj, która godzina pasuje.")
+    return parsed_day
+
+
+def parse_details(car_id: int, name: str, phone: str, day: str, hour: int) -> TrialDetails:
+    """Sprawdza dane przed podsumowaniem."""
+    parsed_day = parse_term(day, hour)
     return TrialDetails(car_id, parse_name(name), parse_phone(phone), parsed_day, hour)

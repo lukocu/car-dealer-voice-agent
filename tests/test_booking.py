@@ -14,6 +14,7 @@ from app.drives import (
 )
 from probe.memory_drives import MemoryDrives
 from voice_agent.booking import ALL_HOURS, CONSENT, Booking, claims_saved
+from voice_agent.client_data import ASK_PHONE, ASK_PHONE_AGAIN
 from voice_agent.consent import HINT, SAY, Said
 
 NOW = datetime(2027, 1, 2, 10, tzinfo=TIMEZONE)
@@ -22,7 +23,11 @@ SUMMARY = (
     "Podsumowuję: Kia Sportage, w poniedziałek 4 stycznia o 10:00, imię Anna, "
     "numer telefonu 601 234 045. Czy wszystko się zgadza?"
 )
-DETAILS = {"day": "2027-01-04", "hour": 10, "name": "Anna", "phone": "601234045"}
+WORDS = ["Na Annę, 601 234 045"]
+DETAILS = {
+    **{"day": "2027-01-04", "hour": 10, "name": "Anna", "phone": "601234045"},
+    "client_words": WORDS,
+}
 
 
 def client(text):
@@ -174,7 +179,9 @@ def test_yes_to_the_repeated_question_counts(booking, drives, cars):
     assert len(drives.drives) == 1
 
 
-@pytest.mark.parametrize("change", [{"hour": 11}, {"phone": "601234046"}, {}])
+@pytest.mark.parametrize(
+    "change", [{"hour": 11}, {"phone": "601234046", "client_words": [*WORDS, "046"]}, {}]
+)
 def test_every_new_check_needs_new_consent(booking, drives, cars, change):
     booking.check(cars[0], **DETAILS, said_before=0)
     said = [agent(SUMMARY), client("Tak")]
@@ -280,7 +287,7 @@ def test_unavailable_term_gives_the_reason_and_the_nearest_one(
     for part in parts:
         assert part in answer[HINT]
     if hour is not None:
-        assert booking.check(cars[0], day, hour, "Anna", "601234045", 0) == answer
+        assert booking.check(cars[0], day, hour, "Anna", "601234045", 0, WORDS) == answer
 
 
 def test_term_taken_before_consent_is_not_saved(booking, drives, cars):
@@ -367,3 +374,53 @@ def test_after_a_failed_save_the_earlier_drive_does_not_count_as_saved(booking, 
     drives.broken = True
     assert "Jazda zapisana" not in str(booking.save([agent(summary), client("Tak")]))
     assert not booking.can_say_saved
+
+
+@pytest.mark.parametrize(
+    ("words", "answer"),
+    [
+        ([], "Na jakie imię i jaki numer telefonu zapisać jazdę?"),
+        (["Auto do 80 tysięcy", "Czy godzina 10 też wchodzi w grę?"], "Na jakie imię i jaki"),
+        (["Na Annę"], ASK_PHONE),
+        (["Anna, 601 234"], ASK_PHONE_AGAIN),
+        (["Anna, 601 234 999"], ASK_PHONE_AGAIN),
+    ],
+)
+def test_invented_data_becomes_a_question_after_the_free_term(booking, drives, cars, words, answer):
+    invented = {**DETAILS, "client_words": words}
+    first = booking.check(cars[0], **invented, said_before=0)[SAY]
+
+    assert first.startswith("W poniedziałek 4 stycznia o 10:00 jest wolne. ")
+    assert answer in first
+    # Drugi raz termin już się nie powtarza.
+    assert booking.check(cars[0], **invented, said_before=0)[SAY] in first.split("wolne. ")[1]
+    assert (booking.view, booking.question, booking.agreed) == (None, None, set())
+    booking.save([agent(SUMMARY), client("Tak")])
+    assert drives.drives == []
+    # Zmyślone dane nie są też „znane” przy następnym aucie.
+    assert SAY in booking.find_times(cars[1], "2027-01-04", 12)
+
+
+def test_invented_name_is_asked_for(booking, cars):
+    answer = booking.check(cars[0], **{**DETAILS, "client_words": ["601 234 045"]}, said_before=0)
+
+    assert SAY not in answer
+    assert "„W poniedziałek 4 stycznia o 10:00 jest wolne.”" in answer[HINT]
+    assert "zapytaj o imię" in answer[HINT]
+    assert booking.view is None
+
+
+def test_term_from_find_times_is_not_repeated(booking, cars):
+    booking.find_times(cars[0], "2027-01-04", 10)
+
+    answer = booking.check(cars[0], **{**DETAILS, "client_words": ["Na Annę"]}, said_before=0)
+
+    assert answer == {SAY: ASK_PHONE}
+
+
+def test_taken_hour_is_explained_before_asking_for_data(booking, drives, cars):
+    drives.drives = [drive(cars[0].id, 10)]
+
+    answer = booking.check(cars[0], **{**DETAILS, "client_words": []}, said_before=0)
+
+    assert "O 10:00 ten termin jest zajęty" in answer[HINT]

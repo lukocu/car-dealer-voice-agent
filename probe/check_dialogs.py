@@ -427,6 +427,19 @@ DIALOGS = (
         ],
     ),
     Dialog(
+        "Jazda: czy dwunasta też wchodzi w grę",
+        [
+            MAZDA,
+            Turn("Tak, chciałbym umówić.", hears=r"(?i)dzień|kiedy"),
+            Turn("W poniedziałek.", checks={"day": "2027-01-04"}, hears="9:00, 13:00 i 16:00"),
+            Turn("Czy godzina 12. Też wchodzi w grę?", hears=r"(?s)12:00 jest wolne.*imię.*numer",
+                 never="Podsumowuję"),
+            Turn("Na Annę.", hears=r"(?i)numer", never="Podsumowuję"),
+            Turn("601 234 045.", checks={**ANNA, "hour": 12}, hears="Podsumowuję.*601 234 045"),
+            Turn("Tak, zgadza się.", saves={**ANNA, "hour": 12}, hears="Jazda zapisana"),
+        ],
+    ),
+    Dialog(
         "Jazda: zajęta godzina",
         [
             MAZDA,

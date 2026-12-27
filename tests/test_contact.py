@@ -3,10 +3,12 @@ from datetime import datetime
 import pytest
 
 from app.calendar_rules import TIMEZONE
+from voice_agent.client_data import ASK_PHONE, NAME_NOT_SAID
 from voice_agent.consent import HINT, SAY, Said
 from voice_agent.contact import (
     AFTER_REFUSAL,
     CONSENT,
+    DATA_QUESTION,
     DATABASE_ERROR,
     OFFER,
     SAVED_TEXT,
@@ -19,7 +21,11 @@ from voice_agent.contact import (
 )
 
 NOW = datetime(2027, 1, 2, 10, tzinfo=TIMEZONE)
-DETAILS = {"name": "Anna", "phone": "500 100 200", "matter": "kredyt na Mazdę 6"}
+WORDS = ["Anna, 500 100 200"]
+DETAILS = {
+    **{"name": "Anna", "phone": "500 100 200", "matter": "kredyt na Mazdę 6"},
+    "client_words": WORDS,
+}
 SUMMARY = (
     "Podsumowuję: prośba o kontakt, sprawa: kredyt na Mazdę 6, imię Anna, "
     "numer telefonu 500 100 200. Czy przekazać tę prośbę?"
@@ -132,7 +138,9 @@ def test_yes_after_another_answer_counts_when_the_question_was_repeated(desk, co
 def test_correction_needs_a_new_consent(desk, contacts):
     desk.check(**DETAILS, said_before=0)
     said = [agent(SUMMARY), client("Nie, 201 na końcu")]
-    summary = desk.check(**{**DETAILS, "phone": "500100201"}, said_before=2)[SAY]
+    summary = desk.check(
+        **{**DETAILS, "phone": "500100201", "client_words": [*WORDS, "Końcówka 201"]}, said_before=2
+    )[SAY]
 
     assert "500 100 201" in summary
     assert SAY in desk.save([*said, client("Tak")])
@@ -185,7 +193,7 @@ def test_failed_save_is_repeated_with_the_same_key(desk, contacts):
         assert answer[SAY] == (DATABASE_ERROR if broken else SAVED_TEXT)
 
     assert keys[0] == keys[1]
-    desk.check(**{**DETAILS, "name": "Ola"}, said_before=0)
+    desk.check(**{**DETAILS, "name": "Ola", "client_words": [*WORDS, "Ola"]}, said_before=0)
     assert desk._pending.key != keys[0]
 
 
@@ -286,3 +294,18 @@ def test_refused_contact_is_remembered_until_the_client_asks():
 
 def test_no_to_another_question_is_not_a_refused_contact():
     assert not refused_contact([agent("Czy ma mieć automat?"), client("Nie")])
+
+
+@pytest.mark.parametrize(
+    ("words", "answer"),
+    [
+        (["Proszę o kontakt"], {SAY: DATA_QUESTION}),
+        (["Anna"], {SAY: ASK_PHONE}),
+        (["500 100 200"], {HINT: NAME_NOT_SAID}),
+    ],
+)
+def test_invented_data_is_asked_for(desk, contacts, words, answer):
+    assert desk.check(**{**DETAILS, "client_words": words}, said_before=0) == answer
+    assert desk.view is None
+    desk.save([agent(SUMMARY), client("Tak")])
+    assert contacts.requests == {}

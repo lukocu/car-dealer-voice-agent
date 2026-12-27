@@ -467,8 +467,7 @@ class DealerAgent(Agent):
             phone: Cały numer telefonu, dziewięć cyfr.
         """
         car = self._car_to_drive(car_id)
-        said_before = len(self._said())
-        data = (car, day, hour, name, phone, said_before)
+        data = (car, day, hour, name, phone, *self._so_far())
         return await self._run(self._booking.check, *data, instead_of=self._contact)
 
     @function_tool
@@ -486,7 +485,7 @@ class DealerAgent(Agent):
             phone: Cały numer telefonu, dziewięć cyfr.
             matter: O co klient prosi, w kilku słowach z tej rozmowy, np. „kredyt na Mazdę 6”.
         """
-        data = (name, phone, matter, len(self._said()))
+        data = (name, phone, matter, *self._so_far())
         return await self._run(self._contact.check, *data, instead_of=self._booking)
 
     @function_tool
@@ -521,6 +520,11 @@ class DealerAgent(Agent):
 
     def _said(self) -> list[Said]:
         return to_said(self.chat_ctx)
+
+    def _so_far(self) -> tuple[int, list[str]]:
+        """Długość rozmowy i wypowiedzi klienta."""
+        said = self._said()
+        return len(said), [one.text for one in said if one.by_client]
 
     def _show_details(self) -> None:
         views = [view for view in (self._booking.view, self._contact.view) if view]

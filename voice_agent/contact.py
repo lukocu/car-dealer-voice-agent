@@ -8,6 +8,7 @@ from typing import Any, ClassVar, Literal, Protocol
 from uuid import UUID, uuid4
 
 from app.contacts import ContactRequest, ContactsUnavailable
+from voice_agent.client_data import ask_for_missing
 from voice_agent.consent import NUMBER_WORDS, SAY, Answer, Consent, Said, has_number, hint, plain
 from voice_agent.trial_details import parse_name, parse_phone, person_data
 
@@ -18,6 +19,7 @@ CONSENT = Consent(
     about=frozenset(("prosbe", "prosba", "sprawe", "o", "kontakt", "pracownikowi")),
 )
 OFFER = "Czy przekazać pracownikowi salonu prośbę o kontakt?"
+DATA_QUESTION = "Na jakie imię i jaki numer telefonu przekazać prośbę?"
 REPEAT = "Proszę powtórzyć."
 # Po zapisanej prośbie zwykła propozycja brzmiałaby jak pytanie o to samo.
 NEW_OFFER = "Zapisana jest tylko poprzednia prośba. Czy przekazać pracownikowi nową?"
@@ -203,10 +205,17 @@ class ContactDesk:
         """Klient przeszedł do jazdy. Prośba będzie potrzebować nowego podsumowania."""
         self._pending = None
 
-    def check(self, name: str, phone: str, matter: str, said_before: int) -> dict[str, Any]:
-        """Sprawdza dane i układa podsumowanie. Wcześniejsza zgoda przestaje działać."""
+    def check(
+        self, name: str, phone: str, matter: str, said_before: int, client_words: Sequence[str]
+    ) -> dict[str, Any]:
+        """Sprawdza dane i układa podsumowanie. Wcześniejsza zgoda przestaje działać.
+
+        Imię i numer muszą być w `client_words`, czyli w wypowiedziach klienta.
+        """
         self._pending = None
         self._rejected = False
+        if missing := ask_for_missing(name, phone, client_words, DATA_QUESTION):
+            return missing
         try:
             details = (parse_name(name), parse_phone(phone), parse_matter(matter))
         except ValueError as error:

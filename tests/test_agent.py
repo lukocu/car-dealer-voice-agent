@@ -365,9 +365,17 @@ def test_false_saved_becomes_a_question_about_saving(monkeypatch, cars):
     assert replies[1] == "Biały. Czy zapisać tę jazdę?"
 
 
+async def after_client_data(agent, check):
+    """Sprawdzenie danych, które klient wcześniej podał."""
+    chat = llm.ChatContext.empty()
+    chat.add_message(role="user", content="Anna, 601 234 045")
+    await agent.update_chat_ctx(chat)
+    return await check
+
+
 def test_yes_during_the_summary_repeats_it_without_the_model(monkeypatch, cars):
     agent, _ = booking_agent(cars)
-    asyncio.run(agent.check_drive(**DRIVE))
+    asyncio.run(after_client_data(agent, agent.check_drive(**DRIVE)))
     chat = llm.ChatContext.empty()
     chat.add_message(role="assistant", content="Podsumowuję: Kia Sportage, w")
     chat.add_message(role="user", content="Tak, tak, jasne.")
@@ -487,7 +495,7 @@ def test_client_data_never_reaches_info_logs(monkeypatch, cars, caplog):
             agent,
             ("Na Annę", tool_call_chunk("check_drive", **wrong), "Proszę powtórzyć."),
             ("Na Annę", tool_call_chunk("check_drive", **unknown), "Które auto?"),
-            ("Na Annę", tool_call_chunk("check_drive", **DRIVE)),
+            ("Na Annę, 601 234 045", tool_call_chunk("check_drive", **DRIVE)),
             ("Tak", tool_call_chunk("save_drive")),
             ("Proszę o kontakt", tool_call_chunk("check_contact", **long_matter), "Słucham?"),
             ("W sprawie kredytu", tool_call_chunk("check_contact", **CONTACT)),
@@ -601,7 +609,7 @@ def test_button_drops_the_summary_even_when_it_is_just_being_made(monkeypatch, c
         return taken(*days)
 
     async def scenario(session):
-        await agent.check_drive(**DRIVE)
+        await after_client_data(agent, agent.check_drive(**DRIVE))
         assert views[-1].state == "to_confirm"
         await agent.start_booking(1)
         assert views[-1] is None
@@ -731,7 +739,7 @@ def test_model_cannot_ask_to_repeat_after_a_tool_result(monkeypatch, cars):
 def test_one_yes_saves_only_the_last_summary(monkeypatch, cars, drive_last):
     contacts, views = MemoryContacts(), []
     agent, drives = booking_agent(cars, views.append, contacts)
-    checks = [CHECK_CONTACT, ("Jazda", tool_call_chunk("check_drive", **DRIVE))]
+    checks = [CHECK_CONTACT, ("Jazda. Anna, 601 234 045", tool_call_chunk("check_drive", **DRIVE))]
     question = "Czy zapisać tę jazdę?" if drive_last else "Czy przekazać tę prośbę?"
 
     talk(
@@ -755,7 +763,7 @@ def test_refused_request_brings_the_saved_drive_back(monkeypatch, cars):
     replies = talk(
         monkeypatch,
         agent,
-        ("Jazda", tool_call_chunk("check_drive", **DRIVE)),
+        ("Jazda. Anna, 601 234 045", tool_call_chunk("check_drive", **DRIVE)),
         ("Tak", tool_call_chunk("save_drive")),
         CHECK_CONTACT,
         ("Nie, dziękuję", "Rozumiem. Pracownik zadzwoni jutro."),
@@ -779,7 +787,7 @@ def test_newest_saved_thing_stays_on_the_screen(monkeypatch, cars):
         agent,
         CHECK_CONTACT,
         ("Tak", tool_call_chunk("save_contact")),
-        ("Jazda", tool_call_chunk("check_drive", **DRIVE)),
+        ("Jazda. Anna, 601 234 045", tool_call_chunk("check_drive", **DRIVE)),
         ("Tak", tool_call_chunk("save_drive")),
     )
 
@@ -795,7 +803,7 @@ def test_button_sets_the_request_aside(cars):
     agent, _ = booking_agent(cars, views.append, contacts)
 
     async def scenario(session):
-        await agent.check_contact(**CONTACT)
+        await after_client_data(agent, agent.check_contact(**CONTACT))
         await agent.start_booking(1)
         assert views[-1] is None
         assert "Żadna prośba nie czeka" in await agent.save_contact()
@@ -806,12 +814,35 @@ def test_button_sets_the_request_aside(cars):
 
 def test_yes_during_the_request_summary_repeats_it(monkeypatch, cars):
     agent, _ = booking_agent(cars)
-    asyncio.run(agent.check_contact(**CONTACT))
+    asyncio.run(after_client_data(agent, agent.check_contact(**CONTACT)))
     chat = llm.ChatContext.empty()
     chat.add_message(role="assistant", content="Podsumowuję: prośba o")
     chat.add_message(role="user", content="Tak.")
 
     assert run_reply(monkeypatch, agent, chat, "kontakt.") == [CONTACT_SUMMARY]
+
+
+def test_invented_data_never_becomes_a_summary(monkeypatch, cars):
+    contacts, views = MemoryContacts(), []
+    agent, drives = booking_agent(cars, views.append, contacts)
+
+    replies = talk(
+        monkeypatch,
+        agent,
+        # Dane z wypowiedzi agenta też się nie liczą.
+        ("Co mam podać?", "Na przykład Anna."),
+        ("Czy godzina 12. Też wchodzi w grę?", tool_call_chunk("check_drive", **DRIVE)),
+        ("Tak, zgadza się.", tool_call_chunk("save_drive"), "Słucham?"),
+        ("Proszę o kontakt", tool_call_chunk("check_contact", **CONTACT)),
+    )
+
+    assert replies[0] == "Na przykład Anna."
+    assert replies[1] == (
+        "W poniedziałek 4 stycznia o 10:00 jest wolne. "
+        "Na jakie imię i jaki numer telefonu zapisać jazdę?"
+    )
+    assert replies[3] == "Na jakie imię i jaki numer telefonu przekazać prośbę?"
+    assert (views, drives.drives, contacts.requests) == ([], [], {})
 
 
 def test_promise_of_a_call_becomes_an_offer(monkeypatch):

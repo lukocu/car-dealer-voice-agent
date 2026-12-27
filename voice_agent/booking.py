@@ -26,11 +26,19 @@ from app.drives import (
     SlotUnavailable,
 )
 from voice_agent.calendar_text import day_text, fold, hours_text, term_text
+from voice_agent.client_data import ask_for_missing
 from voice_agent.consent import HINT, SAY, Answer, Consent, Said, hint
-from voice_agent.trial_details import TrialDetails, parse_day, parse_details, person_data
+from voice_agent.trial_details import (
+    TrialDetails,
+    parse_day,
+    parse_details,
+    parse_term,
+    person_data,
+)
 
 ALL_HOURS = "wszystkie_wolne_godziny"
 TERM_QUESTION = "Który dzień Państwu pasuje?"
+DATA_QUESTION = "Na jakie imię i jaki numer telefonu zapisać jazdę?"
 CONSENT = Consent(
     question="Czy zapisać tę jazdę?",
     orders=frozenset(("zapisac", "zapisz", "zapisujemy", "zapisuj")),
@@ -124,6 +132,8 @@ class Booking:
         self._clock = clock
         self._pending: Pending | None = None
         self._contact_known = False
+        # O tym wolnym terminie klient już słyszał, więc nie trzeba go powtarzać.
+        self._told_free: tuple[int, date, int] | None = None
         self._taken: list[TakenSlot] = []
         self._saved: DriveView | None = None
         # Ostatni zapis się nie udał, np. ktoś zajął termin albo baza nie działa.
@@ -194,31 +204,42 @@ class Booking:
                         "Ten termin jest wolny. Od razu użyj check_drive z tym samym imieniem i "
                         "numerem telefonu co poprzednio, chyba że klient poda inne."
                     )
-                return {
-                    SAY: f"{sentence(term_text(wanted, hour))} jest wolne. "
-                    "Na jakie imię i jaki numer telefonu zapisać jazdę?"
-                }
+                self._told_free = (car.id, wanted, hour)
+                return {SAY: f"{sentence(term_text(wanted, hour))} jest wolne. {DATA_QUESTION}"}
             return self._other_times(car, wanted, hour, free)
         except DrivesUnavailable:
             return {SAY: DATABASE_ERROR}
 
     def check(
-        self, car: Car, day: str, hour: int, name: str, phone: str, said_before: int
+        self,
+        car: Car,
+        day: str,
+        hour: int,
+        name: str,
+        phone: str,
+        said_before: int,
+        client_words: Sequence[str],
     ) -> dict[str, Any]:
-        """Sprawdza komplet danych i układa podsumowanie. Wcześniejsza zgoda przestaje działać."""
+        """Sprawdza komplet danych i układa podsumowanie. Wcześniejsza zgoda przestaje działać.
+
+        Imię i numer muszą być w `client_words`, czyli w wypowiedziach klienta.
+        """
         self._pending = None
         self._rejected = False
         self._waiting_for_day = False
         try:
-            details = parse_details(car.id, name, phone, self._with_right_year(day), hour)
+            wanted = parse_term(self._with_right_year(day), hour)
         except ValueError as error:
             return hint(str(error))
         try:
-            free = self._free_hours(car, details.day)
+            free = self._free_hours(car, wanted)
             if hour not in free:
-                return self._other_times(car, details.day, hour, free)
+                return self._other_times(car, wanted, hour, free)
         except DrivesUnavailable:
             return {SAY: DATABASE_ERROR}
+        if missing := ask_for_missing(name, phone, client_words, DATA_QUESTION):
+            return self._with_free_term(missing, car, wanted, hour)
+        details = parse_details(car.id, name, phone, str(wanted), hour)
         self._pending = Pending(car, details, said_before)
         self._contact_known = True
         self.agreed.add((details.day, hour))
@@ -289,6 +310,18 @@ class Booking:
             *("saved", drive.car_id, drive.car_name, sentence(term), drive.client_name)
         )
         return {SAY: saved_text(drive.car_name, term)}
+
+    def _with_free_term(
+        self, answer: dict[str, Any], car: Car, day: date, hour: int
+    ) -> dict[str, Any]:
+        """Klient mógł właśnie pytać o tę godzinę, więc najpierw słyszy, że jest wolna."""
+        if self._told_free == (car.id, day, hour):
+            return answer
+        self._told_free = (car.id, day, hour)
+        free = f"{sentence(term_text(day, hour))} jest wolne."
+        if SAY in answer:
+            return {SAY: f"{free} {answer[SAY]}"}
+        return hint(f"Najpierw powiedz: „{free}” {answer[HINT]}")
 
     def _with_right_year(self, day: str) -> str:
         """Pod koniec roku model AI podaje czasem zły rok, np. przy „30 grudnia”.
