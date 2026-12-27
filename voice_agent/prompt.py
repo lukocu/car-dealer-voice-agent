@@ -7,6 +7,9 @@ from voice_agent.services import CAR_NAMES
 GREETING = "Dzień dobry, tu asystent AI salonu samochodowego. Jakiego auta Państwo szukają?"
 # Klient słyszy to od razu, zanim program przeszuka ofertę.
 FILLER = "Już sprawdzam."
+LAST_MINUTE = "Została nam niecała minuta rozmowy."
+TIME_IS_UP = "Czas rozmowy dobiegł końca."
+GOODBYE = "Dziękuję za rozmowę i do widzenia."
 
 WEEKS = ("ten tydzień", "przyszły tydzień", "za dwa tygodnie")
 

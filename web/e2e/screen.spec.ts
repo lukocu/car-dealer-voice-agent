@@ -135,6 +135,15 @@ for (const [state, texts, main] of STATES) {
   });
 }
 
+test("koniec z powodu limitu czasu ma wyjaśnienie", async ({ page, show }) => {
+  await show({ state: "ended", endReason: "time_limit", cars: CARS, captions: TALK });
+  const notice = page.locator(".notice");
+  await expect(notice.getByText("Rozmowa zakończona")).toBeInViewport({ ratio: 1 });
+  await expect(notice.getByText("Jedna rozmowa może trwać najwyżej 15 minut.")).toBeInViewport({ ratio: 1 });
+  await expect(button(page, "Zacznij nową rozmowę")).toBeInViewport({ ratio: 1 });
+  await expectGoodScreen(page);
+});
+
 const { phone: _, ...DRIVE_FIELDS } = DRIVE;
 const SAVED: Details = { ...DRIVE_FIELDS, state: "saved" };
 const { phone: __, ...CONTACT_FIELDS } = CONTACT;

@@ -9,8 +9,14 @@ import {
   RoomEvent,
   type TextStreamReader,
 } from "livekit-client";
-import { parseCars } from "./cars.ts";
-import { type Conversation, type ConversationState, ViewStore, withCaption } from "./conversation.ts";
+import { isObject, parseCars } from "./cars.ts";
+import {
+  type Conversation,
+  type ConversationState,
+  type ConversationView,
+  ViewStore,
+  withCaption,
+} from "./conversation.ts";
 import { parseDetails } from "./details.ts";
 
 // Tyle strona czeka na agenta na początku i gdy zniknie z pokoju.
@@ -31,6 +37,15 @@ async function requestSession(): Promise<{ url: string; token: string }> {
   const { server_url: url, participant_token: token } = await response.json();
   if (typeof url !== "string" || typeof token !== "string") throw new Error("Zła odpowiedź serwera");
   return { url, token };
+}
+
+function isTimeLimit(payload: string): boolean {
+  try {
+    const message: unknown = JSON.parse(payload);
+    return isObject(message) && message.reason === "time_limit";
+  } catch {
+    return false;
+  }
 }
 
 const REFUSED = "NotAllowedError";
@@ -82,7 +97,7 @@ export class LiveKitConversation extends ViewStore implements Conversation {
       microphone?.stop();
       const microphoneFailed = FAILED.includes(errorName(error));
       const denied = microphoneFailed || errorName(error) === REFUSED;
-      this.#finish(room, denied ? "denied" : "error", microphoneFailed);
+      this.#finish(room, denied ? "denied" : "error", { microphoneFailed });
     }
   };
 
@@ -131,6 +146,11 @@ export class LiveKitConversation extends ViewStore implements Conversation {
     });
     room.registerRpcMethod("showDetails", async ({ payload }) => {
       if (!this.#readDetails(room, payload)) throw new Error("Nieprawidłowe dane do sprawdzenia");
+      return "ok";
+    });
+    room.registerRpcMethod("endConversation", async ({ payload }) => {
+      if (!isTimeLimit(payload)) throw new Error("Nieznany powód końca");
+      this.#finish(room, "ended", { endReason: "time_limit" });
       return "ok";
     });
     room
@@ -243,12 +263,16 @@ export class LiveKitConversation extends ViewStore implements Conversation {
   }
 
   /** Pierwszy powód końca wygrywa. */
-  #finish(room: Room, state: "ended" | "error" | "denied", microphoneFailed = false): void {
+  #finish(
+    room: Room,
+    state: "ended" | "error" | "denied",
+    why: Partial<Pick<ConversationView, "microphoneFailed" | "endReason">> = {},
+  ): void {
     if (this.#room !== room) return;
     this.#room = null;
     this.#microphone = null;
     window.clearTimeout(this.#agentTimer);
-    this.update({ state, microphoneFailed, muted: false, audioBlocked: false });
+    this.update({ state, ...why, muted: false, audioBlocked: false });
     void room.disconnect();
   }
 }

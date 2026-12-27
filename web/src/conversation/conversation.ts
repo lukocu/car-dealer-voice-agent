@@ -66,12 +66,17 @@ export type Contact = Checked<ContactFields>;
 /** Jazda próbna albo prośba o kontakt: na ekranie jest najwyżej jedna z nich. */
 export type Details = Drive | Contact;
 
+/** Powód końca, który podał agent. */
+export type EndReason = "time_limit";
+
 /** To, co widać na ekranie. Każda zmiana tworzy nowy obiekt. */
 export interface ConversationView {
   state: ConversationState;
   muted: boolean;
   /** W stanie `denied`: zgoda nie pomoże, bo mikrofonu brakuje albo nie działa. */
   microphoneFailed: boolean;
+  /** W stanie `ended`: `null`, gdy rozmowę skończył klient. */
+  endReason: EndReason | null;
   /** Przeglądarka czeka na kliknięcie, zanim puści głos agenta. */
   audioBlocked: boolean;
   captions: readonly Caption[];
@@ -102,6 +107,7 @@ export const EMPTY_VIEW: ConversationView = {
   state: "start",
   muted: false,
   microphoneFailed: false,
+  endReason: null,
   audioBlocked: false,
   captions: [],
   cars: [],

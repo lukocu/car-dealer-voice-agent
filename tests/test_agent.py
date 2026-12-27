@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import get_args
 
 import pytest
-from livekit.agents import Agent, AgentSession, FlushSentinel, llm
+from livekit.agents import Agent, AgentSession, FlushSentinel, StopResponse, llm
 from livekit.agents.llm import ToolError
 
 from app.calendar_rules import TIMEZONE
@@ -22,12 +22,13 @@ from app.cars import (
     SearchResult,
 )
 from app.db import read_offer
+from app.drives import DrivesUnavailable
 from probe.memory_drives import MemoryDrives
 from voice_agent import agent as agent_module
 from voice_agent.agent import DealerAgent
 from voice_agent.booking import TERM_QUESTION
 from voice_agent.config import PROJECT_ROOT
-from voice_agent.consent import SAY
+from voice_agent.consent import SAY, Said
 from voice_agent.contact import AFTER_REFUSAL, NEW_OFFER, OFFER, TIME_UNKNOWN, MemoryContacts
 from voice_agent.private_logs import HIDDEN, hide_client_data, hide_private_fields
 from voice_agent.prompt import FILLER, GREETING, LOST_RULE, build_instructions
@@ -851,3 +852,160 @@ def test_promise_of_a_call_becomes_an_offer(monkeypatch):
     chat.add_message(role="user", content="Chcę negocjować")
 
     assert run_reply(monkeypatch, agent, chat, "Przekażę to do salonu.") == [OFFER]
+
+
+WARNING = "Została nam niecała minuta rozmowy."
+FAREWELL = "Czas rozmowy dobiegł końca. {}Dziękuję za rozmowę i do widzenia."
+
+
+def last_words(monkeypatch, agent, *turns, warn=False):
+    """Rozmowa zakończona pożegnaniem. Zwraca ostatnią wypowiedź agenta."""
+    steps = []
+
+    async def reply(*_):
+        yield steps.pop(0)
+
+    monkeypatch.setattr(Agent.default, "llm_node", reply)
+
+    async def scenario(session):
+        for says, *chunks in turns:
+            steps[:] = chunks
+            await session.run(user_input=says)
+        if warn:
+            agent.warn_about_end(must_be_heard=False)
+            while WARNING not in " ".join(spoken(agent)):
+                await asyncio.sleep(0.001)
+        else:
+            await agent.say_goodbye()
+        return spoken(agent)[-1]
+
+    return in_session(agent, scenario)
+
+
+ASK_DRIVE = ("Na Annę, 601 234 045", tool_call_chunk("check_drive", **DRIVE))
+REJECT_DRIVE = ("Nie, inaczej", tool_call_chunk("save_drive"), "Co poprawić?")
+SAVE_DRIVE = ("Tak", tool_call_chunk("save_drive"))
+SAVE_CONTACT = ("Tak", tool_call_chunk("save_contact"))
+
+
+@pytest.mark.parametrize(
+    ("turns", "question"),
+    [
+        ([], ""),
+        ([ASK_DRIVE], " Czy zapisać tę jazdę?"),
+        ([CHECK_CONTACT], " Czy przekazać tę prośbę?"),
+        ([ASK_DRIVE, REJECT_DRIVE], ""),
+        ([ASK_DRIVE, SAVE_DRIVE], ""),
+    ],
+)
+def test_warning_repeats_the_question_about_waiting_data(monkeypatch, cars, turns, question):
+    agent, _ = booking_agent(cars)
+    assert last_words(monkeypatch, agent, *turns, warn=True) == WARNING + question
+
+
+def test_yes_after_the_warning_still_saves_the_drive(monkeypatch, cars):
+    agent, drives = booking_agent(cars)
+    last_words(monkeypatch, agent, ASK_DRIVE, warn=True)
+    said = [*agent._said(), Said(True, "Dobrze")]
+
+    assert agent._booking.save(said)[SAY].startswith("Jazda zapisana")
+    assert len(drives.drives) == 1
+
+
+@pytest.mark.parametrize(
+    ("turns", "result"),
+    [
+        ([], ""),
+        ([ASK_DRIVE], "Jazda nie została zapisana. "),
+        ([CHECK_CONTACT], "Prośba nie została zapisana. "),
+        ([ASK_DRIVE, REJECT_DRIVE], ""),
+        ([ASK_DRIVE, SAVE_DRIVE], "Jazda jest zapisana. "),
+        ([CHECK_CONTACT, SAVE_CONTACT], "Prośba jest zapisana. "),
+        ([ASK_DRIVE, SAVE_DRIVE, ("Dziękuję", "Czy coś jeszcze?")], ""),
+        ([ASK_DRIVE, SAVE_DRIVE, CHECK_CONTACT], "Prośba nie została zapisana. "),
+    ],
+)
+def test_goodbye_tells_the_truth_about_the_data(monkeypatch, cars, turns, result):
+    agent, _ = booking_agent(cars)
+    assert last_words(monkeypatch, agent, *turns) == FAREWELL.format(result)
+
+
+@pytest.mark.parametrize("works", [True, False])
+def test_goodbye_waits_for_a_save_in_progress(monkeypatch, cars, works):
+    views = []
+    agent, drives = booking_agent(cars, views.append)
+    saving, go_on = threading.Event(), threading.Event()
+    save = drives.save
+
+    def slow_save(*data):
+        saving.set()
+        assert go_on.wait(5)
+        if not works:
+            raise DrivesUnavailable
+        return save(*data)
+
+    monkeypatch.setattr(drives, "save", slow_save)
+
+    async def scenario(session):
+        await after_client_data(agent, agent.check_drive(**DRIVE))
+        history = agent.chat_ctx.copy()
+        history.add_message(role="assistant", content=agent._booking._pending.summary)
+        history.add_message(role="user", content="Tak")
+        await agent.update_chat_ctx(history)
+        tool = asyncio.create_task(agent.save_drive())
+        await asyncio.to_thread(saving.wait, 5)
+        # Przerwana wypowiedź anuluje narzędzie, ale zapis w bazie trwa.
+        tool.cancel()
+        goodbye = asyncio.create_task(agent.say_goodbye())
+        await asyncio.sleep(0.05)
+        assert not goodbye.done()
+        assert "Czas rozmowy" not in " ".join(spoken(agent))
+        go_on.set()
+        await goodbye
+        return spoken(agent)[-1]
+
+    result = "Jazda jest zapisana. " if works else "Jazda nie została zapisana. "
+    assert in_session(agent, scenario) == FAREWELL.format(result)
+    assert len(drives.drives) == works
+    assert (views[-1].state if views[-1] else None) == ("saved" if works else None)
+
+
+def test_nothing_new_is_accepted_after_goodbye_starts(monkeypatch, cars):
+    agent, drives = booking_agent(cars)
+
+    async def scenario(session):
+        await after_client_data(agent, agent.check_drive(**DRIVE))
+        agent._ending = True
+        assert not await agent.start_booking(1)
+        for step in (agent.save_drive(), agent.save_contact(), agent.check_contact(**CONTACT)):
+            with pytest.raises(StopResponse):
+                await step
+        assert [chunk async for chunk in agent.llm_node(agent.chat_ctx, [], None)] == []
+
+    in_session(agent, scenario)
+    assert drives.drives == []
+
+
+def test_goodbye_wins_with_a_button_pressed_just_before(cars):
+    agent, _ = booking_agent(cars)
+
+    async def scenario(session):
+        pressed = asyncio.create_task(agent.start_booking(1))
+        await asyncio.sleep(0)
+        await agent.say_goodbye()
+        assert not await pressed
+        assert QUESTION not in spoken(agent)
+
+    in_session(agent, scenario)
+
+
+def test_button_interrupts_a_warning_that_the_client_cannot(cars):
+    agent, _ = booking_agent(cars)
+
+    async def scenario(session):
+        agent.warn_about_end(must_be_heard=True)
+        assert await agent.start_booking(1)
+        await question_end(agent)
+        assert spoken(agent)[-1] == QUESTION
+
+    in_session(agent, scenario)

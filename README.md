@@ -183,6 +183,7 @@ uv run python -m voice_agent.main dev --log-level info
 4. Otwórz http://127.0.0.1:8000 i wybierz „Zacznij rozmowę”.
 
 - Zamknięcie strony kończy rozmowę od razu. Po zerwaniu internetu agent czeka na powrót 60 s.
+- Rozmowa trwa najwyżej 15 minut. Minutę przed końcem agent o tym uprzedza, a na koniec się żegna. Próby w terminalu nie mają limitu.
 - Dźwięk nie jest nagrywany. Tekst zostaje tylko na tym komputerze, jak w rozmowie w terminalu.
 - Strona działa tylko na tym komputerze. Inne adresy strony dopisuje się w `ALLOWED_ORIGINS`.
 - Pomiar 10 rozmów według scenariusza opisuje [probe/browser-script.md](probe/browser-script.md).

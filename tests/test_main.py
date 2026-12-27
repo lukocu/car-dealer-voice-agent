@@ -73,6 +73,26 @@ def test_agent_does_not_wait_forever_for_a_client_who_left_early():
     assert main.CLIENT_ABSENCE_LIMIT_S == 60
 
 
+@pytest.mark.parametrize("answers", [True, False])
+def test_forced_end_deletes_the_room_and_does_not_wait_for_it_long(monkeypatch, answers):
+    monkeypatch.setattr(main, "ROOM_DELETION_LIMIT_S", 0.05)
+    log = []
+
+    async def run():
+        deleted = asyncio.Future()
+        if answers:
+            deleted.set_result(None)
+
+        def delete_room():
+            log.append("pokój")
+            return deleted
+
+        await main.force_end(SimpleNamespace(delete_room=delete_room, shutdown=log.append))
+
+    asyncio.run(asyncio.wait_for(run(), 1))
+    assert log == ["pokój", "limit czasu"]
+
+
 def test_agent_has_the_name_from_the_token():
     assert main.server._agent_name == "car-dealer"
 
@@ -173,6 +193,8 @@ def test_entrypoint_never_records_audio_and_saves_text_unless_disabled(
     cleaned = []
     monkeypatch.setattr(main, "clean_up", lambda *arguments: cleaned.append(arguments))
     monkeypatch.setattr(main, "build_session", lambda *_: FakeSession())
+    limited = []
+    monkeypatch.setattr(main, "limit_time", lambda _, agent, *__: limited.append(agent))
     context = FakeContext()
     opened = []
     message = ChatMessage(role="user", content=["Dzień dobry"])
@@ -194,6 +216,8 @@ def test_entrypoint_never_records_audio_and_saves_text_unless_disabled(
     assert context.connected is not in_console
     methods = ["getCurrentCars", "getCurrentDetails", "bookDrive"]
     assert context.room.methods == ([] if in_console else methods)
+    # Limit długości ma każda rozmowa w przeglądarce, a próba w terminalu żadnego.
+    assert [type(agent) for agent in limited] == ([] if in_console else [DealerAgent])
     assert opened == [True]
     assert not offers[0].is_open
     assert cleaned == [("pula", tmp_path)]

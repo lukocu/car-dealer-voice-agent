@@ -1,4 +1,4 @@
-"""Wymiana danych ze stroną klienta: karty aut, dane do sprawdzenia i przycisk „Umów jazdę”."""
+"""Wymiana danych ze stroną klienta: karty, dane do sprawdzenia, „Umów jazdę” i koniec."""
 
 import asyncio
 import json
@@ -18,6 +18,8 @@ GET_CURRENT_CARS = "getCurrentCars"
 SHOW_DETAILS = "showDetails"
 GET_CURRENT_DETAILS = "getCurrentDetails"
 BOOK_DRIVE = "bookDrive"
+END_CONVERSATION = "endConversation"
+TIME_LIMIT = "time_limit"
 # Własne kody błędów dla strony. LiveKit zajmuje 1001-1999.
 BAD_REQUEST = 400
 UNKNOWN_CAR = 404
@@ -139,3 +141,19 @@ def accept_bookings(room: rtc.Room, start_booking: Callable[[int], Awaitable[boo
         return "ok"
 
     room.local_participant.register_rpc_method(BOOK_DRIVE, book)
+
+
+async def tell_time_is_up(room: rtc.Room) -> None:
+    """Dzięki temu strona pokazuje koniec rozmowy, a nie awarię połączenia."""
+    payload = json.dumps({"reason": TIME_LIMIT})
+
+    async def tell(identity: str) -> None:
+        try:
+            await room.local_participant.perform_rpc(
+                destination_identity=identity, method=END_CONVERSATION, payload=payload
+            )
+        except rtc.RpcError as error:
+            # Strona rozłącza się od razu, więc jej odpowiedź może nie dojść.
+            logger.info("Strona nie potwierdziła końca rozmowy (kod %s)", error.code)
+
+    await asyncio.gather(*(tell(identity) for identity in list(room.remote_participants)))

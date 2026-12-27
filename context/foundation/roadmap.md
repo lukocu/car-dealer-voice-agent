@@ -44,7 +44,7 @@ Gdy klient chce zapytać o auto po godzinach pracy salonu, nikt nie odbiera. Age
 | F-01 | polish-voice-check | (foundation) zmierzona próba rozmowy po polsku potwierdza jakość, szybkość i koszt | — | FR-002, NFR: czas odpowiedzi, NFR: koszt miesięczny | done |
 | F-02 | visual-direction | (foundation) wybrany kierunek wyglądu na podstawie inspiracji | — | FR-003, Success Criteria: Secondary (UI/UX), NFR: komputer i telefon | done |
 | S-01 | voice-car-search | klient mówi, czego szuka, słyszy 2-3 pasujące auta i widzi ich karty | F-01, F-02, dane 50 aut z folderu `car-sale-ads` | US-01, FR-002, FR-003 | in-progress |
-| S-02 | access-link | klient zaczyna rozmowę z linku z kodem dostępu | S-01 | US-01, FR-001 | proposed |
+| S-02 | access-link | klient zaczyna rozmowę z linku z kodem dostępu | S-01 | US-01, FR-001 | in-progress |
 | S-03 | no-match-guidance | klient słyszy, że nic nie pasuje, i ustala, z czego może zrezygnować | S-01 | US-02, FR-002 | done |
 | S-04 | test-drive-booking | klient wybiera auto i wolny termin, potwierdza dane i zapisuje jazdę | S-01 | US-01, FR-004, FR-005 | in-progress |
 | S-05 | staff-conversation-view | pracownik loguje się do panelu i czyta zapis rozmowy | S-01 | US-04, FR-007, FR-008 | in-progress |
@@ -131,7 +131,7 @@ Stan kodu na `2026-12-25`, sprawdzony w plikach i potwierdzony przez użytkownik
 - **Blockers:** —
 - **Unknowns:** —
 - **Risk:** Bez limitu rozmów przesłany dalej link mógłby przekroczyć budżet, więc ten element musi być gotowy przed pierwszym pokazem na zewnątrz.
-- **Status:** proposed
+- **Status:** in-progress
 
 ### S-03: Gdy nic nie pasuje
 
@@ -212,7 +212,7 @@ Stan kodu na `2026-12-25`, sprawdzony w plikach i potwierdzony przez użytkownik
 | F-01 | polish-voice-check | Sprawdzić rozmowę po polsku: jakość, szybkość, koszt | yes | Uruchom `/10x-plan polish-voice-check` |
 | F-02 | visual-direction | Wybrać kierunek wyglądu na podstawie inspiracji | yes | Uruchom `/10x-plan visual-direction` |
 | S-01 | voice-car-search | Rozmowa głosowa z kartami pasujących aut | no | Czeka na F-01 i F-02 |
-| S-02 | access-link | Wejście do rozmowy z linku z kodem | no | Czeka na S-01 |
+| S-02 | access-link | Wejście do rozmowy z linku z kodem | yes | Plan gotowy: `context/changes/access-link/plan.md` |
 | S-03 | no-match-guidance | Rozmowa, gdy żadne auto nie pasuje | no | Czeka na S-01 |
 | S-04 | test-drive-booking | Umówienie jazdy próbnej głosem | no | Czeka na S-01 |
 | S-05 | staff-conversation-view | Panel pracownika z zapisem rozmowy | no | Czeka na S-01 |

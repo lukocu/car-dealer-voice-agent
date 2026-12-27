@@ -8,6 +8,7 @@ from livekit.agents import (
     Agent,
     FlushSentinel,
     ModelSettings,
+    StopResponse,
     function_tool,
     llm,
 )
@@ -40,7 +41,15 @@ from voice_agent.contact import (
     refused_contact,
 )
 from voice_agent.price_guard import guard_prices, last_car, spoken_amounts
-from voice_agent.prompt import FILLER, GREETING, LOST_RULE, build_instructions
+from voice_agent.prompt import (
+    FILLER,
+    GOODBYE,
+    GREETING,
+    LAST_MINUTE,
+    LOST_RULE,
+    TIME_IS_UP,
+    build_instructions,
+)
 from voice_agent.services import OFFER_MODELS
 from voice_agent.term_guard import guard_terms, known_terms
 
@@ -210,6 +219,12 @@ class DealerAgent(Agent):
         # Każde naciśnięcie „Umów jazdę” zaczyna umawianie od nowa.
         self._booking_round = 0
         self._asking_about: int | None = None
+        # Od początku pożegnania agent niczego już nie przyjmuje.
+        self._ending = False
+        # Zapisy i sprawdzenia w toku. Pożegnanie czeka na ich wynik.
+        self._steps: set[asyncio.Future[dict[str, Any]]] = set()
+        # Ostatnia próba zapisu, dopóki klient nie powie czegoś nowego.
+        self._last_save: Booking | ContactDesk | None = None
         # Auta, które agent dostał w tej rozmowie. Tylko ich ceny może podać.
         self._cars: dict[int, Car] = {}
         self._visible: list[Car] = []
@@ -223,20 +238,56 @@ class DealerAgent(Agent):
     async def on_enter(self) -> None:
         self.session.say(GREETING)
 
+    def warn_about_end(self, must_be_heard: bool) -> None:
+        """Uprzedza o ostatniej minucie. `must_be_heard`: nie było ciszy, więc mówi mimo głosu."""
+        # „Dobrze” po zapowiedzi nie może być zgodą na zapis, o który agent przed chwilą nie pytał.
+        waiting = self._waiting_desk()
+        text = f"{LAST_MINUTE} {waiting.question}" if waiting else LAST_MINUTE
+        self.session.say(text, allow_interruptions=not must_be_heard)
+
+    async def say_goodbye(self) -> None:
+        """Czeka na trwający zapis, mówi, co się z nim stało, i żegna się."""
+        self._ending = True
+        if self._steps:
+            await asyncio.wait(self._steps)
+        self._show_details()
+        await asyncio.wait({self.session.interrupt(force=True)}, timeout=INTERRUPTION_LIMIT_S)
+        text = " ".join(part for part in (TIME_IS_UP, self._save_result(), GOODBYE) if part)
+        await self.session.say(text, allow_interruptions=False)
+
+    def _waiting_desk(self) -> Booking | ContactDesk | None:
+        """Jazda albo prośba, której dane klient ma teraz potwierdzić."""
+        desks = (self._booking, self._contact)
+        return next((one for one in desks if one.view and one.view.state == "to_confirm"), None)
+
+    def _save_result(self) -> str | None:
+        """Czy zapisano to, na co klient czeka. Nic, gdy na nic nie czeka."""
+        waiting = self._waiting_desk()
+        desk = waiting or self._last_save
+        # Dane czekają, ale nie na potwierdzenie: klient właśnie odmówił albo coś zmienia.
+        if desk is None or (desk.question and not waiting):
+            return None
+        subject = "Jazda" if desk is self._booking else "Prośba"
+        return f"{subject} {'jest zapisana' if desk.can_say_saved else 'nie została zapisana'}."
+
     async def start_booking(self, car_id: int) -> bool:
-        """Przycisk „Umów jazdę”: agent przerywa i pyta o dzień. Fałsz, gdy nie zna tego auta."""
+        """Przycisk „Umów jazdę”: agent przerywa i pyta o dzień.
+
+        Fałsz, gdy nie zna tego auta albo już się żegna.
+        """
         car = self._cars.get(car_id)
-        if car is None:
+        if car is None or self._ending:
             return False
         if self._asking_about == car_id:
             return True
         self._asking_about = car_id
         self._booking_round += 1
+        self._last_save = None
         this_round = self._booking_round
         self._booking.cancel()
         self._contact.set_aside()
         self._show_details()
-        await asyncio.wait({self.session.interrupt()}, timeout=INTERRUPTION_LIMIT_S)
+        await asyncio.wait({self.session.interrupt(force=True)}, timeout=INTERRUPTION_LIMIT_S)
         # W tym czasie klient mógł wybrać inne auto.
         if self._booking_round != this_round:
             return True
@@ -245,6 +296,8 @@ class DealerAgent(Agent):
         pressed = f"(Przycisk „Umów jazdę” na karcie: {car.name}, id {car.id})"
         history.add_message(role="user", content=pressed)
         await self.update_chat_ctx(history)
+        if self._ending:
+            return False
         question = self.session.say(f"Umawiamy jazdę próbną: {car.name}. {TERM_QUESTION}")
 
         def finish(_: SpeechHandle) -> None:
@@ -260,6 +313,8 @@ class DealerAgent(Agent):
         tools: list[llm.Tool],
         model_settings: ModelSettings,
     ) -> AsyncIterator[llm.ChatChunk | str | FlushSentinel]:
+        if self._ending:
+            return
         if sentence := ready_sentence(chat_ctx):
             yield sentence
             return
@@ -280,7 +335,9 @@ class DealerAgent(Agent):
                 named, last = last_car(text, self._cars.values())
                 previous = last if named else None
         needs_filler = not chat_ctx.items or chat_ctx.items[-1].type != "function_call_output"
-        if not needs_filler:
+        if needs_filler:
+            self._last_save = None
+        else:
             chat_ctx = without_lost_rule(chat_ctx)
         reply = Agent.default.llm_node(self, chat_ctx, tools, model_settings)
         reply = guard_prices(
@@ -474,7 +531,7 @@ class DealerAgent(Agent):
     async def save_drive(self) -> str:
         """Zapisuje jazdę z ostatniego podsumowania, gdy klient potwierdził, że się zgadza."""
         # Zgodę czytamy z zapisanej rozmowy, bo odpowiedź bywa przygotowana przed końcem zdania.
-        return await self._run(self._booking.save, self._said())
+        return await self._save(self._booking)
 
     @function_tool
     async def check_contact(self, name: str, phone: str, matter: str) -> str:
@@ -491,7 +548,12 @@ class DealerAgent(Agent):
     @function_tool
     async def save_contact(self) -> str:
         """Zapisuje prośbę o kontakt z ostatniego podsumowania, gdy klient na nią się zgodził."""
-        return await self._run(self._contact.save, self._said())
+        return await self._save(self._contact)
+
+    async def _save(self, desk: Booking | ContactDesk) -> str:
+        if not self._ending:
+            self._last_save = desk
+        return await self._run(desk.save, self._said())
 
     async def _run(
         self,
@@ -499,8 +561,14 @@ class DealerAgent(Agent):
         *arguments: Any,
         instead_of: Booking | ContactDesk | None = None,
     ) -> str:
+        if self._ending:
+            raise StopResponse
         this_round = self._booking_round
-        answer = await asyncio.to_thread(step, *arguments)
+        work = asyncio.ensure_future(asyncio.to_thread(step, *arguments))
+        self._steps.add(work)
+        work.add_done_callback(self._steps.discard)
+        # Przerwanie wypowiedzi nie zatrzymuje zapisu, więc jego wynik nadal ma znaczenie.
+        answer = await asyncio.shield(work)
         # Przycisk naciśnięty w czasie sprawdzania unieważnia także to podsumowanie.
         if self._booking_round != this_round:
             self._booking.cancel()

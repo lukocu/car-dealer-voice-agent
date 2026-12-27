@@ -95,6 +95,7 @@ function lastRoom() {
       room.methods.get("showCars")!({ payload: JSON.stringify({ version, cars }) }),
     showDetails: (version: number, details: object | null) =>
       room.methods.get("showDetails")!({ payload: JSON.stringify({ version, details }) }),
+    endConversation: (payload: string) => room.methods.get("endConversation")!({ payload }),
     answers: (answers: Record<string, object>) =>
       room.localParticipant.performRpc.mockImplementation(async ({ method }) =>
         JSON.stringify(answers[method] ?? NO_DETAILS),
@@ -292,6 +293,30 @@ test("koniec rozmowy to nie błąd", async () => {
   first.room.emit("Disconnected");
   expect(first.view().state).toBe("ended");
   expect(first.room.disconnect).toHaveBeenCalled();
+});
+
+test("koniec z powodu limitu czasu to nie awaria, a nowa rozmowa o nim zapomina", async () => {
+  const { conversation, room, view } = await connected();
+  await room.showDetails(1, DRIVE);
+  expect(await room.endConversation('{"reason":"time_limit"}')).toBe("ok");
+  room.emit("Disconnected");
+  // Niepotwierdzona jazda znika, bo nikt jej już nie zapisze.
+  expect(view()).toMatchObject({ state: "ended", endReason: "time_limit", details: null });
+  expect(room.disconnect).toHaveBeenCalled();
+
+  await conversation.start();
+  expect(view().endReason).toBeNull();
+  // Spóźniona wiadomość ze starego pokoju.
+  await room.endConversation('{"reason":"time_limit"}');
+  expect(view().state).toBe("connecting");
+});
+
+test.each(["", "null", "{}", '{"reason":"inny"}'])("nieznany powód końca (%s) jest odrzucany", async (payload) => {
+  const { room, view } = await connected();
+  await expect(room.endConversation(payload)).rejects.toThrow();
+  expect(view().state).toBe("listening");
+  room.emit("Disconnected");
+  expect(view()).toMatchObject({ state: "error", endReason: null });
 });
 
 test("pełne łączenie od nowa zgłasza zniknięcie agenta, ale nie kończy rozmowy", async () => {

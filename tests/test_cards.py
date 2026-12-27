@@ -7,7 +7,13 @@ from livekit import rtc
 
 from app.cars import Car
 from voice_agent.booking import DriveView
-from voice_agent.cards import CardSender, DetailsSender, accept_bookings, load_photos
+from voice_agent.cards import (
+    CardSender,
+    DetailsSender,
+    accept_bookings,
+    load_photos,
+    tell_time_is_up,
+)
 from voice_agent.contact import ContactView
 from voice_agent.main import PHOTOS_FILE
 
@@ -186,3 +192,17 @@ def test_unknown_car_is_rejected():
     with pytest.raises(rtc.RpcError) as error:
         press('{"car_id": 999}', known=False)
     assert error.value.code == 404
+
+
+@pytest.mark.parametrize("error", [None, rtc.RpcError(1503, "Recipient disconnected")])
+def test_page_learns_that_time_is_up(error):
+    async def run():
+        room = FakeRoom(error)
+        room.answer.set()
+        await tell_time_is_up(room)
+        assert (room.used, room.sent) == (["endConversation"], [{"reason": "time_limit"}])
+        room.remote_participants.clear()
+        await tell_time_is_up(room)
+        assert len(room.sent) == 1
+
+    asyncio.run(run())

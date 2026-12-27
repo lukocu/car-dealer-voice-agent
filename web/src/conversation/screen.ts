@@ -42,6 +42,7 @@ const NOTICES: Partial<Record<ConversationState, Notice>> = {
   error: { text: "Sprawdź internet i połącz się ponownie.", action: "Połącz ponownie" },
   ended: { text: "Dziękujemy za rozmowę.", action: "Zacznij nową rozmowę" },
 };
+const TIME_IS_UP = "Jedna rozmowa może trwać najwyżej 15 minut. Dziękujemy za rozmowę.";
 const MICROPHONE_FAILED = {
   label: "Mikrofon nie działa",
   text: "Podłącz mikrofon albo sprawdź, czy nie używa go inny program.",
@@ -82,13 +83,15 @@ export function describeDetails(details: Details): DetailsSummary {
 
 /** Wszystkie teksty stanu w jednym miejscu. */
 export function describeScreen(
-  view: Pick<ConversationView, "state" | "microphoneFailed" | "audioBlocked">,
+  view: Pick<ConversationView, "state" | "microphoneFailed" | "endReason" | "audioBlocked">,
 ): Screen {
   const { state } = view;
   const failed = state === "denied" && view.microphoneFailed;
   const label = failed ? MICROPHONE_FAILED.label : LABELS[state];
   const plain = NOTICES[state] ?? null;
-  const notice = plain && failed ? { ...plain, text: MICROPHONE_FAILED.text } : plain;
+  const timeIsUp = state === "ended" && view.endReason === "time_limit";
+  const text = failed ? MICROPHONE_FAILED.text : timeIsUp ? TIME_IS_UP : plain?.text;
+  const notice = plain && text ? { ...plain, text } : null;
   const more = notice?.text ?? (view.audioBlocked ? AUDIO_BLOCKED : null);
   return {
     label,

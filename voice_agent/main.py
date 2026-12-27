@@ -25,7 +25,13 @@ from app.conversations import ConversationStore
 from app.drives import DriveStore
 from voice_agent.agent import DealerAgent
 from voice_agent.booking import DriveView
-from voice_agent.cards import CardSender, DetailsSender, accept_bookings, load_photos
+from voice_agent.cards import (
+    CardSender,
+    DetailsSender,
+    accept_bookings,
+    load_photos,
+    tell_time_is_up,
+)
 from voice_agent.config import (
     AGENT_NAME,
     PROJECT_ROOT,
@@ -41,10 +47,12 @@ from voice_agent.metrics import SessionRecorder
 from voice_agent.private_logs import hide_client_data
 from voice_agent.services import build_llm, build_stt, build_tts
 from voice_agent.speech import speak_naturally
+from voice_agent.time_limit import limit_time
 from voice_agent.transcript import RecordedContacts, RecordedDrives, Transcript
 
 PHOTOS_FILE = PROJECT_ROOT / "design" / "photos.json"
 CLIENT_ABSENCE_LIMIT_S = 60.0
+ROOM_DELETION_LIMIT_S = 2.0
 # Google czasem nie odpowiada na pojedyncze pytanie, a następne obsługuje od razu.
 # Domyślne 10 s czekania klient słyszał jako ciszę.
 MODEL_RETRIES = APIConnectOptions(max_retry=4, retry_interval=1.0, timeout=4.0)
@@ -115,6 +123,12 @@ def end_when_client_is_gone(
     start()
 
 
+async def force_end(ctx: JobContext) -> None:
+    """Kończy rozmowę bez czekania na sesję. Zapis rozmowy robi jeszcze `finish`."""
+    await asyncio.wait({ctx.delete_room()}, timeout=ROOM_DELETION_LIMIT_S)
+    ctx.shutdown("limit czasu")
+
+
 @server.rtc_session(agent_name=AGENT_NAME)
 async def entrypoint(ctx: JobContext) -> None:
     hide_client_data()
@@ -167,6 +181,7 @@ async def entrypoint(ctx: JobContext) -> None:
     )
     if in_browser:
         accept_bookings(ctx.room, agent.start_booking)
+        limit_time(session, agent, lambda: tell_time_is_up(ctx.room), lambda: force_end(ctx))
 
 
 def forward_ctrl_c(args: threading.ExceptHookArgs) -> None:
