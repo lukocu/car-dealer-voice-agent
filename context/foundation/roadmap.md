@@ -3,7 +3,7 @@ project: "Car Dealer Voice Agent"
 version: 1
 status: draft
 created: 2026-12-25
-updated: 2026-12-27
+updated: 2026-12-28
 prd_version: 1
 main_goal: quality
 top_blocker: time
@@ -51,7 +51,7 @@ Gdy klient chce zapytać o auto po godzinach pracy salonu, nikt nie odbiera. Age
 | S-06 | contact-request | klient zostawia prośbę o kontakt, a pracownik widzi ją w panelu | S-05 | US-03, FR-006 | done |
 | S-07 | sales-chance-summary | pracownik widzi szansę na sprzedaż z uzasadnieniem i powód braku rezerwacji | S-04, S-05 | US-04, FR-008 | done |
 | S-08 | staff-calendar | pracownik widzi umówione jazdy w swoim kalendarzu | S-04 | US-01, FR-009 | done |
-| S-09 | other-cars-list | klient przewija pod kartami listę innych aut i może o nie zapytać lub umówić nimi jazdę | S-01, S-04 | US-01, FR-010 | in-progress |
+| S-09 | other-cars-list | klient przewija pod kartami listę innych aut i może o nie zapytać lub umówić nimi jazdę | S-01, S-04 | US-01, FR-010 | done |
 
 ## Streams
 
@@ -217,7 +217,7 @@ Stan kodu na `2026-12-25`, sprawdzony w plikach i potwierdzony przez użytkownik
 - **Blockers:** —
 - **Unknowns:** —
 - **Risk:** Agent zna dziś tylko auta, które sam podał, więc lista bez połączenia z rozmową byłaby ozdobą, która psuje zaufanie, gdy klient o nią zapyta. Nie może też zasłaniać aut, o których mówi agent, ani spowalniać odpowiedzi.
-- **Status:** in-progress
+- **Status:** done
 
 ## Backlog Handoff
 
@@ -263,3 +263,4 @@ Stan kodu na `2026-12-25`, sprawdzony w plikach i potwierdzony przez użytkownik
 - **S-07: pracownik widzi przy rozmowie szansę na sprzedaż (gorący, ciepły lub zimny klient) z uzasadnieniem oraz powód, jeśli klient się nie umówił.** — Archived 2026-12-27 → `context/archive/2026-12-27-sales-chance-summary/`. Lesson: —.
 - **S-08: pracownik widzi umówione jazdy w kalendarzu, z którego już korzysta. Wpis znika 7 dni po terminie jazdy.** — Archived 2026-12-27 → `context/archive/2026-12-27-staff-calendar/`. Lesson: —.
 - **S-02: klient zaczyna rozmowę z linku z kodem dostępu, bez zakładania konta. Link pozwala na 5 rozmów i działa 14 dni.** — Archived 2026-12-27 → `context/archive/2026-12-27-access-link/`. Lesson: —.
+- **S-09: klient widzi pod kartami od agenta estetyczną listę innych aut z oferty, przewija ją i może zapytać o każde z nich albo umówić nim jazdę. Agent wie, które auta są na liście, ale nie czyta jej sam z siebie.** — Archived 2026-12-28 → `context/archive/2026-12-27-other-cars-list/`. Lesson: —.
