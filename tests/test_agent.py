@@ -285,6 +285,67 @@ def test_model_is_reminded_which_list_the_client_means(monkeypatch, cars, says, 
     assert heard[1] is output
 
 
+@pytest.mark.parametrize(
+    ("says", "tool", "names"),
+    [
+        ("Ten Opel Meriva też jest niezły. Za 27 5000", "show_other_car", ["Opel Meriva"]),
+        ("A co z Meriwą albo Merivą?", "show_other_car", ["Opel Meriva"]),
+        ("Ten Volkswagen Touran jest niezły.", "search_cars", ["Volkswagen Touran"]),
+        ("Meriva czy Touran?", "search_cars", ["Opel Meriva", "Volkswagen Touran"]),
+        # Dane tego auta model już ma, a sama marka i obcy model to nie nazwa auta z oferty.
+        ("Jaki przebieg ma Kuga?", None, []),
+        ("Pokaż ople.", None, []),
+        ("A Toyota Corolla?", None, []),
+    ],
+)
+def test_model_is_reminded_to_check_a_named_car_first(monkeypatch, cars, says, tool, names):
+    cars[0] = replace(cars[0], brand="Ford", model="Kuga")
+    cars[4] = replace(cars[4], brand="Opel", model="Meriva")
+    agent, *_ = listing_agent(cars)
+    heard = []
+
+    async def reply(_, chat_ctx, *__):
+        heard.append(chat_ctx.items[-1].text_content)
+        yield "Dobrze."
+
+    monkeypatch.setattr(Agent.default, "llm_node", reply)
+    chat = llm.ChatContext.empty()
+    chat.add_message(role="user", content=says)
+
+    async def answer():
+        return [chunk async for chunk in agent.llm_node(chat, [], None)]
+
+    asyncio.run(answer())
+    reminder = heard[0].removeprefix(says)
+    if tool is None:
+        assert reminder == ""
+    else:
+        assert f"użyj {tool}." in reminder
+        assert f"auto {', '.join(names)}:" in reminder
+
+
+@pytest.mark.parametrize(
+    ("listed", "unmet", "available"),
+    [
+        (True, ("body_types",), True),
+        (True, ("body_types", "max_price"), True),
+        (False, ("body_types",), True),
+        (False, ("max_price",), False),
+    ],
+)
+def test_named_car_is_not_called_missing_because_of_old_requirements(
+    cars, listed, unmet, available
+):
+    car = cars[4] if listed else cars[2]
+    agent, *_ = listing_agent(cars, SearchResult([], None, 0, nearest=[NearCar(car, unmet)]))
+
+    wanted = {"body_types": ["miejskie"], "max_price": 1_000}
+    hint = search(agent, models=[car.model], **wanted)["wskazówka"]
+
+    assert ("jest w ofercie" in hint) is available
+    assert ("Takiego auta nie ma" in hint) is not available
+
+
 def show_other(agent, **which):
     return json.loads(asyncio.run(agent.show_other_car(**which)))
 

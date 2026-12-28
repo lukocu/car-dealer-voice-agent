@@ -1,7 +1,7 @@
 import asyncio
 import json
 import re
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Iterable, Sequence
 from datetime import datetime
 from typing import Any, Literal
 
@@ -42,7 +42,7 @@ from voice_agent.contact import (
     is_lost_again,
     refused_contact,
 )
-from voice_agent.price_guard import guard_prices, last_car, spoken_amounts
+from voice_agent.price_guard import find_offer_names, guard_prices, last_car, spoken_amounts
 from voice_agent.prompt import (
     FILLER,
     GOODBYE,
@@ -115,6 +115,11 @@ NEAREST_HINT = (
     "i kwot. Potem o każdym aucie z pola najbliższe powiedz osobne zdanie z nazwą, ceną "
     "i różnicą. Zakończ pytaniem: "
 )
+# Przy aucie, o które klient pyta po nazwie, „takiego auta nie ma” byłoby nieprawdą.
+NAMED_HINT = (
+    "To auto jest w ofercie, więc nie mów, że go nie ma. Powiedz jedno zdanie z nazwą, ceną "
+    "i różnicą. Zakończ pytaniem: „Czy może takie być?”"
+)
 ALL_NEAREST_SEEN = (
     "Klient słyszał już o wszystkich podobnych autach. Powiedz to i zapytaj, co jest dla niego "
     "najważniejsze. Nie podpowiadaj, co zmienić."
@@ -126,6 +131,16 @@ UNKNOWN_CAR = (
 # „To drugie z listy” model brał za drugą kartę, bo o liście nie wie z żadnego wyniku.
 ABOUT_LIST = re.compile(r"(?i)\b(?:(?:z|na) (?:tej )?li(?:sty|ście)|na (?:samym )?dole)\b")
 LIST_REMINDER = " (Chodzi o listę pod kartami. Jej auta podaje tylko show_other_car.)"
+# Na „Ten Touran jest niezły, za 30 tysięcy” model odpowiadał bez sprawdzenia oferty, np. że go nie
+# ma. „Jeśli”, bo „Leon” to także imię klienta.
+LISTED_REMINDER = (
+    " (Jeśli chodzi o auto {}: jest w ofercie, na liście pod kartami. Zanim odpowiesz, użyj "
+    "show_other_car.)"
+)
+UNCHECKED_REMINDER = (
+    " (Jeśli chodzi o auto {}: nie masz jeszcze danych z oferty. Zanim odpowiesz, użyj "
+    "search_cars.)"
+)
 NO_LIST = "Pod kartami nie ma teraz listy. Powiedz to i zapytaj, jakiego auta klient szuka."
 CHOOSE_FROM_LIST = (
     "Powiedz najwyżej trzy nazwy z pola na_liście, bez cen, i zapytaj, które auto omówić."
@@ -201,15 +216,30 @@ def without_lost_rule(chat_ctx: llm.ChatContext) -> llm.ChatContext:
     return chat_ctx
 
 
-def with_list_reminder(chat_ctx: llm.ChatContext) -> llm.ChatContext:
-    """Dopisek do pytania o listę pod kartami. Widzi go tylko model i tylko w tej odpowiedzi."""
+def with_reminder(
+    chat_ctx: llm.ChatContext, known: Iterable[Car], others: Sequence[Car]
+) -> llm.ChatContext:
+    """Dopisek do pytania o listę pod kartami albo o auto, którego danych model jeszcze nie ma.
+
+    Widzi go tylko model i tylko w tej odpowiedzi.
+    """
     last = chat_ctx.items[-1] if chat_ctx.items else None
     if not last or last.type != "message" or last.role != "user":
         return chat_ctx
-    if not ABOUT_LIST.search(last.text_content or ""):
+    text = last.text_content or ""
+    seen = {(car.brand, car.model) for car in known}
+    new = [name for name in find_offer_names(text) if name not in seen]
+    if others and ABOUT_LIST.search(text):
+        reminder = LIST_REMINDER
+    elif new:
+        on_list = len(new) == 1 and new[0] in {(car.brand, car.model) for car in others}
+        reminder = (LISTED_REMINDER if on_list else UNCHECKED_REMINDER).format(
+            ", ".join(" ".join(name) for name in new)
+        )
+    else:
         return chat_ctx
     chat_ctx = chat_ctx.copy()
-    chat_ctx.items[-1] = last.model_copy(update={"content": [*last.content, LIST_REMINDER]})
+    chat_ctx.items[-1] = last.model_copy(update={"content": [*last.content, reminder]})
     return chat_ctx
 
 
@@ -437,8 +467,7 @@ class DealerAgent(Agent):
         needs_filler = not chat_ctx.items or chat_ctx.items[-1].type != "function_call_output"
         if needs_filler:
             self._last_save = None
-            if self._others:
-                chat_ctx = with_list_reminder(chat_ctx)
+            chat_ctx = with_reminder(chat_ctx, self._cars.values(), self._others)
         else:
             chat_ctx = without_lost_rule(chat_ctx)
         reply = Agent.default.llm_node(self, chat_ctx, tools, model_settings)
@@ -559,6 +588,12 @@ class DealerAgent(Agent):
         else:
             self._show_cards(cards, others)
 
+        # Nazwane auto z listy albo różne tylko nadwoziem, które zostało z poprzedniego szukania.
+        is_named = (
+            len(nearest) == 1
+            and nearest[0].model in criteria.models
+            and (is_from_list or result.nearest[0].unmet == ("body_types",))
+        )
         if result.cars and dearer:
             hint = (
                 "Omów auta, a potem w osobnym zdaniu wspomnij o aucie trochę_droższe, z nazwą i "
@@ -566,6 +601,8 @@ class DealerAgent(Agent):
             )
         elif result.cars:
             hint = ONE_CAR_HINT if result.total == 1 else "Omów auta."
+        elif is_named:
+            hint = NAMED_HINT
         elif nearest:
             question = "Co Państwu bardziej pasuje?" if len(nearest) > 1 else "Czy może takie być?"
             hint = f"{NEAREST_HINT}„{question}”"

@@ -116,6 +116,8 @@ SUV_CARDS = ("Peugeot 2008", "Peugeot 3008", "Ford Kuga", "Kia Sportage")
 SUV_60 = {"body_types": ["SUV"], "max_price": 60_000}
 SUV_LIST = Turn("Szukam SUV-a do 60 tysięcy złotych.", SUV_60, hears="Sportage",
                 never=NOT_ABOUT_LIST, cards=SUV_CARDS)  # fmt: skip
+CITY_CARS = Turn("Szukam małego auta do miasta.", {"body_types": ["miejskie"]}, hears="Corsa")
+UNAVAILABLE = r"(?i)nie ma\b|nie jest dostępn|niedostępn"
 QASHQAI = ANNA | {"car": "Nissan Qashqai"}
 # Zostają dwa najbliższe auta: Peugeot 3008 i Ford Kuga.
 NOTHING_FITS = Turn(
@@ -577,12 +579,31 @@ DIALOGS = (
         ],
     ),
     Dialog(
-        "Lista: sama nazwa to szukanie, a karty zostają",
+        "Lista: sama nazwa wystarczy, a karty zostają",
         [
             SUV_LIST,
-            Turn("A Renault Captur?", {"models": ["Captur"]}, hears="37 900 zł",
+            Turn("A Renault Captur?", {"models": ["Captur"]}, search_optional=True,
+                 hears="37 900 zł",
                  cards=[*SUV_CARDS, "Renault Captur"]),
             Turn("A to pierwsze na ekranie ile kosztuje?", hears="2008.*34 700 zł", cards=[]),
+        ],
+    ),
+    Dialog(
+        "Nazwa: auto z listy innego rodzaju niż szukane",
+        [
+            CITY_CARS,
+            Turn("Ta Honda Accord też jest niezła. Za 38 5000", hears="Accord.*38 500 zł",
+                 search_optional=True, search={"models": ["Accord"]}, never=UNAVAILABLE),
+            Turn("Umówmy nią jazdę w poniedziałek o dziesiątej.",
+                 checks={"car": "Honda Accord", "day": "2027-01-04", "hour": 10}),
+        ],
+    ),
+    Dialog(
+        "Nazwa: auto innego rodzaju, którego nie ma na ekranie",
+        [
+            CITY_CARS,
+            Turn("Ten Volkswagen Touran też jest niezły. Za 29 9000", hears="Touran.*29 999 zł",
+                 search={"models": ["Touran"]}, never=UNAVAILABLE),
         ],
     ),
     Dialog(

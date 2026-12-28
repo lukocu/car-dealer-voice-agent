@@ -46,6 +46,24 @@ BRAND_PATTERNS["Mercedes-Benz"] = r"(?<![a-z0-9])mercedes[a-z]{0,3}(?:[ -]benz[a
 BRAND_PATTERNS["Volkswagen"] += r"|(?<![a-z0-9])vw(?![a-z0-9])"
 
 
+def car_pattern(brand: str, model: str) -> str:
+    brand_pattern = BRAND_PATTERNS.get(brand) or r"(?<![a-z0-9])" + name_pattern(brand)
+    # Sam model z cyfr, np. „2008”, wygląda jak rocznik, więc wymaga marki.
+    optional = "" if model[0].isdigit() else "?"
+    return rf"(?:(?:{brand_pattern})[ \u00a0-]){optional}(?<![a-z0-9]){name_pattern(model)}"
+
+
+def find_offer_names(text: str) -> list[tuple[str, str]]:
+    """Marki i modele z oferty, które padły w tekście."""
+    folded = fold(text)
+    return [
+        (brand, model)
+        for brand, models in OFFER_MODELS.items()
+        for model in models
+        if re.search(car_pattern(brand, model), folded)
+    ]
+
+
 @dataclass(frozen=True)
 class Mention:
     """Nazwa w zdaniu. Puste `cars` to marka albo model, których nie da się przypisać."""
@@ -67,11 +85,7 @@ def find_mentions(text: str, cars: Iterable[Car]) -> list[Mention]:
     for car in cars:
         by_name.setdefault((car.brand, car.model), []).append(car)
     for (brand, model), same in by_name.items():
-        brand_pattern = BRAND_PATTERNS.get(brand) or r"(?<![a-z0-9])" + name_pattern(brand)
-        # Sam model z cyfr, np. „2008”, wygląda jak rocznik, więc wymaga marki.
-        optional = "" if model[0].isdigit() else "?"
-        pattern = rf"(?:(?:{brand_pattern})[ \u00a0-]){optional}(?<![a-z0-9]){name_pattern(model)}"
-        for match in re.finditer(pattern, folded):
+        for match in re.finditer(car_pattern(brand, model), folded):
             if free(*match.span()):
                 found.append(Mention(*match.span(), tuple(same)))
     for brand, pattern in BRAND_PATTERNS.items():
