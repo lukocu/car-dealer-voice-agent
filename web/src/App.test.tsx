@@ -13,10 +13,10 @@ const button = (name: string) => screen.getByRole("button", { name });
 test.each<[ConversationState, string, string]>([
   ["start", "Gotowy do rozmowy", "Zacznij rozmowę"],
   ["connecting", "Łączę", "Zakończ"],
-  ["listening", "Słucham", "Mikrofon"],
+  ["listening", "", "Mikrofon"],
   ["muted", "Mikrofon wyłączony", "Mikrofon"],
-  ["thinking", "Sprawdzam auta", "Mikrofon"],
-  ["speaking", "Mówię", "Mikrofon"],
+  ["thinking", "", "Mikrofon"],
+  ["speaking", "", "Mikrofon"],
   ["denied", "Brak zgody na mikrofon. Bez mikrofonu asystent Cię nie usłyszy. Zezwól na niego w ustawieniach strony, obok jej adresu.", "Spróbuj ponownie"],
   ["error", "Połączenie przerwane. Sprawdź internet i połącz się ponownie.", "Połącz ponownie"],
   ["ended", "Rozmowa zakończona. Dziękujemy za rozmowę. Z tego linku zostało 5 rozmów.", "Zacznij nową rozmowę"],
@@ -41,7 +41,7 @@ test("przycisk mikrofonu pokazuje wyłączenie także wtedy, gdy agent mówi", (
 
 test("zablokowany dźwięk ma przycisk, który znika po włączeniu", async () => {
   render(<App conversation={new ScriptedConversation({ state: "speaking", audioBlocked: true })} access={new ScriptedAccess()} />);
-  expect(screen.getByRole("status").textContent).toContain("Przeglądarka zablokowała dźwięk.");
+  expect(screen.getByRole("status").textContent).toBe("Przeglądarka zablokowała dźwięk.");
   await act(async () => void fireEvent.click(button("Włącz dźwięk")));
   expect(screen.queryByRole("button", { name: "Włącz dźwięk" })).toBeNull();
 });
@@ -218,7 +218,7 @@ test("podsumowanie jazdy pokazuje cały numer tylko do zapisu", () => {
       "Telefon601 234 045Powiedz „tak”, jeśli wszystko się zgadza.",
   );
   expect(screen.getByRole("status").textContent).toBe(
-    "Słucham Sprawdź dane. Nissan Qashqai, W poniedziałek 4 stycznia o 10:00, Anna.",
+    " Sprawdź dane. Nissan Qashqai, W poniedziałek 4 stycznia o 10:00, Anna.",
   );
 
   const { phone: _, ...details } = DRIVE;
@@ -236,7 +236,7 @@ test("prośba o kontakt pokazuje sprawę, a numer tylko do zapisu", () => {
       "Telefon601 234 045Powiedz „tak”, jeśli wszystko się zgadza.",
   );
   expect(screen.getByRole("status").textContent).toBe(
-    "Słucham Sprawdź prośbę. kredyt na Nissana Qashqai, Anna.",
+    " Sprawdź prośbę. kredyt na Nissana Qashqai, Anna.",
   );
 
   const { phone: _, ...saved } = CONTACT;

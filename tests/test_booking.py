@@ -118,6 +118,22 @@ def test_nothing_is_saved_without_consent_to_the_full_summary(booking, drives, c
     assert drives.drives == []
 
 
+def test_refusal_hides_the_summary_but_a_correction_does_not(booking, drives, cars):
+    booking.check(cars[0], **DETAILS, said_before=0)
+    assert not booking.notice_refusal([agent(SUMMARY), client("Nie, o jedenastej")])
+    assert not booking.notice_refusal([agent("Podsumowuję"), client("Nie, dziękuję")])
+    assert booking.question
+
+    refused = [agent(SUMMARY), client("Nie, jednak rezygnuję.")]
+    assert booking.notice_refusal(refused)
+    # Ta sama wypowiedź może przyjść dwa razy, a następna to już inna sprawa.
+    assert booking.notice_refusal(refused)
+    assert not booking.notice_refusal([*refused, agent("Rozumiem."), client("Nie, dziękuję.")])
+    assert (booking.view, booking.question) == (None, None)
+    booking.save([*refused, agent("Rozumiem."), client("Tak")])
+    assert drives.drives == []
+
+
 def test_interrupted_summary_is_read_again(booking, cars):
     booking.check(cars[0], **DETAILS, said_before=0)
 

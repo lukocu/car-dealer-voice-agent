@@ -35,6 +35,9 @@ const LABELS: Record<ConversationState, string> = {
   ended: "Rozmowa zakończona",
 };
 
+/** Tych stanów czytnik nie ogłasza: zmieniają się co chwilę i zagłuszałyby asystenta. */
+const NOT_ANNOUNCED: ReadonlySet<ConversationState> = new Set(["listening", "thinking", "speaking"]);
+
 const DEFAULT_HINT = "Tu pojawią się auta, o których opowie asystent.";
 const HINTS: Partial<Record<ConversationState, string>> = {
   connecting: "Zezwól na mikrofon, jeśli przeglądarka o to zapyta.",
@@ -170,6 +173,6 @@ export function describeScreen(
     label,
     hint: HINTS[state] ?? DEFAULT_HINT,
     notice,
-    announcement: more ? `${label}. ${more}` : label,
+    announcement: NOT_ANNOUNCED.has(state) ? (more ?? "") : more ? `${label}. ${more}` : label,
   };
 }

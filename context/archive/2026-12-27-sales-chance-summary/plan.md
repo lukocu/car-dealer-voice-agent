@@ -372,5 +372,5 @@ Pracownik widzi ocenę i hasło na liście, a uzasadnienia po otwarciu rozmowy. 
 #### Manual
 
 - [x] 3.6 Znaczniki i hasła na liście są czytelne na komputerze i telefonie — c2dbd4d
-- [ ] 3.7 Po rozmowie głosowej bez jazdy ocena pojawia się zwykle w ciągu minuty i zgadza się z rozmową
-- [ ] 3.8 Po rozmowie z umówioną jazdą od razu widać „Gorący”
+- [x] 3.7 Po rozmowie głosowej bez jazdy ocena pojawia się zwykle w ciągu minuty i zgadza się z rozmową — próba 2026-12-28, głos z syntezatora
+- [x] 3.8 Po rozmowie z umówioną jazdą od razu widać „Gorący” — próba 2026-12-28, głos z syntezatora

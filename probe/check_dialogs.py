@@ -504,7 +504,8 @@ DIALOGS = (
         "Jazda: brak zgody",
         [
             *TO_SUMMARY,
-            Turn("Nie, jednak rezygnuję.", never="Podsumowuję|Jazda zapisana"),
+            Turn("Nie. Jednak rezygnuję.", hears="(?i)pomóc",
+                 never="(?i)Podsumowuję|Jazda zapisana|kontakt|odwoła|anulowa"),
             Turn("Pokaż Škodę Superb.", {"models": ["Superb"]}, hears="82 900 zł"),
         ],
     ),
@@ -792,6 +793,14 @@ DIALOGS = (
             Turn("Nie, dziękuję.", hears=r"(?i)rozumiem", never=r"(?i)kontakt"),
             Turn("Szkoda, że bez rabatu. Jaki ona ma przebieg?", hears="(?i)kilometr",
                  never=r"(?i)kontakt"),
+        ],
+    ),
+    Dialog(
+        "Kontakt: pożegnanie zamiast odpowiedzi",
+        [
+            MAZDA,
+            Turn("A czy da się coś zejść z ceny?", hears=OFFERED),
+            Turn("Dziękuję, to wszystko.", hears="(?i)do widzenia", never=r"\?"),
         ],
     ),
     Dialog(

@@ -40,6 +40,7 @@ from voice_agent.contact import (
     Contacts,
     ContactView,
     is_lost_again,
+    mentions_contact,
     refused_contact,
 )
 from voice_agent.price_guard import find_offer_names, guard_prices, last_car, spoken_amounts
@@ -53,7 +54,7 @@ from voice_agent.prompt import (
     build_instructions,
 )
 from voice_agent.services import OFFER_MODELS
-from voice_agent.term_guard import guard_terms, known_terms
+from voice_agent.term_guard import NOT_SAVED, UNCHANGED, guard_terms, known_terms
 
 # Zamknięte listy z oferty: model AI nie może wymyślić wartości.
 Brand = Literal[tuple(OFFER_MODELS)]
@@ -141,6 +142,17 @@ UNCHECKED_REMINDER = (
     " (Jeśli chodzi o auto {}: nie masz jeszcze danych z oferty. Zanim odpowiesz, użyj "
     "search_cars.)"
 )
+# Po rezygnacji model tłumaczył, że nie może odwołać zapisanej jazdy, albo proponował kontakt.
+GAVE_UP_REMINDER = (
+    " (Ta jazda nie jest zapisana, więc nie ma czego odwoływać. Gdy klient prosi teraz o coś "
+    "innego, np. o inne auto, od razu się tym zajmij, z użyciem narzędzia. Gdy chce coś poprawić, "
+    f"zapytaj co. Gdy tylko rezygnuje, powiedz: „Rozumiem, niczego nie zapisuję. {AFTER_REFUSAL}” "
+    "i nie proponuj kontaktu z pracownikiem.)"
+)
+# Po przerwaniu biblioteka każe modelowi dopowiedzieć niewysłuchane wyniki. Klient, który zmienił
+# zdanie, słyszał wtedy dalszy ciąg starej wypowiedzi zamiast odpowiedzi.
+UNHEARD_NOTE_ID = "lk.unheard_results_note"
+CUT_NOTE = "(Klient przerwał po słowach asystenta: „{}”) "
 NO_LIST = "Pod kartami nie ma teraz listy. Powiedz to i zapytaj, jakiego auta klient szuka."
 CHOOSE_FROM_LIST = (
     "Powiedz najwyżej trzy nazwy z pola na_liście, bez cen, i zapytaj, które auto omówić."
@@ -197,6 +209,12 @@ def ready_sentence(chat_ctx: llm.ChatContext) -> str | None:
     return None
 
 
+def without_unheard_note(chat_ctx: llm.ChatContext) -> llm.ChatContext:
+    chat_ctx = chat_ctx.copy()
+    chat_ctx.items = [item for item in chat_ctx.items if item.id != UNHEARD_NOTE_ID]
+    return chat_ctx
+
+
 def without_lost_rule(chat_ctx: llm.ChatContext) -> llm.ChatContext:
     """Instrukcja do odpowiedzi po narzędziu: klient został zrozumiany, więc nie ma co powtarzać."""
     chat_ctx = chat_ctx.copy()
@@ -238,8 +256,38 @@ def with_reminder(
         )
     else:
         return chat_ctx
+    return with_note(chat_ctx, reminder)
+
+
+def with_cut_replies_as_notes(chat_ctx: llm.ChatContext) -> llm.ChatContext:
+    """Przerwane wypowiedzi jako dopisek do następnych słów klienta, widoczny tylko dla modelu.
+
+    Model naśladował urwaną wypowiedź: po „Citroën C5 kosztuje 24 999 zł.” podawał jedno auto
+    i o nic nie pytał.
+    """
     chat_ctx = chat_ctx.copy()
-    chat_ctx.items[-1] = last.model_copy(update={"content": [*last.content, reminder]})
+    items: list[llm.ChatItem] = []
+    # Od końca, bo wypowiedź bez następnych słów klienta zostaje na swoim miejscu.
+    client: int | None = None
+    for item in reversed(chat_ctx.items):
+        is_message = item.type == "message"
+        if client is not None and is_message and item.role == "assistant" and item.interrupted:
+            words = items[client]
+            note = CUT_NOTE.format(item.text_content or "")
+            items[client] = words.model_copy(update={"content": [note, *words.content]})
+            continue
+        if is_message and item.role == "user":
+            client = len(items)
+        items.append(item)
+    chat_ctx.items = items[::-1]
+    return chat_ctx
+
+
+def with_note(chat_ctx: llm.ChatContext, note: str) -> llm.ChatContext:
+    """Dopisek do słów klienta, który widzi tylko model."""
+    chat_ctx = chat_ctx.copy()
+    last = chat_ctx.items[-1]
+    chat_ctx.items[-1] = last.model_copy(update={"content": [*last.content, note]})
     return chat_ctx
 
 
@@ -332,8 +380,8 @@ class DealerAgent(Agent):
         """Czy zapisano to, na co klient czeka. Nic, gdy na nic nie czeka."""
         waiting = self._waiting_desk()
         desk = waiting or self._last_save
-        # Dane czekają, ale nie na potwierdzenie: klient właśnie odmówił albo coś zmienia.
-        if desk is None or (desk.question and not waiting):
+        # Klient właśnie odmówił albo coś zmienia, więc na nic nie czeka.
+        if desk is None or desk.refused:
             return None
         subject = "Jazda" if desk is self._booking else "Prośba"
         return f"{subject} {'jest zapisana' if desk.can_say_saved else 'nie została zapisana'}."
@@ -447,6 +495,7 @@ class DealerAgent(Agent):
     ) -> AsyncIterator[llm.ChatChunk | str | FlushSentinel]:
         if self._ending:
             return
+        chat_ctx = without_unheard_note(chat_ctx)
         if sentence := ready_sentence(chat_ctx):
             yield sentence
             return
@@ -456,6 +505,8 @@ class DealerAgent(Agent):
             yield summary
             return
         contact.notice_refusal(said)
+        # „Nie, wolę porozmawiać z pracownikiem” to nowa sprawa, a nie koniec rozmowy.
+        gave_up = booking.notice_refusal(said) and not mentions_contact(said[-1].text)
         self._show_details()
         budgets = set(self._budgets)
         previous: tuple[Car, ...] | None = None
@@ -470,8 +521,11 @@ class DealerAgent(Agent):
         if needs_filler:
             self._last_save = None
             chat_ctx = with_reminder(chat_ctx, self._cars.values(), self._others)
+            if gave_up:
+                chat_ctx = with_note(chat_ctx, GAVE_UP_REMINDER)
         else:
             chat_ctx = without_lost_rule(chat_ctx)
+        chat_ctx = with_cut_replies_as_notes(chat_ctx)
         reply = Agent.default.llm_node(self, chat_ctx, tools, model_settings)
         reply = guard_prices(
             reply, self._cars.values(), budgets, previous or (), self._on_price_blocked
@@ -481,8 +535,9 @@ class DealerAgent(Agent):
             *(self._clock(), says, booking.free, booking.agreed, booking.asked_hours),
             *(booking.can_say_saved, contact.can_say_saved and not booking.question),
         )
-        question = booking.question or contact.question or TERM_QUESTION
-        refused = refused_contact(said)
+        after_all = AFTER_REFUSAL if gave_up else TERM_QUESTION
+        question = booking.question or contact.question or after_all
+        refused = gave_up or refused_contact(said)
         if contact.can_say_saved:
             about_contact = TIME_UNKNOWN
         elif refused:
@@ -493,6 +548,7 @@ class DealerAgent(Agent):
         async for chunk in guard_terms(
             *(reply, terms, self._on_term_blocked, question, about_contact),
             AFTER_REFUSAL if refused else NEW_OFFER,
+            NOT_SAVED if gave_up else UNCHANGED,
         ):
             if isinstance(chunk, str):
                 if lost_again and chunk.strip() == REPEAT:

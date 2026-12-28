@@ -393,5 +393,5 @@ Panel pokazuje aktualny stan jazd i problemy z kalendarzem.
 #### Manual
 
 - [x] 4.6 Komunikaty i trzy stany jazdy są czytelne na komputerze i telefonie — f8a0782
-- [ ] 4.7 Jazda umówiona głosem pojawia się w kalendarzu, a jej przeniesienie i usunięcie widać w panelu
+- [x] 4.7 Jazda umówiona głosem pojawia się w kalendarzu, a jej przeniesienie i usunięcie widać w panelu — próba 2026-12-28, głos z syntezatora
 - [x] 4.8 Przy odłączonym kalendarzu jazda nadal się zapisuje, panel pokazuje zaległość, a po powrocie wpis się pojawia — f8a0782

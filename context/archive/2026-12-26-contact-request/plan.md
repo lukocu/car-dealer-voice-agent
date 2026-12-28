@@ -361,8 +361,8 @@ Agent proponuje kontakt, zbiera dane, pyta o zgodę i zapisuje prośbę. Klient 
 
 #### Manual
 
-- [ ] 2.6 Przykładowa prośba jest od razu widoczna i czytelna na komputerze i telefonie
-- [ ] 2.7 „Załatwione” i „Cofnij” działają zgodnie z oczekiwaniem pracownika
+- [x] 2.6 Przykładowa prośba jest od razu widoczna i czytelna na komputerze i telefonie — próba 2026-12-28, telefon jako okno tej wielkości
+- [x] 2.7 „Załatwione” i „Cofnij” działają zgodnie z oczekiwaniem pracownika — próba 2026-12-28
 
 ### Phase 3: Rozmowa i ekran klienta
 
@@ -377,6 +377,6 @@ Agent proponuje kontakt, zbiera dane, pyta o zgodę i zapisuje prośbę. Klient 
 #### Manual
 
 - [ ] 3.6 W rozmowie głosowej propozycja, numer i podsumowanie brzmią naturalnie
-- [ ] 3.7 Prośba pojawia się w otwartym panelu w około 10 sekund, a po rozmowie otwiera jej zapis
-- [ ] 3.8 Agent nie obiecuje, kiedy ktoś się odezwie, i po odmowie nie wraca do tematu
-- [ ] 3.9 Odpowiedzi w tej rozmowie zwykle zaczynają się do 1,5 sekundy
+- [x] 3.7 Prośba pojawia się w otwartym panelu w około 10 sekund, a po rozmowie otwiera jej zapis — próba 2026-12-28, głos z syntezatora
+- [x] 3.8 Agent nie obiecuje, kiedy ktoś się odezwie, i po odmowie nie wraca do tematu — próba 2026-12-28, głos z syntezatora
+- [x] 3.9 Odpowiedzi w tej rozmowie zwykle zaczynają się do 1,5 sekundy — próba 2026-12-28, głos z syntezatora

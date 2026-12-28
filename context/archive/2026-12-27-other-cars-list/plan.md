@@ -324,6 +324,6 @@ Baza się nie zmienia. Stara strona pominie pole `others`, a nowa strona przyjmi
 #### Manual
 
 - [ ] 3.4 Na komputerze lista wygląda spokojniej niż karty i nie przeszkadza w rozmowie
-- [ ] 3.5 „Zapytaj”, „Umów jazdę” i pytanie głosem o auto z listy działają w prawdziwej rozmowie
+- [x] 3.5 „Zapytaj”, „Umów jazdę” i pytanie głosem o auto z listy działają w prawdziwej rozmowie — próba 2026-12-28, głos z syntezatora
 - [ ] 3.6 Na telefonie listę wygodnie się przewija, a karty i pasek rozmowy zostają dostępne
-- [ ] 3.7 Czas do pierwszego głosu nie jest wyraźnie dłuższy niż przed zmianą
+- [x] 3.7 Czas do pierwszego głosu nie jest wyraźnie dłuższy niż przed zmianą — próba 2026-12-28, głos z syntezatora

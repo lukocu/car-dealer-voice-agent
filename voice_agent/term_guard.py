@@ -66,6 +66,7 @@ DRIVE_CHANGED = re.compile(
 INTERNAL = re.compile(r"[^\W_]_[^\W_]")
 GO_ON = "Czy przejść dalej?"
 UNCHANGED = "Nie mogę zmienić ani odwołać zapisanej jazdy."
+NOT_SAVED = "Ta jazda nie została zapisana."
 REGISTERED = re.compile(
     r"(?<!\w)(?:przyjet[aeo]|zarejestrowan[aeo]|"
     r"(?:czeka|trafil)\w* (?:juz )?(?:na|do) pracowni\w+)(?!\w)"
@@ -226,6 +227,7 @@ async def guard_terms(
     question: str = TERM_QUESTION,
     about_contact: str = OFFER,
     new_request: str = NEW_OFFER,
+    about_change: str = UNCHANGED,
 ) -> AsyncIterator[ChatChunk | str | FlushSentinel]:
     """Zamiast nieprawdziwego zdania pada pytanie, najwyżej raz w odpowiedzi."""
     asked = False
@@ -236,7 +238,7 @@ async def guard_terms(
                 # Gdy dane czekają na zgodę, „tak” może dotyczyć tylko pytania o nią.
                 replacement = GO_ON if question == TERM_QUESTION else question
             elif claims_changed_drive(chunk):
-                replacement = UNCHANGED
+                replacement = about_change
             elif promises_new_request(chunk):
                 replacement = new_request if known.contact_saved else about_contact
             elif not is_true_about_contact(chunk, known):

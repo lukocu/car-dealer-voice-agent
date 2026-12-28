@@ -28,6 +28,7 @@ from app.drives import (
 from voice_agent.calendar_text import day_text, fold, hours_text, term_text
 from voice_agent.client_data import ask_for_missing
 from voice_agent.consent import HINT, SAY, Answer, Consent, Said, hint
+from voice_agent.contact import is_refusal
 from voice_agent.trial_details import (
     TrialDetails,
     parse_day,
@@ -140,6 +141,8 @@ class Booking:
         self._failed = False
         # Klient odrzucił podsumowanie, więc znika z ekranu do następnego.
         self._rejected = False
+        # Długość rozmowy, w której klient zrezygnował po podsumowaniu.
+        self._refused_at: int | None = None
         # Przycisk na karcie zaczął umawianie, a klient nie podał jeszcze dnia.
         self._waiting_for_day = False
         # Terminy, które agent może podać: wolne godziny dnia, a osobno te już umawiane.
@@ -156,7 +159,12 @@ class Booking:
     @property
     def question(self) -> str | None:
         """Pytanie, które pasuje, gdy dane czekają na zgodę."""
-        return CONSENT.question if self._pending else None
+        return CONSENT.question if self._pending and not self._rejected else None
+
+    @property
+    def refused(self) -> bool:
+        """Czy klient odrzucił ostatnie podsumowanie i nie dostał jeszcze nowego."""
+        return self._pending is not None and self._rejected
 
     @property
     def view(self) -> DriveView | None:
@@ -250,6 +258,17 @@ class Booking:
         pending = self._pending
         unheard = pending and CONSENT.is_unheard(pending.data, said, pending.said_before)
         return pending.summary if unheard else None
+
+    def notice_refusal(self, said: Sequence[Said]) -> bool:
+        """Czy klient właśnie odmówił po podsumowaniu. Wtedy dane znikają z ekranu."""
+        pending = self._pending
+        if pending and not self._rejected and said[-1:] and said[-1].by_client:
+            answer = CONSENT.read_answer(pending.data, said[pending.said_before :])
+            if is_refusal(said[-1].text) and answer is Answer.CHANGE:
+                self._rejected = True
+                self._refused_at = len(said)
+        # Biblioteka może przygotować odpowiedź na te same słowa dwa razy.
+        return self._rejected and self._refused_at == len(said)
 
     def save(self, said: Sequence[Said]) -> dict[str, Any]:
         """Zapisuje jazdę tylko po wyraźnej zgodzie na pełne podsumowanie."""

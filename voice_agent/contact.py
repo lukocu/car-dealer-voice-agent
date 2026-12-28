@@ -116,6 +116,10 @@ def declines_offer(text: str) -> bool:
     return bool(DECLINED.search(folded)) and not NOT_DECLINED.search(folded)
 
 
+def mentions_contact(text: str) -> bool:
+    return bool(ABOUT_CONTACT.search(plain(text)))
+
+
 def is_lost_again(said: Sequence[Said]) -> bool:
     """Czy agent przed chwilą już prosił o powtórzenie. Druga taka prośba byłaby błędnym kołem."""
     answers = [one.text for one in said if not one.by_client]
@@ -192,6 +196,11 @@ class ContactDesk:
     def question(self) -> str | None:
         """Pytanie, które pasuje, gdy dane czekają na zgodę."""
         return CONSENT.question if self._pending and not self._rejected else None
+
+    @property
+    def refused(self) -> bool:
+        """Czy klient odrzucił ostatnie podsumowanie i nie dostał jeszcze nowego."""
+        return self._pending is not None and self._rejected
 
     @property
     def view(self) -> ContactView | None:

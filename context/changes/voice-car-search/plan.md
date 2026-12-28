@@ -631,5 +631,5 @@ Prawdziwe rozmowy na komputerze i telefonie pokazują, czy S-01 spełnia wymagan
 - [x] 7.6 Prognoza kosztu 100 rozmów po 5 minut nie przekracza 10 USD miesięcznie albo użytkownik zaakceptował opisane ograniczenie — 5d85554
 - [ ] 7.7 Rozmowa i karty działają na telefonie użytkownika
 - [ ] 7.8 Przerywanie działa w słuchawkach i na głośniku
-- [ ] 7.9 Czytnik ekranu nie zagłusza agenta albo ogłasza tylko łączenie, wyłączony mikrofon, problemy i koniec
+- [x] 7.9 Czytnik ekranu nie zagłusza agenta albo ogłasza tylko łączenie, wyłączony mikrofon, problemy i koniec — próba 2026-12-28, głos z syntezatora
 - [ ] 7.10 Użytkownik zaakceptował raport

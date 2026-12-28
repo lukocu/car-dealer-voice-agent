@@ -9,6 +9,7 @@ from typing import get_args
 import pytest
 from livekit.agents import Agent, AgentSession, FlushSentinel, StopResponse, llm
 from livekit.agents.llm import ToolError
+from livekit.agents.voice.generation import _UNHEARD_RESULTS_NOTE_ID
 
 from app.calendar_rules import TIMEZONE
 from app.cars import (
@@ -25,7 +26,7 @@ from app.db import read_offer
 from app.drives import DrivesUnavailable
 from probe.memory_drives import MemoryDrives
 from voice_agent import agent as agent_module
-from voice_agent.agent import DealerAgent
+from voice_agent.agent import GAVE_UP_REMINDER, UNHEARD_NOTE_ID, DealerAgent
 from voice_agent.booking import TERM_QUESTION
 from voice_agent.config import PROJECT_ROOT
 from voice_agent.consent import SAY, Said
@@ -33,6 +34,7 @@ from voice_agent.contact import AFTER_REFUSAL, NEW_OFFER, OFFER, TIME_UNKNOWN, M
 from voice_agent.private_logs import HIDDEN, hide_client_data, hide_private_fields
 from voice_agent.prompt import FILLER, GREETING, LOST_RULE, build_instructions
 from voice_agent.services import OFFER_MODELS
+from voice_agent.term_guard import NOT_SAVED
 
 NOW = datetime(2027, 1, 2, 10, tzinfo=TIMEZONE)
 FULL_OFFER = PROJECT_ROOT / "db" / "local" / "cars_50.csv"
@@ -1034,6 +1036,122 @@ def test_screen_follows_the_booking(monkeypatch, cars):
     assert "601234045" not in repr(first) and "Anna" not in repr(first)
 
 
+def test_giving_up_after_the_summary_does_not_talk_about_a_saved_drive(monkeypatch, cars):
+    views, heard = [], []
+    agent, drives = booking_agent(cars, views.append)
+    steps = [
+        tool_call_chunk("check_drive", **DRIVE),
+        "Nie mogę odwołać tej jazdy. Odwołam jazdę.",
+        "Przekażę to pracownikowi.",
+    ]
+
+    async def reply(_, chat_ctx, *__):
+        heard.append(chat_ctx.messages()[-1].text_content)
+        yield steps.pop(0)
+
+    monkeypatch.setattr(Agent.default, "llm_node", reply)
+
+    async def run():
+        async with AgentSession(llm=SilentLLM()) as session:
+            await session.start(agent, record=False)
+            for says in ("Na Annę, 601 234 045", "Nie, jednak rezygnuję.", "Nie, dziękuję."):
+                await session.run(user_input=says)
+            return [m.text_content for m in agent.chat_ctx.messages() if m.role == "assistant"]
+
+    said = asyncio.run(run())
+
+    assert views[-1] is None
+    assert drives.drives == []
+    # Dopisek jest tylko przy rezygnacji i nie zostaje w rozmowie.
+    assert heard[1].startswith("Nie, jednak rezygnuję.") and GAVE_UP_REMINDER in heard[1]
+    assert heard[2] == "Nie, dziękuję."
+    assert NOT_SAVED in said[-2]
+    assert not any("rezygnuję" in text for text in said)
+
+
+def test_asking_for_staff_instead_of_the_drive_is_not_giving_up(monkeypatch, cars):
+    views, heard = [], []
+    agent, drives = booking_agent(cars, views.append)
+    steps = [tool_call_chunk("check_drive", **DRIVE), "Czego dotyczy sprawa?"]
+
+    async def reply(_, chat_ctx, *__):
+        heard.append(chat_ctx.messages()[-1].text_content)
+        yield steps.pop(0)
+
+    monkeypatch.setattr(Agent.default, "llm_node", reply)
+    wants_staff = "Jednak nie, wolę najpierw porozmawiać z pracownikiem."
+
+    async def run():
+        async with AgentSession(llm=SilentLLM()) as session:
+            await session.start(agent, record=False)
+            for says in ("Na Annę, 601 234 045", wants_staff):
+                await session.run(user_input=says)
+
+    asyncio.run(run())
+    assert heard[-1] == wants_staff
+    assert views[-1] is None
+    assert drives.drives == []
+
+
+def test_note_about_an_interrupted_reply_never_reaches_the_model(monkeypatch, cars):
+    """Biblioteka każe dokończyć przerwaną odpowiedź, choć klient zmienił już zdanie."""
+    assert UNHEARD_NOTE_ID == _UNHEARD_RESULTS_NOTE_ID
+    agent, _ = booking_agent(cars)
+    heard = []
+
+    async def reply(_, chat_ctx, *__):
+        heard.append([item.type for item in chat_ctx.items])
+        yield "Dobrze."
+
+    monkeypatch.setattr(Agent.default, "llm_node", reply)
+
+    async def answer(chat):
+        return [chunk async for chunk in agent.llm_node(chat, [], None)]
+
+    chat = llm.ChatContext.empty()
+    chat.add_message(role="assistant", content="Citroën C5 kosztuje 24 999 zł.")
+    chat.add_message(role="user", content="Nie, jednak SUV-a.")
+    chat.add_message(id=UNHEARD_NOTE_ID, role="system", content="Tell them the rest.")
+    asyncio.run(answer(chat))
+    assert heard == [["message", "message"]]
+
+    # Zdanie z programu pada słowo w słowo także po przerwaniu.
+    output = json.dumps({SAY: "Podsumowuję."})
+    chat.items.insert(2, llm.FunctionCallOutput(call_id="1", output=output, is_error=False))
+    assert asyncio.run(answer(chat)) == ["Podsumowuję."]
+
+
+def test_model_sees_a_cut_reply_as_a_note_to_the_clients_words(monkeypatch, cars):
+    """Model naśladował urwaną wypowiedź: podawał jedno auto i o nic nie pytał."""
+    agent, _ = booking_agent(cars)
+    seen = []
+
+    async def reply(_, chat_ctx, *__):
+        seen.append([(item.role, item.text_content) for item in chat_ctx.messages()])
+        yield "Dobrze."
+
+    monkeypatch.setattr(Agent.default, "llm_node", reply)
+    chat = llm.ChatContext.empty()
+    chat.add_message(role="assistant", content="Dzień dobry.")
+    chat.add_message(role="user", content="Szukam kombi.")
+    chat.add_message(role="assistant", content="Już sprawdzam.", interrupted=True)
+    chat.add_message(role="assistant", content="Citroën C5.", interrupted=True)
+    chat.add_message(role="user", content="Nie, jednak SUV-a.")
+    chat.add_message(role="assistant", content="Mam", interrupted=True)
+
+    async def answer():
+        return [chunk async for chunk in agent.llm_node(chat, [], None)]
+
+    asyncio.run(answer())
+    assert [role for role, _ in seen[0]] == ["assistant", "user", "user", "assistant"]
+    changed = seen[0][2][1]
+    places = [changed.index(words) for words in ("Już sprawdzam.", "Citroën C5.", "Nie, jednak")]
+    assert places == sorted(places)
+    assert "przerwał" in changed
+    # Napisy i zapis rozmowy zostają bez dopisków.
+    assert chat.messages()[4].text_content == "Nie, jednak SUV-a."
+
+
 def test_button_drops_the_summary_even_when_it_is_just_being_made(monkeypatch, cars):
     views = []
     agent, drives = booking_agent(cars, views.append)
@@ -1320,6 +1438,7 @@ def last_words(monkeypatch, agent, *turns, warn=False):
 
 ASK_DRIVE = ("Na Annę, 601 234 045", tool_call_chunk("check_drive", **DRIVE))
 REJECT_DRIVE = ("Nie, inaczej", tool_call_chunk("save_drive"), "Co poprawić?")
+REJECT_CONTACT = ("Nie, inaczej", tool_call_chunk("save_contact"), "Co poprawić?")
 SAVE_DRIVE = ("Tak", tool_call_chunk("save_drive"))
 SAVE_CONTACT = ("Tak", tool_call_chunk("save_contact"))
 
@@ -1355,6 +1474,7 @@ def test_yes_after_the_warning_still_saves_the_drive(monkeypatch, cars):
         ([ASK_DRIVE], "Jazda nie została zapisana. "),
         ([CHECK_CONTACT], "Prośba nie została zapisana. "),
         ([ASK_DRIVE, REJECT_DRIVE], ""),
+        ([CHECK_CONTACT, REJECT_CONTACT], ""),
         ([ASK_DRIVE, SAVE_DRIVE], "Jazda jest zapisana. "),
         ([CHECK_CONTACT, SAVE_CONTACT], "Prośba jest zapisana. "),
         ([ASK_DRIVE, SAVE_DRIVE, ("Dziękuję", "Czy coś jeszcze?")], ""),
