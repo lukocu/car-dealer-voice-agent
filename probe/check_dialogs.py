@@ -607,6 +607,15 @@ DIALOGS = (
         ],
     ),
     Dialog(
+        "Lista: auto z listy, potem inne",
+        [
+            SUV_LIST,
+            Turn("Proszę opowiedzieć o tym drugim z listy.", hears="Qashqai.*52 000 zł",
+                 cards=[*SUV_CARDS, "Nissan Qashqai"]),
+            Turn("A pokaż jakieś inne.", SUV_60, never="Qashqai|Sportage"),
+        ],
+    ),
+    Dialog(
         "Lista: drugie z listy, potem ostatnie",
         [
             SUV_LIST,

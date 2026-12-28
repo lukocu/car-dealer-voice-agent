@@ -182,6 +182,12 @@ Asystent odpowiada na pytanie o auto z listy i umawia nim jazdę. Strona nadal n
 
 ---
 
+### Dopisek po wdrożeniu (2026-12-28)
+
+W rozmowie próbnej klient zapytał o auto z listy po nazwie, a asystent odpowiedział, że takiego nie ma. Dlatego, gdy klient nazwie auto, którego danych asystent jeszcze nie ma, program dopisuje do jego słów przypomnienie, żeby najpierw je sprawdzić: przez `show_other_car`, gdy auto jest na obecnej liście, a w innym razie przez `search_cars`. To zmienia punkt 4, który kazał wtedy zawsze używać `search_cars`. Oba narzędzia dodają kartę auta z listy do obecnych kart.
+
+Po przeglądzie: szukanie dodaje kartę do obecnych tylko wtedy, gdy klient podał markę lub model i nie prosił o inne auta. „Pokaż inne” pomija auta, które dostały kartę z listy.
+
 ## Phase 3: Lista na ekranie
 
 ### Overview

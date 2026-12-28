@@ -372,15 +372,41 @@ def test_searching_for_one_listed_car_keeps_the_cards(cars):
     many = SearchResult(cars[4:6], None, 2, others=cars[7:9])
     agent, _, cards, others = listing_agent(cars, fits, fits, dearer, many)
 
-    answer = search(agent, min_year=2001)
-    search(agent, min_year=2002)
-    search(agent, min_year=2003)
+    answer = search(agent, models=[cars[5].model])
+    search(agent, models=[cars[5].model], min_year=2002)
+    search(agent, brands=[cars[4].brand])
     assert answer["karty_na_ekranie"] == [cars[0].name, cars[1].name, cars[5].name]
     assert cards == [[1, 2], [1, 2, 6], [1, 2, 5]]
     assert others == [[5, 6, 7], [5, 7], [6, 7]]
 
-    assert "karty_na_ekranie" not in search(agent, min_year=2004)
+    assert "karty_na_ekranie" not in search(agent, models=[cars[4].model, cars[5].model])
     assert (cards[-1], others[-1]) == ([5, 6], [8, 9])
+
+
+@pytest.mark.parametrize(
+    "criteria",
+    [{"min_year": 2001}, {"show_others": True}, {"brands": ["Kia"], "show_others": True}],
+)
+def test_one_listed_car_replaces_the_cards_when_the_client_did_not_name_it(cars, criteria):
+    fits = SearchResult(cars[5:6], None, 3, others=cars[7:9])
+    agent, _, cards, others = listing_agent(cars, fits)
+
+    assert "karty_na_ekranie" not in search(agent, **criteria)
+    assert (cards[-1], others[-1]) == ([6], [8, 9])
+
+
+def test_show_others_skips_cars_shown_from_the_list(cars):
+    more = SearchResult(cars[7:8], None, 5)
+    agent, offer, _, _ = listing_agent(cars, more, more, more)
+    show_other(agent, place=1)
+    show_other(agent, place=2)
+
+    search(agent, show_others=True)
+    search(agent, min_year=2001, show_others=True)
+    search(agent)
+
+    # Auto 5 wróciło na listę, ale klient też już je widział.
+    assert [excluded for _, excluded in offer.calls[1:]] == [{1, 2, 5, 7}, set(), set()]
 
 
 def test_car_shown_before_returns_from_the_list_without_taking_the_cards(cars):

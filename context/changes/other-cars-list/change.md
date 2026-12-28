@@ -1,9 +1,9 @@
 ---
 change_id: other-cars-list
 title: Lista innych aut pod kartami od asystenta
-status: implemented
+status: impl_reviewed
 created: 2026-12-27
-updated: 2026-12-27
+updated: 2026-12-28
 archived_at: null
 ---
 

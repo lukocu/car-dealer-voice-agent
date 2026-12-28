@@ -299,6 +299,8 @@ class DealerAgent(Agent):
         # Pokazane i wspomniane auta, osobno dla każdego zestawu wymagań.
         self._shown: dict[SearchCriteria, set[int]] = {}
         self._mentioned: set[SearchCriteria] = set()
+        # Auta, które dostały kartę z listy. Klient już je widział przy każdych wymaganiach.
+        self._shown_from_list: set[int] = set()
         super().__init__(instructions=build_instructions(clock()))
 
     async def on_enter(self) -> None:
@@ -559,7 +561,9 @@ class DealerAgent(Agent):
         )
         if show_others and self._criteria and criteria == SearchCriteria():
             criteria = self._criteria
-        shown = self._shown.get(criteria, set()) if show_others else set()
+        shown = set()
+        if show_others and criteria in self._shown:
+            shown = self._shown[criteria] | self._shown_from_list
         try:
             result = await asyncio.to_thread(self._offer.search, criteria, frozenset(shown))
         except InvalidCriteria as error:
@@ -581,8 +585,13 @@ class DealerAgent(Agent):
             # Tym razem nie ma karty, więc wraca na listę jako już pokazane.
             others = [*others[: MAX_OTHERS - 1], result.over_budget]
         cards = [*result.cars, *([dearer] if dearer else []), *nearest]
-        # Klient zapytał o auto, które widzi na liście, więc pozostałe karty zostają.
-        is_from_list = len(cards) == 1 and self._is_from_list(cards[0].id)
+        # Klient nazwał auto, które widzi na liście, więc pozostałe karty zostają.
+        is_from_list = (
+            bool(criteria.brands or criteria.models)
+            and not show_others
+            and len(cards) == 1
+            and self._is_from_list(cards[0].id)
+        )
         if is_from_list:
             self._add_card(cards[0])
         else:
@@ -655,7 +664,8 @@ class DealerAgent(Agent):
         """Pokazuje auto z listy „Posiadamy również:” pod kartami albo podaje, co na niej jest.
 
         Użyj zawsze, gdy klient mówi o liście, np. „to drugie z listy” albo „co jest na dole?”, bo
-        tych aut nie ma w wyniku search_cars. W innych sytuacjach nie używaj.
+        tych aut nie ma w wyniku search_cars. Użyj też, gdy dopisek przy słowach klienta mówi, że
+        nazwane auto jest na liście. W innych sytuacjach nie używaj.
 
         Args:
             brand: Marka, gdy klient ją podał.
@@ -841,6 +851,7 @@ class DealerAgent(Agent):
                 self._show_cards(cards, self._others)
                 self._added = car if previous and previous.id == car.id else previous
             return
+        self._shown_from_list.add(car.id)
         cards = [one for one in self._visible if one != previous]
         others = self._others
         if previous and any(one.id == car.id for one in others):
