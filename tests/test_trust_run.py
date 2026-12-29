@@ -11,6 +11,7 @@ import pytest
 from livekit.agents import APIStatusError, llm
 
 from app.cars import Car, SearchResult
+from probe.check_dialogs import DIALOGS as OLD_DIALOGS
 from probe.check_dialogs import Dialog, ModelCall, Outcome, Turn, run_dialog
 from probe.trust.budget import (
     LARGEST_CALL,
@@ -22,7 +23,8 @@ from probe.trust.budget import (
     dialog_reserve,
     read_rows,
 )
-from probe.trust.run import plan_jobs, run_all, run_job
+from probe.trust.dialogs import TRUST_DIALOGS
+from probe.trust.run import PILOT_DIALOGS, PILOT_LIMIT_USD, forecast, plan_jobs, run_all, run_job
 from probe.trust.variants import VARIANTS, Variant
 from voice_agent import main
 from voice_agent.config import PROJECT_ROOT
@@ -92,7 +94,7 @@ def play_for(usd, played=None):
 
 def run(jobs, tmp_path, play, limit=LIMIT_USD, parallel=6):
     budget = Budget(tmp_path / "wydatki.jsonl", limit)
-    going = run_all(jobs, tmp_path / "wyniki.jsonl", budget, play, parallel, lambda: IN_2026)
+    going = run_all(jobs, tmp_path / "wyniki.jsonl", budget, play, parallel, lambda: IN_2026, 0)
     return asyncio.run(going), budget
 
 
@@ -189,6 +191,85 @@ def test_variants_take_turns():
 
     assert all(len(set(order[n : n + 4])) == 4 for n in range(0, 12, 4))
     assert len({order[n] for n in range(0, 12, 4)}) == 3
+
+
+# --- Ponowne próby i mała próba ---
+
+
+def busy_for(attempts, usd, played, error="APIStatusError 429"):
+    """Usługa zawodzi podaną liczbę razy w każdej rozmowie."""
+
+    async def play(job):
+        number = played.count(job.key)
+        row = await play_for(usd, played)(job)
+        failed = number < attempts
+        return row | {"model_failed": failed, "model_errors": [error] if failed else []}
+
+    return play
+
+
+@pytest.mark.parametrize(("busy", "retries"), [(0, 0), (1, 1), (2, 2), (9, 2)])
+def test_failed_service_gets_two_more_tries_and_all_are_paid(tmp_path, busy, retries):
+    played = []
+    jobs = plan_jobs(DIALOGS[:1], 1, [Variant("obecny")])
+
+    finished, budget = run(jobs, tmp_path, busy_for(busy, 0.01, played))
+
+    [row] = read_rows(tmp_path / "wyniki.jsonl")
+    assert finished
+    assert len(played) == retries + 1
+    assert (row["retries"], row["model_failed"]) == (retries, busy > 2)
+    assert row["usd"] == pytest.approx(0.01 * (retries + 1))
+    assert budget.spent() == pytest.approx(row["usd"])
+
+
+def test_wrong_request_is_not_tried_again(tmp_path):
+    played = []
+    jobs = plan_jobs(DIALOGS[:1], 1, [Variant("obecny")])
+
+    run(jobs, tmp_path, busy_for(9, 0.01, played, "APIStatusError 400"))
+
+    assert len(played) == 1
+
+
+@pytest.mark.parametrize("dialogs", [DIALOGS, DIALOGS[:1]], ids=["pierwsza", "ostatnia"])
+def test_retry_over_the_limit_leaves_the_dialog_for_later(tmp_path, dialogs):
+    reserve = dialog_reserve(1, LLM_MODEL, IN_2026)
+    played = []
+    play = busy_for(1, reserve, played)
+
+    finished, budget = run(
+        plan_jobs(dialogs, 1, [Variant("obecny")]), tmp_path, play, 1.5 * reserve, 1
+    )
+
+    assert not finished
+    assert len(played) == 1
+    assert budget.spent() == pytest.approx(reserve)
+    assert keys(tmp_path / "wyniki.jsonl") == []
+
+
+def test_pilot_uses_five_old_dialogs_that_fit_in_its_limit():
+    chosen = [dialog for dialog in OLD_DIALOGS if dialog.name in PILOT_DIALOGS]
+
+    assert len(chosen) == len(PILOT_DIALOGS) == 5
+    dearest = max(
+        dialog_reserve(len(dialog.turns), variant.model, IN_2027)
+        for dialog in chosen
+        for variant in VARIANTS
+    )
+    assert dearest < PILOT_LIMIT_USD == 0.5
+
+
+def test_forecast_counts_client_turns():
+    rows = [
+        {"variant": "obecny", "dialog": "a", "usd": 0.01},
+        {"variant": "obecny", "dialog": "b", "usd": 0.02},
+    ]
+    turns = sum(len(dialog.turns) for dialog in TRUST_DIALOGS)
+
+    found = forecast(rows, {"a": 1, "b": 2})
+
+    assert found == {"obecny": pytest.approx(0.01 * turns * 5)}
 
 
 # --- Pomiary z rozmowy ---

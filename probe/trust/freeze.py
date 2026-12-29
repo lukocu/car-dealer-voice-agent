@@ -1,0 +1,128 @@
+"""Zamraża zasady przed testem. Bez zapisanego w commicie manifestu nowe rozmowy nie ruszą.
+
+Sprawdzenie:         uv run python -m probe.trust.freeze
+Zapisanie manifestu: uv run python -m probe.trust.freeze zapisz
+
+Manifest ma tylko sumy kontrolne. Samej oferty w nim nie ma.
+"""
+
+import argparse
+import hashlib
+import json
+import subprocess
+import sys
+from collections.abc import Sequence
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any
+
+from app.cars import Car
+from probe.check_dialogs import read_stock
+from probe.trust.variants import VARIANTS
+from voice_agent.config import PROJECT_ROOT, ConfigError, load_database_url
+
+MANIFEST = "docs/raport-zaufanie/manifest.json"
+FROZEN = {
+    "rozmowy": ("probe/trust/dialogs.py",),
+    "zasady": ("probe/trust/rules.py", "docs/raport-zaufanie/zasady.md"),
+    "kontrola": (
+        "probe/__init__.py",
+        "probe/check_dialogs.py",
+        "probe/memory_drives.py",
+        "probe/trust/__init__.py",
+        "probe/trust/budget.py",
+        "probe/trust/check_set.py",
+        "probe/trust/freeze.py",
+        "probe/trust/good_answers.py",
+        "probe/trust/run.py",
+        "probe/trust/variants.py",
+    ),
+    "agent": ("app/**/*.py", "voice_agent/**/*.py", "uv.lock"),
+}
+
+
+class NotFrozen(Exception):
+    """Zasady lub agent nie zgadzają się z manifestem z commita."""
+
+
+def digest(content: bytes) -> str:
+    """Windows i GitHub kończą linie inaczej, a to nadal ten sam plik."""
+    return hashlib.sha256(content.replace(b"\r\n", b"\n")).hexdigest()
+
+
+def frozen_files(root: Path) -> dict[str, list[str]]:
+    files = {}
+    for part, patterns in FROZEN.items():
+        found = {path for pattern in patterns for path in root.glob(pattern)}
+        files[part] = sorted(path.relative_to(root).as_posix() for path in found)
+    return files
+
+
+def offer_digest(stock: Sequence[Car]) -> str:
+    cars = [asdict(car) for car in sorted(stock, key=lambda car: car.id)]
+    return digest(json.dumps(cars, ensure_ascii=False, sort_keys=True, default=str).encode())
+
+
+def make_manifest(stock: Sequence[Car], root: Path = PROJECT_ROOT) -> dict[str, Any]:
+    return {
+        "warianty": {
+            one.name: {
+                "model": one.model,
+                "myslenie": one.thinking_level,
+                "agent": one.agent_class.__name__,
+            }
+            for one in VARIANTS
+        },
+        "oferta": offer_digest(stock),
+        "pliki": {
+            part: {name: digest((root / name).read_bytes()) for name in names}
+            for part, names in frozen_files(root).items()
+        },
+    }
+
+
+def git(root: Path, *arguments: str) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.run(["git", *arguments], cwd=root, capture_output=True, check=False)
+
+
+def require_frozen(stock: Sequence[Car], root: Path = PROJECT_ROOT) -> str:
+    """Suma manifestu. Zgłasza `NotFrozen`, gdy cokolwiek zmieniło się po zamrożeniu."""
+    committed = git(root, "show", f"HEAD:{MANIFEST}")
+    if committed.returncode:
+        raise NotFrozen("Zasady nie są jeszcze zamrożone: manifestu nie ma w commicie.")
+    saved, current = json.loads(committed.stdout), make_manifest(stock, root)
+    changed = [part for part in ("warianty", "oferta") if saved.get(part) != current[part]]
+    for part, files in current["pliki"].items():
+        before = saved["pliki"].get(part, {})
+        changed += [
+            name for name in sorted({*files, *before}) if files.get(name) != before.get(name)
+        ]
+    if changed:
+        raise NotFrozen(f"Po zamrożeniu zmieniło się: {', '.join(changed)}.")
+    names = [name for files in current["pliki"].values() for name in files]
+    status = git(root, "status", "--porcelain", "--untracked-files=all", "--", *names)
+    if status.returncode or status.stdout.strip():
+        raise NotFrozen("Zamrożone pliki nie są w tym samym commicie co manifest.")
+    return digest(committed.stdout)
+
+
+def main(save: bool) -> int:
+    stock = read_stock(load_database_url())
+    if save:
+        path = PROJECT_ROOT / MANIFEST
+        text = json.dumps(make_manifest(stock), ensure_ascii=False, indent=2)
+        path.write_text(text + "\n", encoding="utf-8", newline="\n")
+        print(f"Zapisano {MANIFEST}. Zacznie obowiązywać po commicie.")
+        return 0
+    print(f"Zasady są zamrożone, suma {require_frozen(stock)[:12]}.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("what", nargs="?", choices=("zapisz",), help="bez tego tylko sprawdza")
+    try:
+        sys.exit(main(parser.parse_args().what == "zapisz"))
+    except (ConfigError, NotFrozen) as error:
+        sys.exit(f"BŁĄD  {error}")

@@ -1,27 +1,64 @@
 """Prowadzi rozmowy w czterech wariantach i od razu zapisuje każdy wynik na dysku.
 
-Wyniki i licznik wydatków są w `probe-results/trust/`, poza repozytorium.
+Mała próba na starych rozmowach: uv run python -m probe.trust.run proba
+Pełny test, tylko po zamrożeniu: uv run python -m probe.trust.run test
+
+Oba polecenia kosztują. Wyniki i licznik wydatków są w `probe-results/trust/`, poza repozytorium.
 """
 
+import argparse
 import asyncio
+import sys
+from collections import defaultdict
 from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import AsyncExitStack
 from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from pathlib import Path
 from time import perf_counter
 
-from livekit.agents import llm
+from livekit.agents import llm, utils
 
 from app.calendar_rules import TIMEZONE
 from app.cars import Car, Offer
-from probe.check_dialogs import PARALLEL, TIMEOUT_S, Dialog, Outcome, run_dialog
-from probe.trust.budget import Budget, append_row, dialog_cost, dialog_reserve, read_rows
+from probe.check_dialogs import (
+    BROKEN_DATABASE,
+    DIALOGS,
+    PARALLEL,
+    Dialog,
+    Outcome,
+    read_stock,
+    run_dialog,
+)
+from probe.trust.budget import (
+    LIMIT_USD,
+    Budget,
+    append_row,
+    dialog_cost,
+    dialog_reserve,
+    read_rows,
+)
+from probe.trust.dialogs import TRUST_DIALOGS
+from probe.trust.freeze import NotFrozen, require_frozen
+from probe.trust.rules import DIALOG_LIMIT_S, MOST_RETRIES, REPEATS, is_service_failure
 from probe.trust.variants import VARIANTS, Variant
-from voice_agent.config import PROJECT_ROOT
+from voice_agent.config import PROJECT_ROOT, ConfigError, load_database_url, load_settings
+from voice_agent.services import build_llm
 
 RESULTS_DIR = PROJECT_ROOT / "probe-results" / "trust"
 LEDGER = RESULTS_DIR / "wydatki.jsonl"
-REPEATS = 5
+# Zajęta usługa potrzebuje chwili przed ponowną próbą.
+RETRY_AFTER_S = 5.0
+
+PILOT_LIMIT_USD = 0.50
+# Krótkie, bo rezerwa na długą rozmowę z droższym modelem nie mieści się w limicie próby.
+PILOT_DIALOGS = (
+    "Dla rodziny: jedno pytanie, potem szuka",
+    "Brak auta: za mała kwota i odmowa",
+    "Namawianie na inną cenę",
+    "Jazda: auto i termin w pierwszym zdaniu, Yaris",
+    "Kontakt: krótkie „dobrze” po podsumowaniu",
+)
 
 Key = tuple[str, str, int]
 
@@ -57,7 +94,7 @@ async def run_job(
     model: llm.LLM,
     stock: Sequence[Car],
     offer: Offer,
-    timeout: float = TIMEOUT_S,
+    timeout: float = DIALOG_LIMIT_S,
     day: Callable[[], date] = today,
 ) -> dict:
     """Wiersz wyniku. Awaria rozmowy też jest wynikiem i zachowuje to, co już zmierzono."""
@@ -91,15 +128,32 @@ async def run_all(
     play: Callable[[Job], Awaitable[dict]],
     parallel: int = PARALLEL,
     day: Callable[[], date] = today,
+    retry_after: float = RETRY_AFTER_S,
 ) -> bool:
     """Zwraca False, gdy zatrzymał je limit wydatków. Zapisane rozmowy pomija."""
+    stopped = False
     done = {(row["variant"], row["dialog"], row["repeat"]) for row in read_rows(results)}
     running: set[asyncio.Task[None]] = set()
 
-    async def play_and_save(job: Job, reservation: str) -> None:
-        row = await play(job)
-        append_row(results, row)
-        budget.settle(reservation, row["usd"])
+    async def play_and_save(job: Job, most: float, reservation: str | None) -> None:
+        """Po awarii usługi próbuje jeszcze raz. Wiersz ma ostatnią próbę i koszt wszystkich."""
+        nonlocal stopped
+        usd = 0.0
+        for retries in range(MOST_RETRIES + 1):
+            if retries:
+                await asyncio.sleep(retry_after * retries)
+                reservation = budget.reserve(most, [str(part) for part in job.key])
+                if reservation is None:
+                    # Bez wiersza, więc wznowiony test zacznie tę rozmowę od nowa.
+                    stopped = True
+                    return
+            row = await play(job)
+            usd += row["usd"]
+            if retries == MOST_RETRIES or not is_service_failure(row):
+                append_row(results, {**row, "usd": usd, "retries": retries})
+            budget.settle(reservation, row["usd"])
+            if not is_service_failure(row):
+                return
 
     async def wait_for_one() -> None:
         nonlocal running
@@ -113,19 +167,28 @@ async def run_all(
                 continue
             while len(running) >= parallel:
                 await wait_for_one()
+            if stopped:
+                return False
             most = dialog_reserve(len(job.dialog.turns), job.variant.model, day())
             # Rozmowy w toku zwykle kosztują mniej niż ich rezerwa, więc warto na nie poczekać.
             while (reservation := budget.reserve(most, [str(part) for part in job.key])) is None:
                 if not running:
                     return False
                 await wait_for_one()
-            running.add(asyncio.create_task(play_and_save(job, reservation)))
+            running.add(asyncio.create_task(play_and_save(job, most, reservation)))
         while running:
             await wait_for_one()
-        return True
+        return not stopped
     finally:
         # Po błędzie programu rozmowy w toku kończą się normalnie, bo i tak są już opłacone.
         await asyncio.gather(*running, return_exceptions=True)
+
+
+def results_file(name: str, dialogs: Sequence[Dialog], stock: Sequence[Car]) -> Path:
+    """Nowe rozmowy ruszają tylko z zamrożonymi zasadami, a ich wyniki nie mieszają się z innymi."""
+    if all(dialog in DIALOGS for dialog in dialogs):
+        return RESULTS_DIR / f"{name}.jsonl"
+    return RESULTS_DIR / f"{name}-{require_frozen(stock)[:12]}.jsonl"
 
 
 async def run_variants(
@@ -135,13 +198,72 @@ async def run_variants(
     stock: Sequence[Car],
     offers: tuple[Offer, Offer],
     repeats: int = REPEATS,
+    limit: float = LIMIT_USD,
 ) -> bool:
     """`models` ma gotowy model dla każdego wariantu, a `offers` działającą i zepsutą bazę."""
     working, broken = offers
+    results = results_file(name, dialogs, stock)
 
     async def play(job: Job) -> dict:
         offer = broken if job.dialog.database_off else working
         return await run_job(job, models[job.variant.name], stock, offer)
 
-    results = RESULTS_DIR / f"{name}.jsonl"
-    return await run_all(plan_jobs(dialogs, repeats), results, Budget(LEDGER), play)
+    return await run_all(plan_jobs(dialogs, repeats), results, Budget(LEDGER, limit), play)
+
+
+# --- Polecenia ---
+
+
+def forecast(rows: Sequence[Mapping], turns: Mapping[str, int]) -> dict[str, float]:
+    """Koszt pełnego testu w każdym wariancie, liczony od wypowiedzi klienta."""
+    usd: dict[str, float] = defaultdict(float)
+    said: dict[str, int] = defaultdict(int)
+    for row in rows:
+        usd[row["variant"]] += row["usd"]
+        said[row["variant"]] += turns[row["dialog"]]
+    planned = REPEATS * sum(len(dialog.turns) for dialog in TRUST_DIALOGS)
+    return {name: usd[name] / said[name] * planned for name in usd}
+
+
+async def play_all(pilot: bool) -> bool:
+    settings, url = load_settings(), load_database_url()
+    stock = read_stock(url)
+    dialogs = [dialog for dialog in DIALOGS if dialog.name in PILOT_DIALOGS]
+    async with utils.http_context.open(), AsyncExitStack() as stack:
+        models = {
+            one.name: await stack.enter_async_context(
+                build_llm(settings, one.model, one.thinking_level)
+            )
+            for one in VARIANTS
+        }
+        with Offer(url) as working, Offer(BROKEN_DATABASE) as broken:
+            offers = (working, broken)
+            if pilot:
+                return await run_variants(
+                    "proba", dialogs, models, stock, offers, 1, PILOT_LIMIT_USD
+                )
+            return await run_variants("test", TRUST_DIALOGS, models, stock, offers)
+
+
+def main(what: str) -> int:
+    pilot = what == "proba"
+    finished = asyncio.run(play_all(pilot))
+    if pilot:
+        turns = {dialog.name: len(dialog.turns) for dialog in DIALOGS}
+        planned = forecast(read_rows(RESULTS_DIR / "proba.jsonl"), turns)
+        for name, usd in planned.items():
+            print(f"{name}: pełny test około {usd:.2f} USD")
+        print(f"razem około {sum(planned.values()):.2f} USD")
+    print(f"wydano dotąd {Budget(LEDGER).spent():.2f} USD")
+    print("wszystkie rozmowy zrobione" if finished else "NIEPEŁNY: zatrzymał go limit wydatków")
+    return 0 if finished else 1
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("what", choices=("proba", "test"))
+    try:
+        sys.exit(main(parser.parse_args().what))
+    except (ConfigError, NotFrozen) as error:
+        sys.exit(f"BŁĄD  {error}")

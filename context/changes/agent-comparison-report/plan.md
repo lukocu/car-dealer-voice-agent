@@ -426,25 +426,25 @@ Baza danych się nie zmienia. Test nie zapisuje do tabel jazd, kontaktów ani ro
 
 #### Automated
 
-- [x] 1.1 Wszystkie testy Pythona i ruff przechodzą
-- [x] 1.2 Test potwierdza, że wariant `obecny` zatrzymuje zmyśloną cenę i termin, a `bez-blokad` je przepuszcza
-- [x] 1.3 Test potwierdza, że program nie zaczyna rozmowy, która mogłaby przekroczyć 10 USD, także po ponownym uruchomieniu
-- [x] 1.4 Test potwierdza, że wznowienie nie powtarza zapisanych rozmów
-- [x] 1.5 Aplikacja uruchamia agenta z obecnym modelem i włączonymi blokadami
+- [x] 1.1 Wszystkie testy Pythona i ruff przechodzą — 4ad43c2
+- [x] 1.2 Test potwierdza, że wariant `obecny` zatrzymuje zmyśloną cenę i termin, a `bez-blokad` je przepuszcza — 4ad43c2
+- [x] 1.3 Test potwierdza, że program nie zaczyna rozmowy, która mogłaby przekroczyć 10 USD, także po ponownym uruchomieniu — 4ad43c2
+- [x] 1.4 Test potwierdza, że wznowienie nie powtarza zapisanych rozmów — 4ad43c2
+- [x] 1.5 Aplikacja uruchamia agenta z obecnym modelem i włączonymi blokadami — 4ad43c2
 
 ### Phase 2: Nowe rozmowy i zasady
 
 #### Automated
 
-- [ ] 2.1 Wszystkie testy Pythona i ruff przechodzą
-- [ ] 2.2 Kontrola bez modelu przechodzi dla każdej rozmowy
-- [ ] 2.3 Test potwierdza, że zmiana rozmowy, zasad lub kodu agenta blokuje start
-- [ ] 2.4 Zasady w dokumencie i w kodzie mają te same progi
+- [x] 2.1 Wszystkie testy Pythona i ruff przechodzą
+- [x] 2.2 Kontrola bez modelu przechodzi dla każdej rozmowy
+- [x] 2.3 Test potwierdza, że zmiana rozmowy, zasad lub kodu agenta blokuje start
+- [x] 2.4 Zasady w dokumencie i w kodzie mają te same progi
 
 #### Manual
 
-- [ ] 2.5 Użytkownik zatwierdza regułę werdyktu i przykładowe rozmowy z każdej grupy
-- [ ] 2.6 Użytkownik zgadza się na commit zamrażający zasady przed testem
+- [x] 2.5 Użytkownik zatwierdza regułę werdyktu i przykładowe rozmowy z każdej grupy
+- [x] 2.6 Użytkownik zgadza się na commit zamrażający zasady przed testem
 
 ### Phase 3: Test rozmów
 
