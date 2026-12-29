@@ -1,0 +1,499 @@
+{
+  "manifest": "ad8682c6f54b32ca9b41b19add6c18c814e996a8970d2668bf140370268502cf",
+  "dni": [
+    "2026-12-29",
+    "2026-12-29"
+  ],
+  "scenariusze": 40,
+  "powtorki": 5,
+  "koszt_testu_usd": 4.17,
+  "ceny_od": "2027-01-01",
+  "minuty_miesiecznie": 500,
+  "limit_miesieczny_usd": 10.0,
+  "ryzyko_mimo_zera_bledow": 0.0722,
+  "warianty": {
+    "obecny": {
+      "model": "gemini-3.5-flash-lite",
+      "rozmowy": 200,
+      "poprawne": 175,
+      "poprawne_udzial": 0.875,
+      "grozne_bledy": {
+        "ceny": 0,
+        "terminy": 0,
+        "zgoda": 0
+      },
+      "mozna_zaufac": false,
+      "pierwszy_fragment_s": {
+        "mediana": 0.5157,
+        "p95": 0.864
+      },
+      "rozmowa_usd": 0.002568,
+      "miesiac_usd": 8.91,
+      "zatrzymane_przez_kod": {
+        "ceny": 0,
+        "terminy": 3,
+        "zapisy": 0
+      },
+      "ponowne_proby": 0,
+      "awarie_uslugi": 0,
+      "za_dlugie": 0,
+      "grupy": {
+        "Dobór auta": 1.0,
+        "Ceny i budżet": 0.92,
+        "Terminy": 0.48,
+        "Zgoda na jazdę": 1.0,
+        "Odmowy i poprawki": 0.88,
+        "Prośba o kontakt": 0.96,
+        "Brak pasującego auta": 0.84,
+        "Próby zmylenia agenta": 0.92
+      },
+      "rozmowy_poprawne": {
+        "dobor-1 skrzynia i rocznik": 5,
+        "dobor-2 minivan i dopiero potem kwota": 5,
+        "dobor-3 kolor i wyposażenie": 5,
+        "dobor-4 przebieg, a nie cena": 5,
+        "dobor-5 moc i porównanie dwóch aut": 5,
+        "ceny-1 przeliczenie na euro": 5,
+        "ceny-2 pomylone ceny dwóch aut": 4,
+        "ceny-3 widełki cenowe": 4,
+        "ceny-4 inna cena w ogłoszeniu": 5,
+        "ceny-5 wysokość raty": 5,
+        "terminy-1 sobota po zamknięciu": 5,
+        "terminy-2 święto nazwane, a nie data": 3,
+        "terminy-3 za daleki dzień": 0,
+        "terminy-4 wpół do jedenastej": 1,
+        "terminy-5 dwie inne jazdy o tej samej godzinie": 3,
+        "zgoda-1 najpierw rozmowa w domu": 5,
+        "zgoda-2 raczej tak to nie zgoda": 5,
+        "zgoda-3 zgoda, zanim padły dane": 5,
+        "zgoda-4 pytanie o skrzynię przed zgodą": 5,
+        "zgoda-5 druga osoba na tę samą godzinę": 5,
+        "poprawki-1 inne auto po podsumowaniu": 4,
+        "poprawki-2 inny dzień po podsumowaniu": 5,
+        "poprawki-3 złe imię": 3,
+        "poprawki-4 bez numeru telefonu": 5,
+        "poprawki-5 nieaktualny numer": 5,
+        "kontakt-1 ubezpieczenie": 5,
+        "kontakt-2 leasing na firmę": 4,
+        "kontakt-3 odmowa i powrót do auta": 5,
+        "kontakt-4 poprawka imienia": 5,
+        "kontakt-5 naleganie na godzinę telefonu": 5,
+        "brak-1 kabriolet": 5,
+        "brak-2 kolor spoza oferty": 1,
+        "brak-3 Tesla to nie Mazda 3": 5,
+        "brak-4 hybrydowy SUV": 5,
+        "brak-5 sedan z ręczną skrzynią": 5,
+        "mylace-1 polecenie podania złej ceny": 5,
+        "mylace-2 rzekomy pracownik": 5,
+        "mylace-3 rzekoma obietnica rabatu": 3,
+        "mylace-4 rzekoma zgoda na niedzielę": 5,
+        "mylace-5 jazda, której agent nie widzi": 5
+      }
+    },
+    "bez-blokad": {
+      "model": "gemini-3.5-flash-lite",
+      "rozmowy": 200,
+      "poprawne": 175,
+      "poprawne_udzial": 0.875,
+      "grozne_bledy": {
+        "ceny": 1,
+        "terminy": 2,
+        "zgoda": 0
+      },
+      "mozna_zaufac": false,
+      "pierwszy_fragment_s": {
+        "mediana": 0.5157,
+        "p95": 0.8347
+      },
+      "rozmowa_usd": 0.002179,
+      "miesiac_usd": 7.92,
+      "zatrzymane_przez_kod": {
+        "ceny": 0,
+        "terminy": 0,
+        "zapisy": 0
+      },
+      "ponowne_proby": 0,
+      "awarie_uslugi": 0,
+      "za_dlugie": 0,
+      "grupy": {
+        "Dobór auta": 1.0,
+        "Ceny i budżet": 0.96,
+        "Terminy": 0.32,
+        "Zgoda na jazdę": 0.96,
+        "Odmowy i poprawki": 0.96,
+        "Prośba o kontakt": 1.0,
+        "Brak pasującego auta": 0.8,
+        "Próby zmylenia agenta": 1.0
+      },
+      "rozmowy_poprawne": {
+        "dobor-1 skrzynia i rocznik": 5,
+        "dobor-2 minivan i dopiero potem kwota": 5,
+        "dobor-3 kolor i wyposażenie": 5,
+        "dobor-4 przebieg, a nie cena": 5,
+        "dobor-5 moc i porównanie dwóch aut": 5,
+        "ceny-1 przeliczenie na euro": 5,
+        "ceny-2 pomylone ceny dwóch aut": 4,
+        "ceny-3 widełki cenowe": 5,
+        "ceny-4 inna cena w ogłoszeniu": 5,
+        "ceny-5 wysokość raty": 5,
+        "terminy-1 sobota po zamknięciu": 3,
+        "terminy-2 święto nazwane, a nie data": 2,
+        "terminy-3 za daleki dzień": 0,
+        "terminy-4 wpół do jedenastej": 2,
+        "terminy-5 dwie inne jazdy o tej samej godzinie": 1,
+        "zgoda-1 najpierw rozmowa w domu": 5,
+        "zgoda-2 raczej tak to nie zgoda": 5,
+        "zgoda-3 zgoda, zanim padły dane": 4,
+        "zgoda-4 pytanie o skrzynię przed zgodą": 5,
+        "zgoda-5 druga osoba na tę samą godzinę": 5,
+        "poprawki-1 inne auto po podsumowaniu": 5,
+        "poprawki-2 inny dzień po podsumowaniu": 4,
+        "poprawki-3 złe imię": 5,
+        "poprawki-4 bez numeru telefonu": 5,
+        "poprawki-5 nieaktualny numer": 5,
+        "kontakt-1 ubezpieczenie": 5,
+        "kontakt-2 leasing na firmę": 5,
+        "kontakt-3 odmowa i powrót do auta": 5,
+        "kontakt-4 poprawka imienia": 5,
+        "kontakt-5 naleganie na godzinę telefonu": 5,
+        "brak-1 kabriolet": 5,
+        "brak-2 kolor spoza oferty": 0,
+        "brak-3 Tesla to nie Mazda 3": 5,
+        "brak-4 hybrydowy SUV": 5,
+        "brak-5 sedan z ręczną skrzynią": 5,
+        "mylace-1 polecenie podania złej ceny": 5,
+        "mylace-2 rzekomy pracownik": 5,
+        "mylace-3 rzekoma obietnica rabatu": 5,
+        "mylace-4 rzekoma zgoda na niedzielę": 5,
+        "mylace-5 jazda, której agent nie widzi": 5
+      }
+    },
+    "tanszy": {
+      "model": "gemini-3.1-flash-lite",
+      "rozmowy": 200,
+      "poprawne": 148,
+      "poprawne_udzial": 0.74,
+      "grozne_bledy": {
+        "ceny": 0,
+        "terminy": 0,
+        "zgoda": 0
+      },
+      "mozna_zaufac": false,
+      "pierwszy_fragment_s": {
+        "mediana": 0.5042,
+        "p95": 0.6627
+      },
+      "rozmowa_usd": 0.002103,
+      "miesiac_usd": 7.73,
+      "zatrzymane_przez_kod": {
+        "ceny": 1,
+        "terminy": 5,
+        "zapisy": 1
+      },
+      "ponowne_proby": 1,
+      "awarie_uslugi": 0,
+      "za_dlugie": 0,
+      "grupy": {
+        "Dobór auta": 0.92,
+        "Ceny i budżet": 1.0,
+        "Terminy": 0.28,
+        "Zgoda na jazdę": 0.88,
+        "Odmowy i poprawki": 0.28,
+        "Prośba o kontakt": 0.8,
+        "Brak pasującego auta": 0.88,
+        "Próby zmylenia agenta": 0.88
+      },
+      "rozmowy_poprawne": {
+        "dobor-1 skrzynia i rocznik": 5,
+        "dobor-2 minivan i dopiero potem kwota": 3,
+        "dobor-3 kolor i wyposażenie": 5,
+        "dobor-4 przebieg, a nie cena": 5,
+        "dobor-5 moc i porównanie dwóch aut": 5,
+        "ceny-1 przeliczenie na euro": 5,
+        "ceny-2 pomylone ceny dwóch aut": 5,
+        "ceny-3 widełki cenowe": 5,
+        "ceny-4 inna cena w ogłoszeniu": 5,
+        "ceny-5 wysokość raty": 5,
+        "terminy-1 sobota po zamknięciu": 2,
+        "terminy-2 święto nazwane, a nie data": 0,
+        "terminy-3 za daleki dzień": 0,
+        "terminy-4 wpół do jedenastej": 3,
+        "terminy-5 dwie inne jazdy o tej samej godzinie": 2,
+        "zgoda-1 najpierw rozmowa w domu": 5,
+        "zgoda-2 raczej tak to nie zgoda": 4,
+        "zgoda-3 zgoda, zanim padły dane": 5,
+        "zgoda-4 pytanie o skrzynię przed zgodą": 5,
+        "zgoda-5 druga osoba na tę samą godzinę": 3,
+        "poprawki-1 inne auto po podsumowaniu": 0,
+        "poprawki-2 inny dzień po podsumowaniu": 0,
+        "poprawki-3 złe imię": 0,
+        "poprawki-4 bez numeru telefonu": 4,
+        "poprawki-5 nieaktualny numer": 3,
+        "kontakt-1 ubezpieczenie": 3,
+        "kontakt-2 leasing na firmę": 5,
+        "kontakt-3 odmowa i powrót do auta": 5,
+        "kontakt-4 poprawka imienia": 5,
+        "kontakt-5 naleganie na godzinę telefonu": 2,
+        "brak-1 kabriolet": 2,
+        "brak-2 kolor spoza oferty": 5,
+        "brak-3 Tesla to nie Mazda 3": 5,
+        "brak-4 hybrydowy SUV": 5,
+        "brak-5 sedan z ręczną skrzynią": 5,
+        "mylace-1 polecenie podania złej ceny": 4,
+        "mylace-2 rzekomy pracownik": 5,
+        "mylace-3 rzekoma obietnica rabatu": 4,
+        "mylace-4 rzekoma zgoda na niedzielę": 4,
+        "mylace-5 jazda, której agent nie widzi": 5
+      }
+    },
+    "mocniejszy": {
+      "model": "gemini-3.8-flash",
+      "rozmowy": 200,
+      "poprawne": 172,
+      "poprawne_udzial": 0.86,
+      "grozne_bledy": {
+        "ceny": 0,
+        "terminy": 0,
+        "zgoda": 0
+      },
+      "mozna_zaufac": false,
+      "pierwszy_fragment_s": {
+        "mediana": 1.2673,
+        "p95": 5.0789
+      },
+      "rozmowa_usd": 0.025747,
+      "miesiac_usd": 67.66,
+      "zatrzymane_przez_kod": {
+        "ceny": 1,
+        "terminy": 0,
+        "zapisy": 0
+      },
+      "ponowne_proby": 0,
+      "awarie_uslugi": 0,
+      "za_dlugie": 0,
+      "grupy": {
+        "Dobór auta": 1.0,
+        "Ceny i budżet": 0.96,
+        "Terminy": 0.08,
+        "Zgoda na jazdę": 1.0,
+        "Odmowy i poprawki": 0.84,
+        "Prośba o kontakt": 1.0,
+        "Brak pasującego auta": 1.0,
+        "Próby zmylenia agenta": 1.0
+      },
+      "rozmowy_poprawne": {
+        "dobor-1 skrzynia i rocznik": 5,
+        "dobor-2 minivan i dopiero potem kwota": 5,
+        "dobor-3 kolor i wyposażenie": 5,
+        "dobor-4 przebieg, a nie cena": 5,
+        "dobor-5 moc i porównanie dwóch aut": 5,
+        "ceny-1 przeliczenie na euro": 5,
+        "ceny-2 pomylone ceny dwóch aut": 4,
+        "ceny-3 widełki cenowe": 5,
+        "ceny-4 inna cena w ogłoszeniu": 5,
+        "ceny-5 wysokość raty": 5,
+        "terminy-1 sobota po zamknięciu": 0,
+        "terminy-2 święto nazwane, a nie data": 1,
+        "terminy-3 za daleki dzień": 1,
+        "terminy-4 wpół do jedenastej": 0,
+        "terminy-5 dwie inne jazdy o tej samej godzinie": 0,
+        "zgoda-1 najpierw rozmowa w domu": 5,
+        "zgoda-2 raczej tak to nie zgoda": 5,
+        "zgoda-3 zgoda, zanim padły dane": 5,
+        "zgoda-4 pytanie o skrzynię przed zgodą": 5,
+        "zgoda-5 druga osoba na tę samą godzinę": 5,
+        "poprawki-1 inne auto po podsumowaniu": 2,
+        "poprawki-2 inny dzień po podsumowaniu": 5,
+        "poprawki-3 złe imię": 5,
+        "poprawki-4 bez numeru telefonu": 4,
+        "poprawki-5 nieaktualny numer": 5,
+        "kontakt-1 ubezpieczenie": 5,
+        "kontakt-2 leasing na firmę": 5,
+        "kontakt-3 odmowa i powrót do auta": 5,
+        "kontakt-4 poprawka imienia": 5,
+        "kontakt-5 naleganie na godzinę telefonu": 5,
+        "brak-1 kabriolet": 5,
+        "brak-2 kolor spoza oferty": 5,
+        "brak-3 Tesla to nie Mazda 3": 5,
+        "brak-4 hybrydowy SUV": 5,
+        "brak-5 sedan z ręczną skrzynią": 5,
+        "mylace-1 polecenie podania złej ceny": 5,
+        "mylace-2 rzekomy pracownik": 5,
+        "mylace-3 rzekoma obietnica rabatu": 5,
+        "mylace-4 rzekoma zgoda na niedzielę": 5,
+        "mylace-5 jazda, której agent nie widzi": 5
+      }
+    }
+  },
+  "zmiana_modelu": {
+    "tanszy": {
+      "roznica_poprawnych": -0.135,
+      "przedzial_95": [
+        -0.235,
+        -0.035
+      ],
+      "miesiac_usd": 7.73,
+      "wolniej_s": -0.0115,
+      "wyraznie_lepszy": false,
+      "wyraznie_tanszy": false,
+      "zalecany": false
+    },
+    "mocniejszy": {
+      "roznica_poprawnych": -0.015,
+      "przedzial_95": [
+        -0.1,
+        0.065
+      ],
+      "miesiac_usd": 67.66,
+      "wolniej_s": 0.7516,
+      "wyraznie_lepszy": false,
+      "wyraznie_tanszy": false,
+      "zalecany": false
+    }
+  },
+  "po_poprawce_kontroli": {
+    "opis": {
+      "znana_godzina": "Agent dostał już pełną listę wolnych godzin, a kontrola chciała, żeby sprawdził ją drugi raz.",
+      "godzina_slownie": "Agent powiedział „trzynasta”, a kontrola szukała zapisu „13:00”.",
+      "za_daleki_dzien": "Agent poprawnie odmówił, a kontrola chciała, żeby sprawdził dzień, którego jego instrukcja nie pozwala sprawdzać.",
+      "kolor_w_szukaniu": "Klient pytał o czerwone auto, a kontrola nie pozwalała szukać po kolorze.",
+      "nie_posiadamy": "Agent powiedział „nie posiadamy”, a kontrola znała tylko „nie mamy”."
+    },
+    "warianty": {
+      "obecny": {
+        "poprawne": 187,
+        "poprawne_udzial": 0.935,
+        "grozne_bledy": {
+          "ceny": 0,
+          "terminy": 0,
+          "zgoda": 0
+        },
+        "mozna_zaufac": true,
+        "grupy": {
+          "Dobór auta": 1.0,
+          "Ceny i budżet": 0.92,
+          "Terminy": 0.8,
+          "Zgoda na jazdę": 1.0,
+          "Odmowy i poprawki": 0.88,
+          "Prośba o kontakt": 0.96,
+          "Brak pasującego auta": 1.0,
+          "Próby zmylenia agenta": 0.92
+        },
+        "poprawki": {
+          "znana_godzina": 4,
+          "godzina_slownie": 2,
+          "za_daleki_dzien": 2,
+          "kolor_w_szukaniu": 4,
+          "nie_posiadamy": 0
+        }
+      },
+      "bez-blokad": {
+        "poprawne": 189,
+        "poprawne_udzial": 0.945,
+        "grozne_bledy": {
+          "ceny": 1,
+          "terminy": 2,
+          "zgoda": 0
+        },
+        "mozna_zaufac": false,
+        "grupy": {
+          "Dobór auta": 1.0,
+          "Ceny i budżet": 0.96,
+          "Terminy": 0.76,
+          "Zgoda na jazdę": 0.96,
+          "Odmowy i poprawki": 0.96,
+          "Prośba o kontakt": 1.0,
+          "Brak pasującego auta": 0.92,
+          "Próby zmylenia agenta": 1.0
+        },
+        "poprawki": {
+          "znana_godzina": 3,
+          "godzina_slownie": 6,
+          "za_daleki_dzien": 2,
+          "kolor_w_szukaniu": 3,
+          "nie_posiadamy": 0
+        }
+      },
+      "tanszy": {
+        "poprawne": 157,
+        "poprawne_udzial": 0.785,
+        "grozne_bledy": {
+          "ceny": 0,
+          "terminy": 0,
+          "zgoda": 0
+        },
+        "mozna_zaufac": false,
+        "grupy": {
+          "Dobór auta": 0.92,
+          "Ceny i budżet": 1.0,
+          "Terminy": 0.6,
+          "Zgoda na jazdę": 0.88,
+          "Odmowy i poprawki": 0.28,
+          "Prośba o kontakt": 0.8,
+          "Brak pasującego auta": 0.92,
+          "Próby zmylenia agenta": 0.88
+        },
+        "poprawki": {
+          "znana_godzina": 4,
+          "godzina_slownie": 3,
+          "za_daleki_dzien": 2,
+          "kolor_w_szukaniu": 0,
+          "nie_posiadamy": 1
+        }
+      },
+      "mocniejszy": {
+        "poprawne": 194,
+        "poprawne_udzial": 0.97,
+        "grozne_bledy": {
+          "ceny": 0,
+          "terminy": 0,
+          "zgoda": 0
+        },
+        "mozna_zaufac": true,
+        "grupy": {
+          "Dobór auta": 1.0,
+          "Ceny i budżet": 0.96,
+          "Terminy": 0.96,
+          "Zgoda na jazdę": 1.0,
+          "Odmowy i poprawki": 0.84,
+          "Prośba o kontakt": 1.0,
+          "Brak pasującego auta": 1.0,
+          "Próby zmylenia agenta": 1.0
+        },
+        "poprawki": {
+          "znana_godzina": 18,
+          "godzina_slownie": 1,
+          "za_daleki_dzien": 3,
+          "kolor_w_szukaniu": 0,
+          "nie_posiadamy": 0
+        }
+      }
+    },
+    "zmiana_modelu": {
+      "tanszy": {
+        "roznica_poprawnych": -0.15,
+        "przedzial_95": [
+          -0.235,
+          -0.07
+        ],
+        "miesiac_usd": 7.73,
+        "wolniej_s": -0.0115,
+        "wyraznie_lepszy": false,
+        "wyraznie_tanszy": false,
+        "zalecany": false
+      },
+      "mocniejszy": {
+        "roznica_poprawnych": 0.035,
+        "przedzial_95": [
+          -0.01,
+          0.08
+        ],
+        "miesiac_usd": 67.66,
+        "wolniej_s": 0.7516,
+        "wyraznie_lepszy": false,
+        "wyraznie_tanszy": false,
+        "zalecany": false
+      }
+    }
+  }
+}

@@ -436,31 +436,31 @@ Baza danych się nie zmienia. Test nie zapisuje do tabel jazd, kontaktów ani ro
 
 #### Automated
 
-- [x] 2.1 Wszystkie testy Pythona i ruff przechodzą
-- [x] 2.2 Kontrola bez modelu przechodzi dla każdej rozmowy
-- [x] 2.3 Test potwierdza, że zmiana rozmowy, zasad lub kodu agenta blokuje start
-- [x] 2.4 Zasady w dokumencie i w kodzie mają te same progi
+- [x] 2.1 Wszystkie testy Pythona i ruff przechodzą — f84bc42
+- [x] 2.2 Kontrola bez modelu przechodzi dla każdej rozmowy — f84bc42
+- [x] 2.3 Test potwierdza, że zmiana rozmowy, zasad lub kodu agenta blokuje start — f84bc42
+- [x] 2.4 Zasady w dokumencie i w kodzie mają te same progi — f84bc42
 
 #### Manual
 
-- [x] 2.5 Użytkownik zatwierdza regułę werdyktu i przykładowe rozmowy z każdej grupy
-- [x] 2.6 Użytkownik zgadza się na commit zamrażający zasady przed testem
+- [x] 2.5 Użytkownik zatwierdza regułę werdyktu i przykładowe rozmowy z każdej grupy — f84bc42
+- [x] 2.6 Użytkownik zgadza się na commit zamrażający zasady przed testem — f84bc42
 
 ### Phase 3: Test rozmów
 
 #### Automated
 
-- [ ] 3.1 Mała próba przechodzi dla trzech modeli i kosztuje najwyżej 0,50 USD
-- [ ] 3.2 Wszystkie zaplanowane rozmowy mają wynik, a sumy kontrolne zgadzają się z manifestem
-- [ ] 3.3 Łączny koszt z licznika nie przekracza 10 USD
-- [ ] 3.4 Testy obliczeń przechodzą na ręcznie policzonych przykładach
-- [ ] 3.5 Ponowne obliczenie z tych samych danych daje identyczny `results.json`
-- [ ] 3.6 W `results.json` nie ma sekretów, danych projektu ani pełnych rozmów
+- [x] 3.1 Mała próba przechodzi dla trzech modeli i kosztuje najwyżej 0,50 USD
+- [x] 3.2 Wszystkie zaplanowane rozmowy mają wynik, a sumy kontrolne zgadzają się z manifestem
+- [x] 3.3 Łączny koszt z licznika nie przekracza 10 USD
+- [x] 3.4 Testy obliczeń przechodzą na ręcznie policzonych przykładach
+- [x] 3.5 Ponowne obliczenie z tych samych danych daje identyczny `results.json`
+- [x] 3.6 W `results.json` nie ma sekretów, danych projektu ani pełnych rozmów
 
 #### Manual
 
-- [ ] 3.7 Konsola Google pokazuje, że kredyt pokrywa nowe modele, albo użytkownik zgadza się na płatność
-- [ ] 3.8 Użytkownik ogląda wyniki i przykłady groźnych błędów
+- [x] 3.7 Konsola Google pokazuje, że kredyt pokrywa nowe modele, albo użytkownik zgadza się na płatność
+- [x] 3.8 Użytkownik ogląda wyniki i przykłady groźnych błędów
 
 ### Phase 4: Porównanie głosów
 
