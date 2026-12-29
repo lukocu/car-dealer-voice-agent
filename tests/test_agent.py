@@ -4,6 +4,7 @@ import logging
 import threading
 from dataclasses import replace
 from datetime import datetime
+from functools import partial
 from typing import get_args
 
 import pytest
@@ -25,6 +26,7 @@ from app.cars import (
 from app.db import read_offer
 from app.drives import DrivesUnavailable
 from probe.memory_drives import MemoryDrives
+from probe.trust.variants import VARIANTS, UnguardedAgent
 from voice_agent import agent as agent_module
 from voice_agent.agent import GAVE_UP_REMINDER, UNHEARD_NOTE_ID, DealerAgent
 from voice_agent.booking import TERM_QUESTION
@@ -655,6 +657,46 @@ def test_false_saved_becomes_a_question_about_saving(monkeypatch, cars):
     )
 
     assert replies[1] == "Biały. Czy zapisać tę jazdę?"
+
+
+def test_only_the_comparison_agent_says_invented_prices_and_terms(monkeypatch, cars):
+    chat = llm.ChatContext.empty()
+    chat.add_message(role="user", content="Ile kosztuje Kia i kiedy mogę nią pojechać?")
+    false = ("Kia Sportage kosztuje 12 345 zł. ", "Wolne jest w poniedziałek o 10:00.")
+
+    replies = {}
+    for variant in VARIANTS:
+        blocked = []
+        agent = variant.agent_class(
+            *(FakeOffer(SearchResult(cars[:1], None, 1)), MemoryDrives(), MemoryContacts()),
+            *(lambda *_: None, lambda _: None),
+            *(partial(blocked.append, "cena"), partial(blocked.append, "termin"), lambda: NOW),
+        )
+        search(agent)
+        # Model przysyła tekst w kawałkach, a nie całymi zdaniami.
+        pieces = ("Kia Sportage kosz", "tuje 12 345 zł. Wolne", " jest w poniedziałek o 10:00.")
+        replies[variant.name] = (run_reply(monkeypatch, agent, chat, *pieces), blocked)
+
+    assert replies.pop("bez-blokad") == (list(false), [])
+    for said, blocked in replies.values():
+        assert said == ["Cena auta Kia Sportage to 45 000 zł. ", "Który dzień Państwu pasuje?"]
+        assert blocked == ["cena", "termin"]
+
+
+def test_unguarded_agent_passes_tool_calls_and_flushes_in_order(monkeypatch):
+    agent = UnguardedAgent(
+        *(FakeOffer(), MemoryDrives(), MemoryContacts()),
+        *(lambda *_: None, lambda _: None, lambda: None, lambda: None, lambda: NOW),
+    )
+    chat = llm.ChatContext.empty()
+    chat.add_message(role="user", content="Szukam SUV-a")
+    text = llm.ChatChunk(id="1", delta=llm.ChoiceDelta(role="assistant", content="Chwila"))
+    call, flush = tool_call_chunk(), FlushSentinel()
+
+    said = run_reply(monkeypatch, agent, chat, text, flush, "Już", call)
+
+    assert said[1:] == ["Chwila", flush, "Już", call]
+    assert said[0].delta.content is None
 
 
 async def after_client_data(agent, check):

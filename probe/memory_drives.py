@@ -21,6 +21,8 @@ class MemoryDrives:
         self.drives = list(drives)
         self.names = names or {}
         self.broken = False
+        # Tyle razy agent uznał, że klient się zgodził, także gdy zapis się nie udał.
+        self.attempts = 0
 
     def taken(self, first: date, last: date) -> list[TakenSlot]:
         if self.broken:
@@ -34,6 +36,7 @@ class MemoryDrives:
     def save(
         self, car_id: int, day: date, hour: int, client_name: str, phone: str, now: datetime
     ) -> Drive:
+        self.attempts += 1
         taken = self.taken(day, day)
         starts_at = slot_start(day, hour)
         upcoming = [d for d in self.drives if d.phone == phone and d.starts_at > now]

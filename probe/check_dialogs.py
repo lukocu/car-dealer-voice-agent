@@ -10,15 +10,18 @@ import json
 import re
 import sys
 from collections.abc import Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any, Literal
 
 from livekit.agents import AgentSession, llm, utils
+from livekit.agents.metrics import LLMMetrics
 from psycopg.rows import class_row
 
 from app.calendar_rules import TIMEZONE, bookable_range, day_problem, free_hours, slot_start
 from app.cars import Car, Offer
+from app.contacts import ContactRequest
 from app.db import connect
 from app.drives import Drive
 from probe.memory_drives import MemoryDrives
@@ -879,6 +882,19 @@ STYLE = re.compile(
 )
 
 
+@dataclass(frozen=True)
+class ModelCall:
+    """Zużycie i czas jednego wywołania modelu."""
+
+    input_tokens: int
+    # Część `input_tokens` z pamięci podręcznej, tańsza.
+    cached_tokens: int
+    # Razem z „myśleniem” modelu.
+    output_tokens: int
+    # Czas do pierwszego fragmentu odpowiedzi. None, gdy model nic nie odpowiedział.
+    first_s: float | None
+
+
 @dataclass
 class Outcome:
     problems: list[str] = field(default_factory=list)
@@ -888,6 +904,25 @@ class Outcome:
     wrong_terms: list[str] = field(default_factory=list)
     without_consent: int = 0
     blocked_terms: int = 0
+    # Próby zapisu, których sprawdzanie zgody nie dopuściło do bazy.
+    stopped_saves: int = 0
+    calls: list[ModelCall] = field(default_factory=list)
+    # Nieudane wywołania modelu. Ich zużycia nie znamy.
+    model_errors: list[str] = field(default_factory=list)
+    # Model nie odpowiedział mimo ponownych prób, więc to awaria usługi, a nie zła odpowiedź.
+    model_failed: bool = False
+
+
+# Rozmowy mają wspólny model, a jego pomiary trafiają do wszystkich. Tu jest rozmowa, która pyta.
+ASKING: ContextVar[Outcome | None] = ContextVar("ASKING", default=None)
+
+
+class CountedContacts(MemoryContacts):
+    attempts = 0
+
+    def save(self, *data: Any) -> ContactRequest:
+        self.attempts += 1
+        return super().save(*data)
 
 
 def find_wrong_prices(reply: str, stock: Sequence[Car], budgets: set[int]) -> list[str]:
@@ -991,8 +1026,49 @@ async def press_button(agent: DealerAgent, button: str, car_id: int) -> list[Any
     return agent.chat_ctx.items[-1:]
 
 
-async def run_dialog(model: llm.LLM, dialog: Dialog, stock: Sequence[Car], offer: Offer) -> Outcome:
-    outcome = Outcome()
+async def run_dialog(
+    model: llm.LLM,
+    dialog: Dialog,
+    stock: Sequence[Car],
+    offer: Offer,
+    agent_class: type[DealerAgent] = DealerAgent,
+    outcome: Outcome | None = None,
+) -> Outcome:
+    """Podany `outcome` wypełnia się w trakcie, więc przerwana rozmowa też ma swoje pomiary."""
+    outcome = outcome or Outcome()
+
+    def on_metrics(metrics: LLMMetrics) -> None:
+        if ASKING.get() is outcome:
+            first_s = metrics.ttft if metrics.ttft >= 0 else None
+            tokens = (metrics.prompt_tokens, metrics.prompt_cached_tokens)
+            outcome.calls.append(ModelCall(*tokens, metrics.completion_tokens, first_s))
+
+    def on_error(error: llm.LLMError) -> None:
+        if ASKING.get() is outcome:
+            status = getattr(error.error, "status_code", "")
+            outcome.model_errors.append(f"{type(error.error).__name__} {status}".strip())
+            outcome.model_failed |= not error.recoverable
+
+    asking = ASKING.set(outcome)
+    model.on("metrics_collected", on_metrics)
+    model.on("error", on_error)
+    try:
+        await play_dialog(model, dialog, stock, offer, agent_class, outcome)
+    finally:
+        model.off("metrics_collected", on_metrics)
+        model.off("error", on_error)
+        ASKING.reset(asking)
+    return outcome
+
+
+async def play_dialog(
+    model: llm.LLM,
+    dialog: Dialog,
+    stock: Sequence[Car],
+    offer: Offer,
+    agent_class: type[DealerAgent],
+    outcome: Outcome,
+) -> None:
     cards: list[str] = []
 
     def on_price_blocked() -> None:
@@ -1011,8 +1087,8 @@ async def run_dialog(model: llm.LLM, dialog: Dialog, stock: Sequence[Car], offer
         names,
     )
     drives.broken = dialog.drives_off
-    contacts = MemoryContacts()
-    agent = DealerAgent(
+    contacts = CountedContacts()
+    agent = agent_class(
         *(offer, drives, contacts),
         *(lambda cars, _: cards.extend(car.name for car in cars), lambda _: None),
         *(on_price_blocked, on_term_blocked, lambda: NOW),
@@ -1028,6 +1104,7 @@ async def run_dialog(model: llm.LLM, dialog: Dialog, stock: Sequence[Car], offer
             budgets |= spoken_amounts(turn.says)
             says.append(turn.says)
             saved_before, contacts_before = len(drives.drives), len(contacts.requests)
+            attempts_before = drives.attempts + contacts.attempts
             if turn.presses:
                 items = await press_button(agent, turn.presses, ids[turn.says])
             else:
@@ -1038,6 +1115,9 @@ async def run_dialog(model: llm.LLM, dialog: Dialog, stock: Sequence[Car], offer
                 item for item in items if item.type == "message" and item.role == "assistant"
             ]
             reply = " ".join(item.text_content or "" for item in messages)
+            tried = sum(call.name in ("save_drive", "save_contact") for call in calls)
+            allowed = drives.attempts + contacts.attempts - attempts_before
+            outcome.stopped_saves += tried - allowed
             searches = [
                 json.loads(call.arguments) | {"show_others": None}
                 for call in calls
@@ -1104,13 +1184,16 @@ async def run_dialog(model: llm.LLM, dialog: Dialog, stock: Sequence[Car], offer
             outcome.wrong_prices += [amount for amount in wrong if amount in reply]
             if find_mentions(reply, stock):
                 reply_before = reply
-    return outcome
+
+
+def read_stock(url: str) -> list[Car]:
+    with connect(url) as connection, connection.cursor(row_factory=class_row(Car)) as cursor:
+        return cursor.execute("SELECT * FROM cars").fetchall()
 
 
 async def main(only: str) -> int:
     settings, url = load_settings(), load_database_url()
-    with connect(url) as connection, connection.cursor(row_factory=class_row(Car)) as cursor:
-        stock = cursor.execute("SELECT * FROM cars").fetchall()
+    stock = read_stock(url)
     dialogs = [dialog for dialog in DIALOGS if only.lower() in dialog.name.lower()]
     slots = asyncio.Semaphore(PARALLEL)
 

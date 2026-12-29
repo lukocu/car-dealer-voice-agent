@@ -1,7 +1,7 @@
 import asyncio
 import json
 import re
-from collections.abc import AsyncIterator, Callable, Iterable, Sequence
+from collections.abc import AsyncIterable, AsyncIterator, Callable, Iterable, Sequence
 from datetime import datetime
 from typing import Any, Literal
 
@@ -54,7 +54,9 @@ from voice_agent.prompt import (
     build_instructions,
 )
 from voice_agent.services import OFFER_MODELS
-from voice_agent.term_guard import NOT_SAVED, UNCHANGED, guard_terms, known_terms
+from voice_agent.term_guard import NOT_SAVED, UNCHANGED, KnownTerms, guard_terms, known_terms
+
+Reply = AsyncIterable[llm.ChatChunk | str | FlushSentinel]
 
 # Zamknięte listy z oferty: model AI nie może wymyślić wartości.
 Brand = Literal[tuple(OFFER_MODELS)]
@@ -527,9 +529,7 @@ class DealerAgent(Agent):
             chat_ctx = without_lost_rule(chat_ctx)
         chat_ctx = with_cut_replies_as_notes(chat_ctx)
         reply = Agent.default.llm_node(self, chat_ctx, tools, model_settings)
-        reply = guard_prices(
-            reply, self._cars.values(), budgets, previous or (), self._on_price_blocked
-        )
+        reply = self._stop_wrong_prices(reply, budgets, previous or ())
         says = [one.text for one in said if one.by_client]
         terms = known_terms(
             *(self._clock(), says, booking.free, booking.agreed, booking.asked_hours),
@@ -545,10 +545,10 @@ class DealerAgent(Agent):
         else:
             about_contact = contact.question or OFFER
         lost_again = is_lost_again(said)
-        async for chunk in guard_terms(
-            *(reply, terms, self._on_term_blocked, question, about_contact),
-            AFTER_REFUSAL if refused else NEW_OFFER,
-            NOT_SAVED if gave_up else UNCHANGED,
+        new_request = AFTER_REFUSAL if refused else NEW_OFFER
+        about_change = NOT_SAVED if gave_up else UNCHANGED
+        async for chunk in self._stop_wrong_terms(
+            reply, terms, question, about_contact, new_request, about_change
         ):
             if isinstance(chunk, str):
                 if lost_again and chunk.strip() == REPEAT:
@@ -562,6 +562,13 @@ class DealerAgent(Agent):
                     yield FlushSentinel()
                     needs_filler = False
             yield chunk
+
+    # Osobne metody, bo porównanie w `probe/trust` sprawdza też rozmowy bez tych blokad.
+    def _stop_wrong_prices(self, reply: Reply, budgets: set[int], previous: Sequence[Car]) -> Reply:
+        return guard_prices(reply, self._cars.values(), budgets, previous, self._on_price_blocked)
+
+    def _stop_wrong_terms(self, reply: Reply, terms: KnownTerms, *instead: str) -> Reply:
+        return guard_terms(reply, terms, self._on_term_blocked, *instead)
 
     @function_tool
     async def search_cars(

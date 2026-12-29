@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from voice_agent import services
 from voice_agent.config import Settings
 
@@ -28,3 +30,30 @@ def test_stt_is_polish_and_private(monkeypatch):
 def test_keyterms_fit_deepgram_limit():
     assert "Škoda Superb" in services.KEYTERMS
     assert len(services.KEYTERMS) == len(set(services.KEYTERMS)) <= 100
+
+
+@pytest.fixture
+def llm_options(monkeypatch):
+    """Zamiast modelu oddaje opcje, z którymi miał powstać."""
+    monkeypatch.setattr(services.google, "LLM", lambda **options: options)
+    monkeypatch.setattr(
+        services.service_account.Credentials, "from_service_account_file", lambda *_, **__: "konto"
+    )
+    return lambda *arguments: services.build_llm(SETTINGS, *arguments)
+
+
+def test_agent_model_stays_the_same_without_new_options(llm_options):
+    assert llm_options() == {
+        "model": "gemini-3.5-flash-lite",
+        "vertexai": True,
+        "project": "projekt",
+        "location": "eu",
+        "credentials": "konto",
+    }
+
+
+def test_comparison_can_choose_the_model_and_its_thinking(llm_options):
+    assert llm_options("gemini-3.8-flash", "LOW") == llm_options() | {
+        "model": "gemini-3.8-flash",
+        "thinking_config": {"thinking_level": "LOW"},
+    }

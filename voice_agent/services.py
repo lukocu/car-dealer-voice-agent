@@ -48,9 +48,13 @@ def build_stt(settings: Settings, keyterms: Sequence[str] = KEYTERMS) -> stt.STT
     )
 
 
-def build_llm(settings: Settings) -> llm.LLM:
+def build_llm(
+    settings: Settings, model: str = LLM_MODEL, thinking_level: str | None = None
+) -> llm.LLM:
+    """Bez `thinking_level` poziom myślenia wybiera wtyczka."""
+    thinking = {"thinking_config": {"thinking_level": thinking_level}} if thinking_level else {}
     return google.LLM(
-        model=LLM_MODEL,
+        model=model,
         vertexai=True,
         project=settings.google_cloud_project,
         location=settings.google_cloud_location,
@@ -58,6 +62,7 @@ def build_llm(settings: Settings) -> llm.LLM:
             settings.google_credentials_file,
             scopes=["https://www.googleapis.com/auth/cloud-platform"],
         ),
+        **thinking,
     )
 
 
