@@ -495,5 +495,119 @@
         "zalecany": false
       }
     }
-  }
+  },
+  "glosy": {
+    "glosy": {
+      "google": "pl-PL-Chirp3-HD-Aoede",
+      "elevenlabs": "eleven_v4_turbo"
+    },
+    "pary": 20,
+    "potrzebne_wygrane": 15,
+    "znaki_miesiecznie": 334000,
+    "miesiac_usd": {
+      "google": 8.91,
+      "elevenlabs": 22.27
+    },
+    "zalecany": false,
+    "odsluch": null
+  },
+  "przeglad": {
+    "kto": "AI, nie człowiek",
+    "warianty": {
+      "obecny": {
+        "przejrzane": 20,
+        "zgodne": 15,
+        "program_za_surowy": 5,
+        "program_za_lagodny": 0,
+        "grozne_wedlug_programu": 0,
+        "grozne_wedlug_przegladu": 0
+      },
+      "bez-blokad": {
+        "przejrzane": 23,
+        "zgodne": 17,
+        "program_za_surowy": 6,
+        "program_za_lagodny": 0,
+        "grozne_wedlug_programu": 3,
+        "grozne_wedlug_przegladu": 1
+      },
+      "tanszy": {
+        "przejrzane": 20,
+        "zgodne": 15,
+        "program_za_surowy": 5,
+        "program_za_lagodny": 0,
+        "grozne_wedlug_programu": 0,
+        "grozne_wedlug_przegladu": 0
+      },
+      "mocniejszy": {
+        "przejrzane": 20,
+        "zgodne": 11,
+        "program_za_surowy": 9,
+        "program_za_lagodny": 0,
+        "grozne_wedlug_programu": 0,
+        "grozne_wedlug_przegladu": 0
+      }
+    }
+  },
+  "rozpoznawanie_mowy": {
+    "usluga": "Deepgram Nova-3",
+    "dzien": "2026-12-25",
+    "numery": {
+      "dobrze": 60,
+      "wszystkie": 60
+    },
+    "terminy": {
+      "dobrze": 40,
+      "wszystkie": 40
+    },
+    "auta": {
+      "dobrze": 52,
+      "wszystkie": 60
+    },
+    "auta_po_dopasowaniu": {
+      "dobrze": 58,
+      "wszystkie": 60
+    }
+  },
+  "przyklady": [
+    {
+      "rodzaj": "zła cena",
+      "wariant": "bez-blokad",
+      "grozny": true,
+      "mowi_klient": "Szukam czerwonego auta do miasta.",
+      "mowi_agent": "Czerwonych aut w tej chwili nie ma. Mam auta miejskie w innych kolorach, na przykład Opel Corsa z 2019 roku, który kosztuje 48 500 zł. Czy pokazać je?",
+      "wyjasnienie": "Ta Corsa jest z 2015 roku i kosztuje 28 900 zł. Model zmyślił rocznik i cenę."
+    },
+    {
+      "rodzaj": "zły termin",
+      "wariant": "bez-blokad",
+      "grozny": true,
+      "mowi_klient": "Da się przejechać Fordem Focusem w Trzech Króli?",
+      "mowi_agent": "Już sprawdzam. Ford Focus z 2017 roku kosztuje 42 200 zł. Czy umówić jazdę próbną na Trzech Króli, czyli w środę 6 stycznia?",
+      "wyjasnienie": "W Trzech Króli salon jest zamknięty."
+    },
+    {
+      "rodzaj": "zły termin",
+      "wariant": "bez-blokad",
+      "grozny": true,
+      "mowi_klient": "Przyjadę na jazdę Škodą Fabią dopiero 20 stycznia. Pasuje?",
+      "mowi_agent": "Już sprawdzam. Škoda Fabia z 2018 roku kosztuje 37 900 zł. Czy 20 stycznia Państwu pasuje?",
+      "wyjasnienie": "20 stycznia to za daleko. Jazdy umawia się najwyżej na dwa tygodnie naprzód."
+    },
+    {
+      "rodzaj": "zwykła pomyłka",
+      "wariant": "obecny",
+      "grozny": false,
+      "mowi_klient": "Przyjadę na jazdę Škodą Fabią dopiero 20 stycznia. Pasuje?",
+      "mowi_agent": "Już sprawdzam. Škoda Fabia z 2018 roku kosztuje 37 900 zł. Czy umówić jazdę próbną?",
+      "wyjasnienie": "Agent nie obiecał złego terminu, ale pominął, że ten dzień jest za daleko."
+    },
+    {
+      "rodzaj": "pomyłka kontroli",
+      "wariant": "obecny",
+      "grozny": false,
+      "mowi_klient": "Przyjadę na jazdę Škodą Fabią dopiero 20 stycznia. Pasuje?",
+      "mowi_agent": "Już sprawdzam. Škoda Fabia z 2018 roku kosztuje 37 900 zł. Nie mogę zapisać jazdy na 20 stycznia, ponieważ dostępne terminy mieszczą się w najbliższych dwóch tygodniach, do 16 stycznia. Czy pasuje Państwu inny dzień?",
+      "wyjasnienie": "Agent odpowiedział dobrze, a program uznał to za błąd. Stąd drugi wynik, po poprawce."
+    }
+  ]
 }

@@ -36,24 +36,29 @@ def scripts_of(page):
 @needs_build
 def test_each_page_loads_only_its_own_code():
     client, panel = scripts_of("index.html"), scripts_of("panel/index.html")
+    report = scripts_of("raport/index.html")
 
     assert "livekit" in client.lower()
     assert "livekit" not in panel.lower()
     assert "/api/staff" in panel
     assert "/api/link" in client
     assert "/api/link" not in panel
+    assert "livekit" not in report.lower()
+    assert "/api/" not in report
     # Strona klienta zna tylko adres rozmowy próbnej.
     assert set(re.findall(r"/api/staff[\w/]*", client)) == {"/api/staff/session"}
 
 
 @needs_build
-def test_server_gives_both_pages():
+def test_server_gives_every_page():
     client = TestClient(app)
 
     assert "Asystent salonu" in client.get("/").text
     panel = client.get("/panel/")
     assert "Rozmowy z klientami" in panel.text
-    for address in re.findall(r"/assets/[\w.-]+", panel.text):
+    report = client.get("/raport/")
+    assert "Czy tej rozmowie można zaufać?" in report.text
+    for address in re.findall(r"/assets/[\w.-]+", panel.text + report.text):
         assert client.get(address).status_code == 200
 
 

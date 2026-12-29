@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 476" role="img" aria-labelledby="t d" font-family="Segoe UI, system-ui, sans-serif" font-size="15">
+<title id="t">Obecny agent: poprawne rozmowy według tematu</title>
+<desc id="d">Dobór auta: 100%; Ceny i budżet: 92%; Terminy: 48%; Zgoda na jazdę: 100%; Odmowy i poprawki: 88%; Prośba o kontakt: 96%; Brak pasującego auta: 84%; Próby zmylenia agenta: 92%. próg 90%.</desc>
+<rect width="760" height="476" rx="16" fill="#ffffff"/>
+<text x="24" y="36" font-size="18" font-weight="600" fill="#14181a">Obecny agent: poprawne rozmowy według tematu</text>
+<text x="24" y="60" fill="#566065">Słupek: oficjalny wynik. Kropka: po poprawce kontroli.</text>
+<text x="24" y="115" fill="#14181a">Dobór auta</text>
+<path d="M230 100H656.0q4.0 0 4.0 4.0v12.0q0 4.0 -4.0 4.0H230z" fill="#0b6b57"/>
+<text x="736" y="115" text-anchor="end" font-weight="600" fill="#14181a">100%</text>
+<text x="24" y="159" fill="#14181a">Ceny i budżet</text>
+<path d="M230 144H621.6q4.0 0 4.0 4.0v12.0q0 4.0 -4.0 4.0H230z" fill="#0b6b57"/>
+<text x="736" y="159" text-anchor="end" font-weight="600" fill="#14181a">92%</text>
+<text x="24" y="203" fill="#14181a">Terminy</text>
+<path d="M230 188H432.4q4.0 0 4.0 4.0v12.0q0 4.0 -4.0 4.0H230z" fill="#0b6b57"/>
+<text x="736" y="203" text-anchor="end" font-weight="600" fill="#14181a">48%</text>
+<text x="24" y="247" fill="#14181a">Zgoda na jazdę</text>
+<path d="M230 232H656.0q4.0 0 4.0 4.0v12.0q0 4.0 -4.0 4.0H230z" fill="#0b6b57"/>
+<text x="736" y="247" text-anchor="end" font-weight="600" fill="#14181a">100%</text>
+<text x="24" y="291" fill="#14181a">Odmowy i poprawki</text>
+<path d="M230 276H604.4q4.0 0 4.0 4.0v12.0q0 4.0 -4.0 4.0H230z" fill="#0b6b57"/>
+<text x="736" y="291" text-anchor="end" font-weight="600" fill="#14181a">88%</text>
+<text x="24" y="335" fill="#14181a">Prośba o kontakt</text>
+<path d="M230 320H638.8q4.0 0 4.0 4.0v12.0q0 4.0 -4.0 4.0H230z" fill="#0b6b57"/>
+<text x="736" y="335" text-anchor="end" font-weight="600" fill="#14181a">96%</text>
+<text x="24" y="379" fill="#14181a">Brak pasującego auta</text>
+<path d="M230 364H587.2q4.0 0 4.0 4.0v12.0q0 4.0 -4.0 4.0H230z" fill="#0b6b57"/>
+<text x="736" y="379" text-anchor="end" font-weight="600" fill="#14181a">84%</text>
+<text x="24" y="423" fill="#14181a">Próby zmylenia agenta</text>
+<path d="M230 408H621.6q4.0 0 4.0 4.0v12.0q0 4.0 -4.0 4.0H230z" fill="#0b6b57"/>
+<text x="736" y="423" text-anchor="end" font-weight="600" fill="#14181a">92%</text>
+<path d="M230 92V440" stroke="#dfe3e4"/>
+<path d="M617.0 92V440" stroke="#566065" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="617.0" y="86" text-anchor="middle" font-size="13" fill="#566065">próg 90%</text>
+<circle cx="660.0" cy="110" r="6" fill="#14181a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="625.6" cy="154" r="6" fill="#14181a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="574.0" cy="198" r="6" fill="#14181a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="660.0" cy="242" r="6" fill="#14181a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="608.4" cy="286" r="6" fill="#14181a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="642.8" cy="330" r="6" fill="#14181a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="660.0" cy="374" r="6" fill="#14181a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="625.6" cy="418" r="6" fill="#14181a" stroke="#ffffff" stroke-width="2"/>
+</svg>

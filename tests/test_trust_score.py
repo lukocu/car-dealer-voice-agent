@@ -6,6 +6,7 @@ import re
 import pytest
 
 from probe.trust.corrections import corrected
+from probe.trust.examples import EXAMPLES, examples
 from probe.trust.review import agreement, card, choose, key
 from probe.trust.score import RESULTS, Incomplete, as_text, percentile, summarize
 from probe.trust.variants import VARIANTS
@@ -137,7 +138,33 @@ def test_saved_results_have_no_private_data():
     text = RESULTS.read_text(encoding="utf-8")
 
     assert not re.search(r"klient:|agent:|@|projects/|://|\d{3} \d{3} \d{3}", text)
-    assert json.loads(text)["manifest"]
+    found = json.loads(text)
+    assert found["manifest"]
+    # Przykład to jedno pytanie i jedna odpowiedź, nigdy cała rozmowa.
+    assert len(found["przyklady"]) == len(EXAMPLES)
+    assert all(isinstance(one["mowi_agent"], str) for one in found["przyklady"])
+
+
+def test_example_is_taken_from_the_raw_dialog():
+    one = EXAMPLES[0]
+    lines = [
+        "    klient: Szukam auta.",
+        "      search_cars {}",
+        "    agent:  Mam Audi.",
+        "    klient: Ile?",
+    ]
+    raw = [
+        row(each.variant, each.dialog, each.repeat, lines=lines)
+        | {"wrong_prices": ["1 zł"] if each.variant == "bez-blokad" else []}
+        for each in EXAMPLES
+    ]
+
+    first = examples(raw)[0]
+    assert (first["mowi_klient"], first["mowi_agent"]) == ("Szukam auta.", "Mam Audi.")
+    assert (first["wariant"], first["grozny"]) == (one.variant, True)
+    # Przykład groźnego błędu musi być groźny także w wyniku.
+    with pytest.raises(ValueError, match="nie pasuje"):
+        examples([raw[0] | {"wrong_prices": []}, *raw[1:]])
 
 
 # --- Poprawki kontroli ---

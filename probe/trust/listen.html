@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="data:," />
+    <title>Który głos brzmi lepiej?</title>
+    <style>
+      :root { color-scheme: light; --accent: #0b6b57; --soft: #e1f0ec; --muted: #566065; --line: #d9dddf; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #f4f5f5; color: #14181a; font: 1rem/1.5 system-ui, sans-serif; }
+      main { max-width: 44rem; margin: 0 auto; padding: 2rem 1rem 4rem; }
+      h1 { margin: 0 0 0.5rem; font-size: 1.75rem; line-height: 1.2; }
+      p { margin: 0 0 1rem; color: var(--muted); }
+      progress { width: 100%; height: 0.5rem; accent-color: var(--accent); }
+      form { margin-top: 1.5rem; padding: 1.5rem; border-radius: 1.25rem; background: #fff; }
+      .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+      .side { padding: 1rem; border: 1px solid var(--line); border-radius: 1rem; }
+      h2 { margin: 0 0 0.75rem; font-size: 1.25rem; }
+      audio { width: 100%; }
+      fieldset { margin: 1.5rem 0 0; padding: 0; border: 0; }
+      legend { margin-bottom: 0.5rem; font-weight: 650; }
+      .choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; }
+      label { display: flex; align-items: center; gap: 0.5rem; min-height: 3rem; }
+      .choices label { justify-content: center; border: 1px solid var(--line); border-radius: 0.75rem; }
+      .choices label:has(:checked) { border-color: var(--accent); background: var(--soft); }
+      label:has(:focus-visible), button:focus-visible { outline: 3px solid #14181a; outline-offset: 2px; }
+      input { flex: none; width: 1.125rem; height: 1.125rem; accent-color: var(--accent); }
+      .actions { display: flex; justify-content: space-between; gap: 1rem; margin-top: 1.5rem; }
+      button { min-height: 3rem; padding: 0 1.25rem; border: 1px solid var(--line); border-radius: 0.75rem; background: #fff; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+      button[type="submit"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+      button:disabled { opacity: 0.5; cursor: default; }
+      [role="alert"] { margin: 1rem 0 0; color: #b3261e; }
+      [hidden] { display: none !important; }
+      @media (max-width: 34rem) { .sides { grid-template-columns: 1fr; } form { padding: 1rem; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1 id="title" tabindex="-1">Który głos brzmi lepiej?</h1>
+      <p id="help">Posłuchaj obu nagrań i wybierz to, które wolisz usłyszeć jako klient. Odpowiedzi zapisują się od razu, więc możesz przerwać i wrócić później.</p>
+      <label for="progress" id="count" style="min-height: 0"></label>
+      <progress id="progress" max="1" value="0"></progress>
+      <form id="form">
+        <div class="sides">
+          <div class="side"><h2>A</h2><audio id="A" controls preload="auto" aria-label="Nagranie A"></audio>
+            <label><input type="checkbox" name="wrong" value="A" /> Błąd w wymowie</label></div>
+          <div class="side"><h2>B</h2><audio id="B" controls preload="auto" aria-label="Nagranie B"></audio>
+            <label><input type="checkbox" name="wrong" value="B" /> Błąd w wymowie</label></div>
+        </div>
+        <fieldset>
+          <legend>Lepiej brzmi</legend>
+          <div class="choices">
+            <label><input type="radio" name="choice" value="A" required /> A</label>
+            <label><input type="radio" name="choice" value="B" /> B</label>
+            <label><input type="radio" name="choice" value="bez_roznicy" /> Bez różnicy</label>
+          </div>
+        </fieldset>
+        <p id="error" role="alert" hidden></p>
+        <div class="actions">
+          <button type="button" id="back">Wstecz</button>
+          <button type="submit">Zapisz i dalej</button>
+        </div>
+      </form>
+    </main>
+    <script>
+      const find = (id) => document.getElementById(id);
+      const form = find("form");
+      let answers = {}, total = 0, current = 1;
+
+      function show(number) {
+        current = number;
+        const done = Object.keys(answers).length;
+        find("progress").max = total;
+        find("progress").value = done;
+        const finished = number > total;
+        form.hidden = finished;
+        find("count").textContent = finished ? `Ocenione pary: ${done} z ${total}` : `Para ${number} z ${total}`;
+        if (finished) {
+          find("title").textContent = "Gotowe, dziękuję";
+          find("help").textContent = "Wszystkie pary są ocenione. Wróć do czatu i napisz „odsłuchane”.";
+          for (const side of ["A", "B"]) find(side).pause();
+          return;
+        }
+        for (const side of ["A", "B"]) find(side).src = `/nagranie/${number}/${side}`;
+        const saved = answers[number];
+        form.reset();
+        find("error").hidden = true;
+        for (const input of form.elements) {
+          if (input.name === "choice") input.checked = saved?.wybor === input.value;
+          if (input.name === "wrong") input.checked = saved?.zle.includes(input.value) ?? false;
+        }
+        find("back").disabled = number === 1;
+      }
+
+      for (const side of ["A", "B"])
+        find(side).addEventListener("play", () => find(side === "A" ? "B" : "A").pause());
+
+      find("back").addEventListener("click", () => show(current - 1));
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const data = new FormData(form);
+        const answer = { wybor: data.get("choice"), zle: data.getAll("wrong") };
+        try {
+          const reply = await fetch(`/ocena/${current}`, {
+            method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(answer),
+          });
+          if (!reply.ok) throw new Error();
+        } catch {
+          find("error").textContent = "Nie udało się zapisać odpowiedzi. Spróbuj jeszcze raz.";
+          find("error").hidden = false;
+          return;
+        }
+        answers[current] = answer;
+        show(current + 1);
+        find("title").focus();
+      });
+
+      fetch("/oceny").then((reply) => reply.json()).then((state) => {
+        ({ total, answers } = state);
+        let next = 1;
+        while (answers[next]) next += 1;
+        show(next);
+      });
+    </script>
+  </body>
+</html>

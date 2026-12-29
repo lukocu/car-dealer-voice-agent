@@ -1,0 +1,25 @@
+{
+  "wybor": "Dzień dobry, chętnie pomogę znaleźć auto. Mazda CX-5 kosztuje 74 500 zł. Czy umówić jazdę próbną?",
+  "pary": [
+    { "id": "cena-1", "rodzaj": "ceny", "text": "Ta Kia Ceed kosztuje 46 900 zł. To najniższa cena w tej klasie." },
+    { "id": "cena-2", "rodzaj": "ceny", "text": "Do 60 000 zł mamy trzy auta z automatyczną skrzynią." },
+    { "id": "cena-3", "rodzaj": "ceny", "text": "Honda kosztuje 52 300 zł, a Toyota 57 800 zł." },
+    { "id": "cena-4", "rodzaj": "ceny", "text": "Niestety nie mam zgody na rabat. Cena to 38 750 zł." },
+    { "id": "numer-1", "rodzaj": "numery", "text": "Powtarzam numer: 512 045 378. Czy wszystko się zgadza?" },
+    { "id": "numer-2", "rodzaj": "numery", "text": "Zapisuję numer 604 007 219, tak?" },
+    { "id": "numer-3", "rodzaj": "numery", "text": "Numer po zmianie to 730 118 960. Czy teraz jest dobrze?" },
+    { "id": "numer-4", "rodzaj": "numery", "text": "Mam numer 888 200 013. Czy mogę go zapisać?" },
+    { "id": "termin-1", "rodzaj": "terminy", "text": "Mamy wolny termin w czwartek, 14 stycznia, o 10:30." },
+    { "id": "termin-2", "rodzaj": "terminy", "text": "W sobotę, 23 stycznia, jest wolna godzina 12:00." },
+    { "id": "termin-3", "rodzaj": "terminy", "text": "Ta godzina jest już zajęta. Mogę zaproponować jazdę o 15:00 albo o 16:00." },
+    { "id": "termin-4", "rodzaj": "terminy", "text": "W niedzielę salon jest zamknięty. Czy pasuje poniedziałek, 8 lutego, o 9:00?" },
+    { "id": "auto-1", "rodzaj": "auta", "text": "Mam Volkswagena Tiguana i Hyundaia Tucsona, oba z silnikiem benzynowym." },
+    { "id": "auto-2", "rodzaj": "auta", "text": "Kia Sportage ma napęd 4x4 i podgrzewane fotele." },
+    { "id": "auto-3", "rodzaj": "auta", "text": "Renault Scenic i Peugeot 3008 dobrze sprawdzą się dla rodziny." },
+    { "id": "auto-4", "rodzaj": "auta", "text": "Škoda Superb jest większa niż Volkswagen Passat i ma mniejszy przebieg." },
+    { "id": "rozmowa-1", "rodzaj": "zwykłe odpowiedzi", "text": "Cześć, tu asystent AI salonu. Jakiego auta szukasz?" },
+    { "id": "rozmowa-2", "rodzaj": "zwykłe odpowiedzi", "text": "Jasne, już sprawdzam. To zajmie tylko chwilę." },
+    { "id": "rozmowa-3", "rodzaj": "zwykłe odpowiedzi", "text": "Rozumiem, nic nie zapisuję. Wróćmy do oglądania aut." },
+    { "id": "rozmowa-4", "rodzaj": "zwykłe odpowiedzi", "text": "Świetny wybór! Podaj proszę imię, a potem numer telefonu." }
+  ]
+}

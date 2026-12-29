@@ -4,6 +4,8 @@ Głosowy agent AI dla salonu samochodowego: po polsku podaje auta z oferty i uma
 
 **Stan:** działa rozmowa po polsku o autach z oferty, w przeglądarce i w terminalu. Strona pokazuje pasujące auta na kartach, a pod nimi listę „Posiadamy również:”. Klient może o nie zapytać głosem albo przyciskiem, a agent umawia jazdy próbne i zapisuje je w bazie.
 
+**Czy tej rozmowie można zaufać?** Jeszcze nie w pełni: w 200 rozmowach próbnych nie było groźnych błędów, ale poprawnych było 87,5% przy progu 90%. Zobacz [raport](docs/raport-zaufanie/README.md). Gdy działa strona, ten sam raport jest też pod adresem http://127.0.0.1:8000/raport/.
+
 Wymagania i zakres: [context/foundation/prd.md](context/foundation/prd.md)
 
 ## Uruchomienie
@@ -140,6 +142,21 @@ Sprawdzenie prawdziwych usług (zużywa ułamek centa):
 
 ```
 uv run python -m probe.check_services
+```
+
+## Test zaufania
+
+Polecenie prowadzi 800 rozmów próbnych i **kosztuje około 4 USD**. Rusza tylko, gdy [zasady](docs/raport-zaufanie/zasady.md) są zamrożone, a wydatki wszystkich prób nie przekraczają 10 USD.
+
+```
+uv run python -m probe.trust.run test
+```
+
+Wynik i raport liczy się potem za darmo:
+
+```
+uv run python -m probe.trust.score
+uv run python -m probe.trust.report
 ```
 
 ## Kalendarz pracownika

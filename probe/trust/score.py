@@ -2,7 +2,8 @@
 
 uv run python -m probe.trust.score
 
-Te same surowe rozmowy zawsze dają identyczny `results.json`. Rozmów w nim nie ma.
+Te same surowe rozmowy zawsze dają identyczny `results.json`. Są w nim tylko krótkie
+wycinki rozmów z `probe/trust/examples.py`.
 """
 
 import argparse
@@ -19,6 +20,7 @@ from typing import Any
 from probe.trust.budget import read_rows
 from probe.trust.corrections import CORRECTIONS, corrected
 from probe.trust.dialogs import GROUPS, TRUST_DIALOGS
+from probe.trust.examples import report_extras
 from probe.trust.freeze import MANIFEST, digest
 from probe.trust.rules import (
     MONTHLY_LIMIT_USD,
@@ -36,6 +38,7 @@ from probe.trust.rules import (
 )
 from probe.trust.run import RESULTS_DIR
 from probe.trust.variants import VARIANTS
+from probe.trust.voices import voice_results
 from voice_agent.config import PROJECT_ROOT
 
 RESULTS = PROJECT_ROOT / "docs" / "raport-zaufanie" / "results.json"
@@ -190,7 +193,8 @@ def results_of(manifest: Path) -> tuple[str, Path]:
 
 def main() -> int:
     number, path = results_of(PROJECT_ROOT / MANIFEST)
-    results = summarize(read_rows(path), number)
+    rows = read_rows(path)
+    results = summarize(rows, number) | {"glosy": voice_results()} | report_extras(rows)
     RESULTS.write_text(as_text(results), encoding="utf-8", newline="\n")
     fixed = results["po_poprawce_kontroli"]
     for title, part in (("Wynik", results), ("Po poprawce kontroli", fixed)):
