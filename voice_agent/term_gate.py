@@ -10,7 +10,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from enum import Enum
 
-from app.calendar_rules import TIMEZONE, bookable_range, next_open_day
+from app.calendar_rules import DAYS_AHEAD, TIMEZONE, bookable_range, next_open_day
 from voice_agent.booking import CONSENT, TERM_QUESTION
 from voice_agent.calendar_text import (
     COUNT,
@@ -68,8 +68,9 @@ MAYBE_TIME = re.compile(
 )
 # Sam dzień tygodnia może wskazywać datę, która już padła. Te słowa liczą go od nowa.
 COUNTED_DAY = re.compile(
-    r"\d|(?<!\w)(?:najblizsz|przyszl|nastepn|kolejn|tydz|tygod|jutr|pojutrz|dzis|\w+(?:ego|ym) )"
+    r"\d|(?<!\w)(?:najblizsz|przyszl|nastepn|kolejn|tydz|tygod|jutr|pojutrz|dzis)|\w(?:ego|ym)(?!\w)"
 )
+CLOCK_HOUR = re.compile(r"(?<!\w)(?:o|na|godzin\w*) \d{1,2}(?::\d\d)?(?!\w)")
 # „Po niedzieli” to nie niedziela.
 BESIDE_DAY = re.compile(r"(?<!\w)(?:po|przed|od|do|oprocz|poza|nie w|nie we) (?=\w)")
 SHIFT_DAY = re.compile(
@@ -173,7 +174,7 @@ class ClientTerm:
         folded = fold(text)
         self.latest = f"{self.latest} ; {folded}"
         day, hour = read_day_and_hour(text, today)
-        day = self._heard_weekday(folded, today) or day
+        day = self._heard_weekday(folded, today) or self._same_week(folded, day, today) or day
         asks = ASKS_FOR_DRIVE.search(folded) is not None
         if not asks and (NOT_ABOUT_DRIVE.search(folded) or ABOUT_CAR.search(folded)):
             if isinstance(day, date):
@@ -192,7 +193,9 @@ class ClientTerm:
         if isinstance(hour, Unclear):
             self.unclear_hour = hour
         elif hour is not None:
-            if day is None and self.proposal.day:
+            # „Dzień wcześniej, o szesnastej” to nie godzina w dniu z propozycji.
+            moved = self.either if self.has_fresh_unclear else set()
+            if day is None and self.proposal.day and (not moved or self.proposal.day in moved):
                 self._take_day(self.proposal.day)
             self._take_hour(hour)
 
@@ -205,6 +208,21 @@ class ClientTerm:
         known = {day for day in (*heard, self.proposal.day, self.day) if day}
         same = {day for day in known if day.weekday() in weekdays}
         return same.pop() if len(same) == 1 else None
+
+    def _same_week(self, folded: str, read: date | Unclear | None, today: date) -> date | None:
+        """„To w piątek” po rozmowie o czwartku czternastego to piątek piętnastego."""
+        # „Środkowa” godzina to nie środa.
+        weekdays = set(find_weekdays(re.sub(r"(?<!\w)srod(?:k|ow)\w*", ";", folded)))
+        if not self.day or not weekdays or COUNTED_DAY.search(CLOCK_HOUR.sub(" ", folded)):
+            return None
+        if isinstance(read, date):
+            weekdays &= {read.weekday()}
+        elif BESIDE_DAY.search(folded):
+            return None
+        if len(weekdays) != 1:
+            return None
+        day = _monday(self.day) + timedelta(days=weekdays.pop())
+        return day if today < day <= today + timedelta(days=DAYS_AHEAD) else None
 
     def _take_day(self, day: date) -> None:
         self.either = set()
@@ -229,11 +247,13 @@ class ClientTerm:
             days = count_word(shift[1]) * (7 if (shift[2] or "").startswith("ty") else 1)
             moved_by = timedelta(days=-days if shift[3] == "wczesniej" else days)
             possible = {day + moved_by for day in (offered.day, self.day) if day}
+            # Klient przesuwa dzień, o który pytał, więc nie chodzi mu znowu o ten sam.
+            possible = possible - {self.day} or possible
             if len(possible) > 1:
                 self.either = possible
                 self.unclear_day, self.has_fresh_unclear = Unclear.DAY, True
             else:
-                self._take_day(base + moved_by)
+                self._take_day(possible.pop())
             return True
         if (shift := SHIFT_HOUR.search(folded)) and self.hour is not None:
             hours = 2 if shift[1] == "dwie" else count_word(shift[1])
@@ -261,6 +281,10 @@ class ClientTerm:
         return True
 
 
+def _monday(day: date) -> date:
+    return day - timedelta(days=day.weekday())
+
+
 def _choose(folded: str, hours: Sequence[int]) -> int | None:
     """Jedna z usłyszanych godzin, np. „ta druga”."""
     if not hours:
@@ -273,6 +297,7 @@ def _choose(folded: str, hours: Sequence[int]) -> int | None:
         if number < len(hours) and pattern.search(folded):
             # Samo „druga” przy wolnej 14:00 mogłoby znaczyć jedno i drugie.
             is_clear = number + 13 not in hours or hours[number] == number + 13
+            is_clear = is_clear or "wczesniejsz" in folded
             return hours[number] if is_clear or re.search(r"(?<!\w)t[aeę] ", folded) else None
     return None
 

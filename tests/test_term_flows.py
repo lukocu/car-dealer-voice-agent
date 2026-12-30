@@ -303,6 +303,11 @@ CLOSED = (
     "W niedzielę 10 stycznia salon jest zamknięty. Najbliższe wolne godziny są "
     "w poniedziałek 11 stycznia o 9:00 i 13:00. Czy któraś pasuje?"
 )
+LATE = (
+    "O 12:00 termin jest już zajęty. Najbliższe wolne godziny są "
+    "w czwartek 14 stycznia o 10:00, 11:00 i 13:00. Czy któraś pasuje?"
+)
+MANY = "W piątek 15 stycznia jest wolne na przykład o 9:00, 13:00 i 16:00. Która pasuje?"
 FREE = "W poniedziałek 4 stycznia o 10:00 jest wolne. Na jakie imię i jaki numer zapisać?"
 
 
@@ -333,6 +338,33 @@ FREE = "W poniedziałek 4 stycznia o 10:00 jest wolne. Na jakie imię i jaki num
         ("w niedzielę 10 stycznia o 11", CLOSED, "Proszę wpisać tę niedzielę", (3, 11), (10, 11)),
         ("w niedzielę 10 stycznia o 11", CLOSED, "To dzień później, o 9", (11, 9), (11, 9)),
         ("w niedzielę 10 stycznia o 11", CLOSED, "A dzień później?", (12, 11), (12, 11)),
+        ("w niedzielę 10 stycznia o 11", CLOSED, "To dzień później, o 9", (12, 9), (11, 9)),
+        # „Wcześniej” od propozycji byłoby znowu dniem, który odpadł.
+        ("w niedzielę 10 stycznia o 11", CLOSED, "A dzień wcześniej?", (9, 11), (9, 11)),
+        ("w niedzielę 10 stycznia o 11", CLOSED, "To dzień wcześniej, o 9", (9, 9), (9, 9)),
+        ("w niedzielę 10 stycznia o 11", CLOSED, "To dzień wcześniej, o 9", (11, 9), (9, 9)),
+        ("w niedzielę 10 stycznia o 11", CLOSED, "To dwa dni wcześniej, o 9", (8, 9), (8, 9)),
+        # Sam dzień tygodnia dotyczy tygodnia, o którym właśnie mowa.
+        ("w czwartek 14 stycznia o 12", LATE, "To w piątek o dwunastej", (8, 12), (15, 12)),
+        ("w czwartek 14 stycznia o 12", LATE, "To w piątek o 12:00", (8, 12), (15, 12)),
+        ("w czwartek 14 stycznia o 12", LATE, "Nie w czwartek, tylko w piątek", (8, 12), (15, 12)),
+        ("w czwartek 14 stycznia o 12", LATE, "Wolę w poniedziałek", (4, 12), (11, 12)),
+        # Liczba po dniu tygodnia jest ważniejsza niż tydzień, także przed przecinkiem.
+        (
+            "w czwartek 7 stycznia o 10",
+            FREE,
+            "Nie w czwartek, tylko w poniedziałek jedenastego.",
+            (4, 10),
+            (11, 10),
+        ),
+        ("w czwartek 7 stycznia o 10", FREE, "To w piątek piętnastego.", (8, 10), (15, 10)),
+        # Data bez miesiąca przy „tej samej godzinie”.
+        ("w czwartek 14 stycznia o 12", LATE, "To ósmego, ta sama godzina", (14, 12), (8, 12)),
+        ("w czwartek 14 stycznia o 12", LATE, "Ósmego o jedenastej", (14, 11), (8, 11)),
+        # „Najwcześniejsza” to nie „pierwsza”, czyli trzynasta, ani najbliższy dzień.
+        ("w piątek 15 stycznia", MANY, "Najwcześniejsza", (4, 9), (15, 9)),
+        ("w piątek 15 stycznia", MANY, "Ta pierwsza", (4, 9), (15, 9)),
+        ("w piątek 15 stycznia", MANY, "Środkowa", (13, 9), (15, None)),
         # Klient o terminie nic nie powiedział, więc obowiązuje ostatnia propozycja.
         ("w niedzielę 10 stycznia o 11", CLOSED, "Chwileczkę", (13, 11), (11, 11)),
         # O najbliższy termin pytamy kalendarz.

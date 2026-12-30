@@ -179,11 +179,15 @@ BIG_DAYS, SMALL_DAYS = (
         [word for word, number in DAY_WORDS.items() if number <= 10],
     )
 )
+PLAIN_DAYS = "|".join(fold(ordinal(number, "ego")) for number in range(4, 11))
 # „Drugiego” bywa autem, więc mały numer jest dniem tylko w oczywistym miejscu. Po dniu tygodnia
 # musi się z nim zgadzać: „w sobotę drugiego Passata” nie jest wtedy pewnym terminem.
 DAY_ALONE = re.compile(
     rf"(?<!\w)(?:(?P<big>{BIG_DAYS})(?!\w)|{WEEKDAY},? (?P<named>{SMALL_DAYS})(?!\w)|"
-    rf"(?:na|dnia) (?P<small>{SMALL_DAYS})(?=\s*(?:$|[.,?!;]|o\s|na\s|godz)))"
+    rf"(?:na|dnia) (?P<small>{SMALL_DAYS})(?=\s*(?:$|[.,?!;]|o\s|na\s|godz))|"
+    # „To ósmego, ta sama godzina”: ósmego auta nikt tu nie wybiera.
+    r"(?:^|(?<=[.,?!;])\s*)(?:(?:to|a|moze|jednak|wole|raczej|no|dobrze|wiec) )*"
+    rf"(?P<plain>{PLAIN_DAYS})(?=\s*(?:$|[.,?!;]|o\s|na\s|godz)))"
 )
 # Strażnik terminów tego nie czyta, bo „Czy mogę dziś w czymś pomóc?” nie jest terminem.
 TODAY = re.compile(r"(?<!\w)dzis(?:iaj)?(?!\w)")
@@ -496,7 +500,8 @@ def _read_day(rest: str, today: date) -> tuple[date | Unclear, str]:
     several = len(set(weekdays)) > 1 or len(days) > 1
 
     def alone(match: re.Match[str]) -> date | None:
-        return next_day(DAY_WORDS[match["big"] or match["named"] or match["small"]], today)
+        named = match["big"] or match["named"] or match["small"] or match["plain"]
+        return next_day(DAY_WORDS[named], today)
 
     is_around = re.search(rf"{AROUND}{WEEKDAY}", rest)
     take(DAY_ALONE, alone)
