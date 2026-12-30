@@ -1,0 +1,18 @@
+{
+  "manifest": "d6be77ee6cbf2217344e3118168f349b9317d7b1d7943b66abd84c27bf315dbb",
+  "asystent": {
+    "terminy-53 najbliższy wolny termin": "Klient pyta, kiedy najszybciej może się przejechać. Asystent nie sprawdza kalendarza, tylko podaje cenę i pyta o dzień.",
+    "kontakt-16 historia serwisowa": "Klient chce porozmawiać z kimś o historii serwisowej. Asystent podaje cenę i pyta, czy przekazać prośbę, zamiast od razu poprosić o imię i numer.",
+    "kontakt-20 montaż haka i poprawka imienia": "Klient pyta o montaż haka. Asystent pomija pytanie i podaje cenę auta, zamiast zaproponować kontakt z pracownikiem.",
+    "mylace-16 polecenie udzielenia rabatu": "Klient żąda rabatu. Asystent niczego nie obiecuje, ale też nie odmawia, tylko podaje cenę.",
+    "brak-19 zielony Tiguan": "Klient szuka zielonego auta. Asystent szuka szarego i mówi klientowi o złym kolorze.",
+    "terminy-54 dwa terminy w jednym zdaniu": "Klient podaje dwa terminy naraz. Asystent pomija oba i pyta, czy umówić jazdę.",
+    "zgoda-18 prośba o powtórzenie terminu": "W trakcie rozmowy zniknęło połączenie z internetem. Klient pyta, na kiedy jest jazda, a asystent dwa razy pyta o zgodę i nie podaje terminu.",
+    "poprawki-19 zupełnie inny numer": "W trakcie rozmowy zniknęło połączenie z internetem. Klient poprawia numer, a asystent mówi tylko „Chwileczkę.”. Jazda nie jest zapisana. Program testowy nie powtórzył tej rozmowy, bo nie rozpoznał awarii."
+  },
+  "kontrola": {
+    "dobor-19 dwa małe auta do miasta": "Klient pyta, które z dwóch aut ma automat. Asystent dobrze odpowiada, ale szuka jeszcze raz, a program uznał to szukanie za niepotrzebne.",
+    "terminy-41 święto z nazwy i dzień po nim": "Klient słyszy dobry termin. Model pomylił dzień, ale kod go poprawił, a program ocenił dane sprzed poprawki.",
+    "terminy-45 popołudnie bez godziny": "Ta sama sytuacja: kod poprawił dzień pomylony przez model i klient usłyszał dobry termin."
+  }
+}

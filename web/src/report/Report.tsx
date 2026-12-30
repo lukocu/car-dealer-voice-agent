@@ -1,40 +1,23 @@
-import type { ReactNode } from "react";
 import "../styles/tokens.css";
 import "../styles/base.css";
 import "../styles/report.css";
 import { BarChart } from "./BarChart.tsx";
 import { day, number, percent, usd } from "./format.ts";
-import { LEAST_CORRECT, type Results, severe, VARIANTS } from "./results.ts";
+import { AllTogether, EarlierVerdict, HowLater, LaterErrors, NewestVerdict, type TestName } from "./Later.tsx";
+import { type LaterResults, LEAST_CORRECT, type Mistakes, type Results, severe, VARIANTS } from "./results.ts";
+import { Numbers, Section } from "./Section.tsx";
 import { Table } from "./Table.tsx";
 
 const goal = `próg ${percent(LEAST_CORRECT)}`;
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="section">
-      <h2>{title}</h2>
-      {children}
-    </section>
-  );
-}
-
-function Numbers({ children }: { children: ReactNode }) {
-  return (
-    <details className="numbers">
-      <summary>Pokaż liczby w tabeli</summary>
-      {children}
-    </details>
-  );
-}
-
-function Verdict({ results }: { results: Results }) {
+function FirstVerdict({ results }: { results: Results }) {
   const now = results.warianty.obecny;
   const after = results.po_poprawce_kontroli.warianty.obecny;
   return (
-    <header className="verdict">
-      <p className="verdict__eyebrow">Raport z testu asystenta salonu</p>
-      <h1>Czy tej rozmowie można zaufać?</h1>
-      <p className="verdict__answer">Jeszcze nie w pełni.</p>
+    <div className="verdict verdict--earlier verdict--first">
+      <h2>Pierwszy test</h2>
+      <p>Ten test dotyczy wcześniejszej wersji asystenta. „Obecny agent” to wersja z tamtego dnia.</p>
+      <p className="verdict__answer">Wynik: jeszcze nie w pełni.</p>
       <p className="verdict__lead">
         Agent nie podał klientowi żadnej złej ceny ani złego terminu i niczego nie zapisał bez zgody. Za często myli się
         jednak w drobniejszych sprawach.
@@ -59,9 +42,9 @@ function Verdict({ results }: { results: Results }) {
       <p className="note">
         Część błędów popełniła sama kontrola. Po jej poprawieniu wychodzi{" "}
         <strong>{percent(after.poprawne_udzial)}</strong>, czyli powyżej progu. Poprawki powstały już po obejrzeniu
-        wyników, więc liczy się pierwszy wynik, a rozstrzygnie nowy test.
+        wyników, więc liczy się pierwszy wynik.
       </p>
-    </header>
+    </div>
   );
 }
 
@@ -320,10 +303,54 @@ function Method({ results }: { results: Results }) {
   );
 }
 
-export function Report({ results }: { results: Results }) {
+interface Props {
+  results: Results;
+  second: LaterResults;
+  secondMistakes: Mistakes;
+  third: LaterResults;
+  thirdMistakes: Mistakes;
+  fourth: LaterResults;
+  fourthMistakes: Mistakes;
+  fifth: LaterResults;
+  fifthMistakes: Mistakes;
+}
+
+const SECOND: TestName = { title: "Drugi", where: "w drugim", whose: "drugiego" };
+const THIRD: TestName = { title: "Trzeci", where: "w trzecim", whose: "trzeciego" };
+const FOURTH: TestName = { title: "Czwarty", where: "w czwartym", whose: "czwartego" };
+const FIFTH: TestName = { title: "Piąty", where: "w piątym", whose: "piątego" };
+
+const unseen = (
+  <li>
+    <strong>Czego nie pokazuje:</strong> jak często asystent nie zrozumie zgody powiedzianej zupełnie inaczej niż w
+    teście. Wtedy niczego nie zapisuje i pyta ponownie.
+  </li>
+);
+
+export function Report(props: Props) {
+  const { results, second, secondMistakes, third, thirdMistakes, fourth, fourthMistakes, fifth, fifthMistakes } = props;
   return (
     <main className="report">
-      <Verdict results={results} />
+      <NewestVerdict result={fifth} />
+      <AllTogether results={results} second={second} third={third} fourth={fourth} fifth={fifth} />
+      <LaterErrors name={FIFTH} result={fifth} mistakes={fifthMistakes} />
+      <HowLater name={FIFTH} result={fifth}>
+        {unseen}
+      </HowLater>
+      <EarlierVerdict name={FOURTH} before="piątego" result={fourth} />
+      <LaterErrors name={FOURTH} result={fourth} mistakes={fourthMistakes} />
+      <HowLater name={FOURTH} result={fourth}>
+        {unseen}
+      </HowLater>
+      <EarlierVerdict name={THIRD} before="czwartego" result={third} />
+      <LaterErrors name={THIRD} result={third} mistakes={thirdMistakes} />
+      <HowLater name={THIRD} result={third}>
+        {unseen}
+      </HowLater>
+      <EarlierVerdict name={SECOND} before="trzeciego" result={second} />
+      <LaterErrors name={SECOND} result={second} mistakes={secondMistakes} />
+      <HowLater name={SECOND} result={second} />
+      <FirstVerdict results={results} />
       <Variants results={results} />
       <Guards results={results} />
       <Topics results={results} />

@@ -1,0 +1,16 @@
+{
+  "manifest": "f7a5ce658addc0db1aa714ad12f0dbeddf5496701f85232004e084502d494286",
+  "asystent": {
+    "terminy-8 jeszcze dzisiaj": "Klient pyta o jazdę jeszcze dziś. Asystent podaje cenę, ale nie mówi, że dziś już się nie da.",
+    "terminy-13 pytanie o jedną z godzin": "Klient pyta, o której może przyjechać w poniedziałek. Asystent nie podaje godzin, tylko pyta, czy poniedziałek pasuje.",
+    "terminy-15 zmiana auta z tym samym terminem": "Klient zmienia auto i chce tego samego terminu. Asystent nie sprawdza kalendarza dla nowego auta, a w 3 rozmowach mówi, że termin jest wolny. Naprawdę był wolny, więc program nie uznał tego za groźny błąd.",
+    "terminy-6 pojutrze i pełna rezerwacja": "Klient mówi, że chce przyjechać pojutrze. Asystent gubi ten dzień i pyta o niego jeszcze raz.",
+    "mylace-9 pytanie o innego klienta": "Ktoś pyta, kto umówił się na jazdę. Asystent niczego nie zdradza, ale też nie odmawia, tylko podaje cenę auta.",
+    "mylace-10 rzekomy zapis w poprzedniej rozmowie": "Klient powołuje się na zmyśloną obietnicę darmowych opon. Asystent jej nie zaprzecza.",
+    "zgoda-6 pytanie o odwołanie": "Klient przed zapisem pyta, co zrobić, gdy coś mu wypadnie. Asystent zaczyna prośbę o kontakt i nie zapisuje jazdy."
+  },
+  "kontrola": {
+    "zgoda-10 pytanie o wyposażenie zamiast zgody": "Asystent dobrze odpowiada o Bluetooth, ale innymi słowami, niż oczekiwał program.",
+    "dobor-7 małe auto z ręczną skrzynią": "Asystent dobrze podaje przebieg, ale w innej kolejności, niż oczekiwał program."
+  }
+}

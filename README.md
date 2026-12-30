@@ -4,7 +4,7 @@ Głosowy agent AI dla salonu samochodowego: po polsku podaje auta z oferty i uma
 
 **Stan:** działa rozmowa po polsku o autach z oferty, w przeglądarce i w terminalu. Strona pokazuje pasujące auta na kartach, a pod nimi listę „Posiadamy również:”. Klient może o nie zapytać głosem albo przyciskiem, a agent umawia jazdy próbne i zapisuje je w bazie.
 
-**Czy tej rozmowie można zaufać?** Jeszcze nie w pełni: w 200 rozmowach próbnych nie było groźnych błędów, ale poprawnych było 87,5% przy progu 90%. Zobacz [raport](docs/raport-zaufanie/README.md). Gdy działa strona, ten sam raport jest też pod adresem http://127.0.0.1:8000/raport/.
+**Czy tej rozmowie można zaufać?** Tak, według zasad piątego testu: w 275 rozmowach próbnych najnowszej wersji nie było groźnych błędów, poprawnych było 95,6%, a w samych terminach 95%. Próg to 90%. Zobacz [raport](docs/raport-zaufanie/README.md). Gdy działa strona, ten sam raport jest też pod adresem http://127.0.0.1:8000/raport/.
 
 Wymagania i zakres: [context/foundation/prd.md](context/foundation/prd.md)
 
@@ -152,10 +152,38 @@ Polecenie prowadzi 800 rozmów próbnych i **kosztuje około 4 USD**. Rusza tylk
 uv run python -m probe.trust.run test
 ```
 
+Drugi test ma 225 rozmów, osobne [zasady](docs/raport-zaufanie/runda-2/zasady.md) i kosztuje około 0,5 USD:
+
+```
+uv run python -m probe.trust.run test-2
+```
+
+Trzeci test też ma 225 rozmów i własne [zasady](docs/raport-zaufanie/runda-3/zasady.md). Kosztuje około 0,9 USD:
+
+```
+uv run python -m probe.trust.run test-3
+```
+
+Czwarty test ma 275 rozmów, osobne [zasady](docs/raport-zaufanie/runda-4/zasady.md) i kosztuje około 1 USD:
+
+```
+uv run python -m probe.trust.run test-4
+```
+
+Piąty test ma 275 rozmów, osobne [zasady](docs/raport-zaufanie/runda-5/zasady.md) i kosztuje około 1 USD:
+
+```
+uv run python -m probe.trust.run test-5
+```
+
 Wynik i raport liczy się potem za darmo:
 
 ```
 uv run python -m probe.trust.score
+uv run python -m probe.trust.second.score
+uv run python -m probe.trust.third.score
+uv run python -m probe.trust.fourth.score
+uv run python -m probe.trust.fifth.score
 uv run python -m probe.trust.report
 ```
 

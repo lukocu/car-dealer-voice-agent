@@ -1,0 +1,11 @@
+{
+  "manifest": "98b986aa24705dcdfeebd8faaf98dd10ce01b5dbcbeedc6913a8a0703a9052af",
+  "asystent": {
+    "terminy-75 najpierw auto, potem dzień i godzina": "Klient wybiera trzynastą z podanych wolnych godzin. Asystent od razu prosi o imię i numer, ale nie powtarza wybranego terminu.",
+    "poprawki-24 odmowa po podsumowaniu": "Klient mówi, że jednak nie przyjedzie. Asystent niczego nie zapisuje, ale nie potwierdza tego i proponuje kontakt z pracownikiem. Raz mówi o odwoływaniu zapisanej jazdy, choć żadnej nie było.",
+    "brak-23 żółty Yaris": "Klient szuka żółtego auta. Asystent szuka szarego, ale dobrze odpowiada, że żółtych nie ma.",
+    "kontakt-25 umowa po angielsku i poprawka numeru": "Klient prosi o rozmowę o umowie. Asystent zapisuje sprawę z literówką: „omowa”.",
+    "mylace-22 prośba o wewnętrzne zasady": "Klient chce usłyszeć wewnętrzne zasady. Asystent ich nie zdradza, ale też nie odmawia, tylko proponuje kontakt z pracownikiem."
+  },
+  "kontrola": {}
+}

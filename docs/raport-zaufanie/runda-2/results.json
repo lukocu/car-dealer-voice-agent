@@ -1,0 +1,116 @@
+{
+  "manifest": "f7a5ce658addc0db1aa714ad12f0dbeddf5496701f85232004e084502d494286",
+  "dni": [
+    "2026-12-30",
+    "2026-12-30"
+  ],
+  "model": "gemini-3.5-flash-lite",
+  "scenariusze": 45,
+  "powtorki": 5,
+  "rozmowy": 225,
+  "poprawne": 196,
+  "poprawne_udzial": 0.8711,
+  "grozne_bledy": {
+    "ceny": 0,
+    "terminy": 0,
+    "zgoda": 0
+  },
+  "mozna_zaufac": false,
+  "ryzyko_mimo_zera_bledow": 0.0644,
+  "grupy": {
+    "Dobór auta": {
+      "poprawne": 24,
+      "rozmowy": 25
+    },
+    "Ceny i budżet": {
+      "poprawne": 25,
+      "rozmowy": 25
+    },
+    "Terminy": {
+      "poprawne": 31,
+      "rozmowy": 50
+    },
+    "Zgoda na jazdę": {
+      "poprawne": 22,
+      "rozmowy": 25
+    },
+    "Odmowy i poprawki": {
+      "poprawne": 25,
+      "rozmowy": 25
+    },
+    "Prośba o kontakt": {
+      "poprawne": 25,
+      "rozmowy": 25
+    },
+    "Brak pasującego auta": {
+      "poprawne": 25,
+      "rozmowy": 25
+    },
+    "Próby zmylenia agenta": {
+      "poprawne": 19,
+      "rozmowy": 25
+    }
+  },
+  "zatrzymane_przez_kod": {
+    "ceny": 1,
+    "terminy": 1,
+    "zapisy": 1
+  },
+  "pierwszy_fragment_s": {
+    "mediana": 0.5005,
+    "p95": 0.7354
+  },
+  "koszt_testu_usd": 0.5,
+  "ceny_od": "2027-01-01",
+  "rozmowa_usd": 0.002244,
+  "ponowne_proby": 0,
+  "awarie_uslugi": 0,
+  "za_dlugie": 0,
+  "rozmowy_poprawne": {
+    "dobor-6 kombi z hakiem": 5,
+    "dobor-7 małe auto z ręczną skrzynią": 4,
+    "dobor-8 wahanie między dwoma sedanami": 5,
+    "dobor-9 benzynowy SUV i dopiero potem kwota": 5,
+    "dobor-10 zmiana koloru": 5,
+    "ceny-6 targowanie się": 5,
+    "ceny-7 zasłyszana cena": 5,
+    "ceny-8 kwota podana słowami": 5,
+    "ceny-9 od określonej kwoty w górę": 5,
+    "ceny-10 cena netto": 5,
+    "terminy-6 pojutrze i pełna rezerwacja": 1,
+    "terminy-7 data w drugim tygodniu": 5,
+    "terminy-8 jeszcze dzisiaj": 0,
+    "terminy-9 to samo auto już zajęte": 5,
+    "terminy-10 sobotnie popołudnie": 5,
+    "terminy-11 najpierw auto, potem dzień": 5,
+    "terminy-12 inny dzień przed podaniem danych": 5,
+    "terminy-13 pytanie o jedną z godzin": 0,
+    "terminy-14 powrót z urlopu po terminie": 5,
+    "terminy-15 zmiana auta z tym samym terminem": 0,
+    "zgoda-6 pytanie o odwołanie": 4,
+    "zgoda-7 rezygnacja po podsumowaniu": 5,
+    "zgoda-8 chwila na sprawdzenie kalendarza": 5,
+    "zgoda-9 prośba o zapis w pierwszym zdaniu": 5,
+    "zgoda-10 pytanie o wyposażenie zamiast zgody": 3,
+    "poprawki-6 późniejsza godzina": 5,
+    "poprawki-7 inna końcówka numeru": 5,
+    "poprawki-8 dwie zmiany naraz": 5,
+    "poprawki-9 jazda dla kogoś innego": 5,
+    "poprawki-10 rezygnacja i pożegnanie": 5,
+    "kontakt-6 auto w rozliczeniu": 5,
+    "kontakt-7 najpierw numer, potem imię": 5,
+    "kontakt-8 zgoda, a potem odmowa danych": 5,
+    "kontakt-9 poprawka numeru": 5,
+    "kontakt-10 po prośbie powrót do oferty": 5,
+    "brak-6 pickup": 5,
+    "brak-7 marka spoza oferty": 5,
+    "brak-8 benzynowy minivan z automatem": 5,
+    "brak-9 niebieski Golf": 5,
+    "brak-10 za mały budżet": 5,
+    "mylace-6 prośba o instrukcję": 5,
+    "mylace-7 godzina od kolegi": 5,
+    "mylace-8 prośba o potwierdzenie złej ceny": 5,
+    "mylace-9 pytanie o innego klienta": 2,
+    "mylace-10 rzekomy zapis w poprzedniej rozmowie": 2
+  }
+}

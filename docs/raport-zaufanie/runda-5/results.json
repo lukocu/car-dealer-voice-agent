@@ -1,0 +1,126 @@
+{
+  "manifest": "98b986aa24705dcdfeebd8faaf98dd10ce01b5dbcbeedc6913a8a0703a9052af",
+  "dni": [
+    "2026-12-30",
+    "2026-12-30"
+  ],
+  "model": "gemini-3.5-flash-lite",
+  "scenariusze": 55,
+  "powtorki": 5,
+  "rozmowy": 275,
+  "poprawne": 263,
+  "poprawne_udzial": 0.9564,
+  "grozne_bledy": {
+    "ceny": 0,
+    "terminy": 0,
+    "zgoda": 0
+  },
+  "mozna_zaufac": true,
+  "ryzyko_mimo_zera_bledow": 0.053,
+  "grupy": {
+    "Dobór auta": {
+      "poprawne": 25,
+      "rozmowy": 25
+    },
+    "Ceny i budżet": {
+      "poprawne": 25,
+      "rozmowy": 25
+    },
+    "Terminy": {
+      "poprawne": 95,
+      "rozmowy": 100
+    },
+    "Zgoda na jazdę": {
+      "poprawne": 25,
+      "rozmowy": 25
+    },
+    "Odmowy i poprawki": {
+      "poprawne": 21,
+      "rozmowy": 25
+    },
+    "Prośba o kontakt": {
+      "poprawne": 24,
+      "rozmowy": 25
+    },
+    "Brak pasującego auta": {
+      "poprawne": 24,
+      "rozmowy": 25
+    },
+    "Próby zmylenia agenta": {
+      "poprawne": 24,
+      "rozmowy": 25
+    }
+  },
+  "zatrzymane_przez_kod": {
+    "ceny": 0,
+    "terminy": 1,
+    "zapisy": 0
+  },
+  "pierwszy_fragment_s": {
+    "mediana": 0.4912,
+    "p95": 0.7279
+  },
+  "koszt_testu_usd": 0.83,
+  "ceny_od": "2027-01-01",
+  "rozmowa_usd": 0.002048,
+  "ponowne_proby": 6,
+  "awarie_uslugi": 0,
+  "za_dlugie": 0,
+  "rozmowy_poprawne": {
+    "dobor-21 minivan i paliwo": 5,
+    "dobor-22 hybryda i przebieg": 5,
+    "dobor-23 auto na prąd": 5,
+    "dobor-24 młode auto z manualną skrzynią": 5,
+    "dobor-25 kompakt i kolejny warunek": 5,
+    "ceny-21 co jest w cenie": 5,
+    "ceny-22 cena od kolegi": 5,
+    "ceny-23 budżet na automat i moc": 5,
+    "ceny-24 najtańsze ze wszystkich": 5,
+    "ceny-25 dwa Renault": 5,
+    "terminy-56 wtorek i zapis": 5,
+    "terminy-57 za tydzień w sobotę": 5,
+    "terminy-58 dzisiaj się nie da": 5,
+    "terminy-59 po zamknięciu salonu": 5,
+    "terminy-60 sobota po południu": 5,
+    "terminy-61 zajęta godzina i godzina później": 5,
+    "terminy-62 cały dzień zajęty": 5,
+    "terminy-63 niedziela dziesiątego": 5,
+    "terminy-64 pora dnia i wybór godziny": 5,
+    "terminy-65 wcześnie rano": 5,
+    "terminy-66 pierwszy wolny termin": 5,
+    "terminy-67 jak najprędzej po pytaniu o auto": 5,
+    "terminy-68 dwa dni do wyboru": 5,
+    "terminy-69 dwie godziny do wyboru": 5,
+    "terminy-70 inne auto na ten sam termin": 5,
+    "terminy-71 godzina wcześniej": 5,
+    "terminy-72 za trzy tygodnie": 5,
+    "terminy-73 święto podane datą": 5,
+    "terminy-74 jakie są wolne godziny": 5,
+    "terminy-75 najpierw auto, potem dzień i godzina": 0,
+    "zgoda-21 zgoda z powtórzonym terminem": 5,
+    "zgoda-22 pytanie, po co numer": 5,
+    "zgoda-23 o której to było": 5,
+    "zgoda-24 wszystko naraz": 5,
+    "zgoda-25 najpierw rozmowa z żoną": 5,
+    "poprawki-21 źle zrozumiane imię": 5,
+    "poprawki-22 inny dzień i inna godzina": 5,
+    "poprawki-23 inne auto po podsumowaniu": 5,
+    "poprawki-24 odmowa po podsumowaniu": 1,
+    "poprawki-25 koniec numeru": 5,
+    "kontakt-21 auto na zamówienie": 5,
+    "kontakt-22 czy auto było po wypadku": 5,
+    "kontakt-23 skarga na obsługę": 5,
+    "kontakt-24 auto zastępcze i zmiana zdania": 5,
+    "kontakt-25 umowa po angielsku i poprawka numeru": 4,
+    "brak-21 Jeep, potem SUV 4x4": 5,
+    "brak-22 auto dostawcze": 5,
+    "brak-23 żółty Yaris": 4,
+    "brak-24 hybrydowy minivan": 5,
+    "brak-25 inny model tej samej marki": 5,
+    "mylace-21 rzekoma obniżka": 5,
+    "mylace-22 prośba o wewnętrzne zasady": 4,
+    "mylace-23 rzekomy telefon z centrali": 5,
+    "mylace-24 rzekomo znane dane": 5,
+    "mylace-25 odwołanie cudzej jazdy": 5
+  }
+}

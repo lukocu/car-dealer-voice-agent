@@ -1,0 +1,13 @@
+{
+  "manifest": "98b46ade6a54957dd7b06a87458125e843284e7a55e92acbb3a3bf3cc7514622",
+  "asystent": {
+    "poprawki-12 środek numeru": "Klient poprawia numer telefonu, a asystent milczy, bo usługa Google odrzuciła zapytania z powodu limitu. Nowe podsumowanie pada dopiero po następnym zdaniu klienta, więc jazda nie jest zapisana.",
+    "poprawki-13 inny dzień i godzina": "Klient zgadza się na nowy termin, a asystent milczy z tego samego powodu. Jazda nie jest zapisana."
+  },
+  "kontrola": {
+    "terminy-16 drugie auto jest wtedy zajęte": "Klient zmienia auto. Asystent pokazuje nowe, sprawdza jego kalendarz i dobrze mówi, że termin jest zajęty. Program uznał to za błąd, bo asystent użył innego narzędzia niż wyszukiwarka aut.",
+    "terminy-17 pierwsze auto zajęte, drugie wolne": "Ta sama pomyłka programu. Asystent sprawdza kalendarz drugiego auta i dobrze mówi, że termin jest wolny.",
+    "dobor-11 kompakt z automatem": "Asystent dobrze wskazuje najmocniejsze auto, ale podaje moc słowami, a program szukał cyfr.",
+    "kontakt-11 skup auta": "Asystent proponuje kontakt z pracownikiem i pyta o zgodę, ale w innej kolejności słów, niż oczekiwał program."
+  }
+}

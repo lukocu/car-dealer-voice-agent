@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("werdykt widać od razu, a strona nie przewija się w bok", async ({ page }) => {
-  await expect(page.getByText("Jeszcze nie w pełni.")).toBeInViewport();
+  await expect(page.getByText("Tak, według zasad tego testu.", { exact: true })).toBeInViewport();
   const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(sideways).toBe(0);
 });
@@ -26,13 +26,13 @@ test("wykresy mieszczą się w swoich kartach, a słupek ma długość wyniku", 
 });
 
 test("tabelę i opis metody otwiera klawiatura", async ({ page }) => {
-  for (const name of ["Pokaż liczby w tabeli", "Jak powstał wynik"]) {
-    const button = page.locator("summary", { hasText: name });
+  for (const button of await page.locator("summary").all()) {
     await button.focus();
     await page.keyboard.press("Enter");
     await expect(button.locator("..")).toHaveAttribute("open", "");
   }
-  await expect(page.getByRole("table", { name: "Poprawne rozmowy obecnego agenta według tematu" })).toBeVisible();
+  for (const name of ["piątego testu", "czwartego testu", "trzeciego testu", "drugiego testu", "obecnego agenta"])
+    await expect(page.getByRole("table", { name: `Poprawne rozmowy ${name} według tematu` })).toBeVisible();
 });
 
 test("raport nie ma błędów dostępności", async ({ page }) => {

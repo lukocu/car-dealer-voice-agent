@@ -2,8 +2,8 @@
 
 uv run python -m probe.trust.report
 
-Wszystkie liczby pochodzą z `results.json`. Gdy wynik nie pasuje do słów raportu, program
-przerywa, zamiast napisać nieprawdę.
+Wszystkie liczby pochodzą z pięciu plików `results.json`. Gdy wynik nie pasuje do słów raportu,
+program przerywa, zamiast napisać nieprawdę.
 """
 
 import argparse
@@ -15,11 +15,30 @@ from html import escape
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from probe.trust.fifth.score import RESULTS as FIFTH_RESULTS
+from probe.trust.fourth.score import RESULTS as FOURTH_RESULTS
 from probe.trust.rules import LEAST_CORRECT
 from probe.trust.score import RESULTS
+from probe.trust.second.score import RESULTS as SECOND_RESULTS
+from probe.trust.third.score import RESULTS as THIRD_RESULTS
 
 FOLDER = RESULTS.parent
+# Opisy błędów, napisane po przeczytaniu niepoprawnych rozmów.
+SECOND_MISTAKES = SECOND_RESULTS.with_name("bledy.json")
+THIRD_MISTAKES = THIRD_RESULTS.with_name("bledy.json")
+FOURTH_MISTAKES = FOURTH_RESULTS.with_name("bledy.json")
+FIFTH_MISTAKES = FIFTH_RESULTS.with_name("bledy.json")
+CAVEAT = "To inne rozmowy, więc część różnicy może wynikać z ich trudności"
+TERMS = "Terminy"
 Results = Mapping[str, Any]
+
+
+class Later(NamedTuple):
+    """Każdy test po pierwszym: wynik i opisy niepoprawnych rozmów."""
+
+    result: Results
+    mistakes: Results
+
 
 NAMES = {
     "obecny": "Obecny agent",
@@ -65,6 +84,16 @@ def severe(one: Results) -> int:
     return sum(one["grozne_bledy"].values())
 
 
+def missed(result: Results, dialog: str) -> int:
+    """Ile razy ta rozmowa się nie udała."""
+    return result["powtorki"] - result["rozmowy_poprawne"][dialog]
+
+
+def group_share(result: Results, group: str) -> float:
+    one = result["grupy"][group]
+    return one["poprawne"] / one["rozmowy"]
+
+
 def check_story(results: Results) -> None:
     """Zdania raportu zakładają te wyniki. Inny wynik wymaga nowych zdań."""
     old, bare = results["warianty"]["obecny"], results["warianty"]["bez-blokad"]
@@ -87,6 +116,18 @@ def check_story(results: Results) -> None:
     wrong = [name for name, true in assumed.items() if not true]
     if wrong:
         raise StoryChanged(f"Zmień zdania raportu, bo nie zgadza się: {', '.join(wrong)}.")
+
+
+def check_mistakes(later: Later, folder: str) -> None:
+    """Każda niepoprawna rozmowa ma opis i nie ma opisów na zapas."""
+    result, mistakes = later
+    if mistakes["manifest"] != result["manifest"]:
+        raise StoryChanged(f"Opis błędów w `{folder}/bledy.json` dotyczy innego testu.")
+    described = {*mistakes["asystent"], *mistakes["kontrola"]}
+    wrong = {name for name in result["rozmowy_poprawne"] if missed(result, name)}
+    if described != wrong:
+        names = ", ".join(sorted(described ^ wrong))
+        raise StoryChanged(f"Popraw opisy w `{folder}/bledy.json`: {names}.")
 
 
 # --- Wykresy ---
@@ -201,6 +242,18 @@ def charts(results: Results) -> dict[str, str]:
     }
 
 
+def later_chart(result: Results, title: str, version: str) -> str:
+    shares = {group: group_share(result, group) for group in result["grupy"]}
+    return svg_chart(
+        f"{title}: poprawne rozmowy według tematu",
+        version,
+        [Bar(group, share, percent(share)) for group, share in shares.items()],
+        1,
+        LEAST_CORRECT,
+        f"próg {percent(LEAST_CORRECT)}",
+    )
+
+
 # --- Tekst ---
 
 
@@ -248,7 +301,209 @@ def share_of(part: Mapping[str, int]) -> str:
     return f"{percent(part['dobrze'] / part['wszystkie'])} ({part['dobrze']}/{part['wszystkie']})"
 
 
-def readme(results: Results) -> str:
+def verdict(result: Results) -> tuple[str, str]:
+    """Odpowiedź i jej uzasadnienie. Te same zdania ma `web/src/report/Later.tsx`."""
+    errors = severe(result)
+    if result["mozna_zaufac"]:
+        answer = "Tak, według zasad tego testu."
+    else:
+        answer = "Nie." if errors else "Jeszcze nie w pełni."
+    safety = (
+        f"popełniła groźne błędy: {errors}"
+        if errors
+        else "nie podała klientowi żadnej złej ceny ani złego terminu "
+        "i niczego nie zapisała bez zgody"
+    )
+    return answer, (
+        f"W {result['rozmowy']} rozmowach próbnych ta wersja asystenta {safety}. Poprawnych było "
+        f"{percent(result['poprawne_udzial'])} rozmów, a w samych terminach "
+        f"{percent(group_share(result, TERMS))}. "
+        f"W obu przypadkach próg to {percent(LEAST_CORRECT)}."
+    )
+
+
+def described(result: Results, texts: Mapping[str, str]) -> str:
+    return "\n".join(
+        f"- **{missed(result, name)} z {result['powtorki']}:** {text}"
+        for name, text in texts.items()
+    )
+
+
+def checker_text(later: Later) -> str:
+    """Pomyłki kontroli opisane osobno. Oficjalny wynik się nie zmienia."""
+    result, mistakes = later
+    if not mistakes["kontrola"]:
+        return ""
+    counts = {name: missed(result, name) for name in mistakes["kontrola"]}
+    after = percent((result["poprawne"] + sum(counts.values())) / result["rozmowy"])
+    terms = sum(count for name, count in counts.items() if name.startswith("terminy-"))
+    if terms:
+        one = result["grupy"][TERMS]
+        after += f", a w terminach {percent((one['poprawne'] + terms) / one['rozmowy'])}"
+    return (
+        f"\n**Prawdopodobne pomyłki kontroli:** {sum(counts.values())}. Bez nich wynik to "
+        f"{after}. Liczy się jednak wynik oficjalny, czyli {percent(result['poprawne_udzial'])}."
+        f"\n\n{described(result, mistakes['kontrola'])}\n"
+    )
+
+
+def stopped_text(result: Results) -> str:
+    """To samo zdanie ma `stoppedText` w `web/src/report/Later.tsx`."""
+    stopped = result["zatrzymane_przez_kod"]
+    if stopped["zapisy"] < 0:
+        # Licznik odejmował zapisy, które po zgodzie klienta zrobił sam kod.
+        count = stopped["ceny"] + stopped["terminy"]
+        times = "raz" if count == 1 else f"{count} razy"
+        return (
+            f"kod zatrzymał {times} wypowiedź z niepotwierdzoną ceną lub terminem. Liczby "
+            "zatrzymanych zapisów nie podajemy, bo jej licznik działał źle. Na wynik to nie wpływa"
+        )
+    count = sum(stopped.values())
+    if not count:
+        return "kod nie musiał zatrzymać żadnej wypowiedzi ani zapisu"
+    times = "raz" if count == 1 else f"{count} razy"
+    return f"kod zatrzymał {times} błędną wypowiedź lub zapis, zanim dotarły do klienta"
+
+
+def later_text(later: Later, folder: str, where: str, whose: str, extra: str = "") -> str:
+    """Błędy i sposób liczenia jednego testu, na przykład „w drugim” i „drugiego”."""
+    check_mistakes(later, folder)
+    result, mistakes = later
+    topics = table(
+        ["Temat", "Poprawne", "Rozmowy"],
+        [
+            [group, percent(group_share(result, group)), f"{one['poprawne']} z {one['rozmowy']}"]
+            for group, one in result["grupy"].items()
+        ],
+    )
+    return f"""## Co poszło źle {where} teście
+
+![Wyniki w ośmiu tematach. Liczby są w tabeli niżej.]({folder}/tematy.svg)
+
+{topics}
+
+**Błędy asystenta**, z liczbą nieudanych powtórek:
+
+{described(result, mistakes["asystent"]) or "- Brak."}
+{checker_text(later)}
+## Jak powstał wynik {whose} testu
+
+- **Skala:** {result["scenariusze"]} nowych rozmów po {result["powtorki"]} powtórek. \
+Test kosztował {usd(result["koszt_testu_usd"])}.
+- **Zasady przed wynikiem:** [zasady]({folder}/zasady.md) i sumy kontrolne \
+w [manifeście]({folder}/manifest.json) powstały przed testem. Wszystkie liczby są \
+w [results.json]({folder}/results.json).
+- **Blokady:** {stopped_text(result)}.
+- **Ponowne próby:** {result["ponowne_proby"]}, po błędach sieci lub usługi.
+- **Czas:** pierwszy fragment odpowiedzi z modelu pojawia się zwykle po \
+{number(result["pierwszy_fragment_s"]["mediana"], 2)} s.
+- **Ryzyko:** przy {result["scenariusze"]} różnych rozmowach nawet wynik bez groźnych błędów \
+nie wyklucza, że taki błąd zdarza się w około {number(result["ryzyko_mimo_zera_bledow"] * 100)}% \
+podobnych sytuacji.
+{extra}"""
+
+
+UNSEEN = (
+    "- **Czego nie pokazuje:** jak często asystent nie zrozumie zgody powiedzianej zupełnie "
+    "inaczej niż w teście. Wtedy niczego nie zapisuje i pyta ponownie.\n"
+)
+
+
+def newest_text(results: Results, second: Later, third: Later, fourth: Later, fifth: Later) -> str:
+    old = results["warianty"]["obecny"]
+    answer, why = verdict(fifth.result)
+    rows = [
+        [
+            f"{name} ({one['rozmowy']} rozmów)",
+            percent(one["poprawne_udzial"]),
+            percent(group_share(one, TERMS)),
+            severe(one),
+        ]
+        for name, one in (
+            ("Drugi, poprawiona wersja", second.result),
+            ("Trzeci, kolejna wersja", third.result),
+            ("Czwarty, po trzecim teście", fourth.result),
+            ("Piąty, najnowsza wersja", fifth.result),
+        )
+    ]
+    first = [
+        f"Pierwszy, wcześniejsza wersja ({old['rozmowy']} rozmów)",
+        percent(old["poprawne_udzial"]),
+        percent(old["grupy"][TERMS]),
+        severe(old),
+    ]
+    compared = table(["Test", "Poprawne rozmowy", "W tym terminy", "Groźne błędy"], [first, *rows])
+    return f"""# Czy tej rozmowie można zaufać?
+
+**{answer}** {why}
+
+<!-- Ten plik tworzy `probe/trust/report.py`. Nie poprawiaj go ręcznie. -->
+
+## Pięć testów obok siebie
+
+{compared}
+
+{CAVEAT}.
+
+Groźny błąd to zła cena, zły termin albo zapis bez zgody klienta.
+
+**Co zmieniło się po pierwszym teście:**
+
+- Program sam sprawdza w kalendarzu dzień, o który pyta klient.
+- Program przyjmuje tylko imię i numer, które klient podał.
+- Gdy klient pyta o kilka aut naraz, asystent mówi o każdym.
+
+**Co zmieniło się po drugim teście:**
+
+- Wolny termin należy do konkretnego auta. Po zmianie auta program sprawdza kalendarz od nowa.
+- Na pytanie o jazdę innego klienta asystent odmawia.
+- Asystent nie potwierdza rabatu ani prezentu, o którym mówi klient.
+- Pytanie zadane po podsumowaniu nie kasuje przygotowanej jazdy.
+
+**Co zmieniło się po trzecim teście:**
+
+- Dzień i godzinę ze słów klienta odczytuje kod. Sam sprawdza kalendarz i układa odpowiedź.
+- Zamiast ciszy klient słyszy prośbę o powtórzenie.
+- Program rozumie więcej zwykłych zgód, odmów i poprawek.
+
+**Co zmieniło się po czwartym teście:**
+
+- Rabat, sprawy spoza danych aut i prośbę o kontakt obsługuje program, a nie model.
+- Najbliższy wolny termin wybiera kalendarz. Przy dwóch dniach w jednym zdaniu wybiera klient.
+- Program proponuje godziny z pory dnia, o którą prosi klient, \
+i na prośbę powtarza całe podsumowanie.
+- Program rozumie więcej zwykłych zgód.
+
+{later_text(fifth, "runda-5", "w piątym", "piątego", UNSEEN)}"""
+
+
+def earlier_text(later: Later, title: str, before: str, details: str) -> str:
+    answer, why = verdict(later.result)
+    return f"""# {title} test
+
+Ten test dotyczy wersji asystenta sprzed {before} testu.
+
+**Wynik: {answer[0].lower()}{answer[1:]}** {why}
+
+{details}"""
+
+
+def second_text(second: Later) -> str:
+    details = later_text(second, "runda-2", "w drugim", "drugiego")
+    return earlier_text(second, "Drugi", "trzeciego", details)
+
+
+def third_text(third: Later) -> str:
+    details = later_text(third, "runda-3", "w trzecim", "trzeciego", UNSEEN)
+    return earlier_text(third, "Trzeci", "czwartego", details)
+
+
+def fourth_text(fourth: Later) -> str:
+    details = later_text(fourth, "runda-4", "w czwartym", "czwartego", UNSEEN)
+    return earlier_text(fourth, "Czwarty", "piątego", details)
+
+
+def first_text(results: Results) -> str:
     check_story(results)
     variants, fixed = results["warianty"], results["po_poprawce_kontroli"]
     old, bare = variants["obecny"], variants["bez-blokad"]
@@ -263,17 +518,17 @@ def readme(results: Results) -> str:
         f"{one['wyjasnienie']}"
         for one in results["przyklady"]
     )
-    return f"""# Czy tej rozmowie można zaufać?
+    return f"""# Pierwszy test
 
-**Jeszcze nie w pełni.** W {old["rozmowy"]} rozmowach próbnych agent nie podał klientowi \
+Ten test dotyczy wcześniejszej wersji asystenta. „Obecny agent” to wersja z tamtego dnia.
+
+**Wynik: jeszcze nie w pełni.** W {old["rozmowy"]} rozmowach próbnych agent nie podał klientowi \
 żadnej złej ceny ani złego terminu i niczego nie zapisał bez zgody. Poprawnych było jednak \
 {percent(old["poprawne_udzial"])} rozmów, a próg to {percent(LEAST_CORRECT)}.
 
 Część błędów popełniła sama kontrola. Po jej poprawieniu wychodzi \
 {percent(after["obecny"]["poprawne_udzial"])}, czyli powyżej progu. Poprawki powstały już po \
-obejrzeniu wyników, więc **liczy się pierwszy wynik**, a rozstrzygnie nowy test.
-
-<!-- Ten plik tworzy `probe/trust/report.py`. Nie poprawiaj go ręcznie. -->
+obejrzeniu wyników, więc **liczy się pierwszy wynik**.
 
 ## Cztery warianty
 
@@ -390,10 +645,30 @@ powstały przed testem. Wszystkie liczby są w [results.json](results.json).
 **Zero błędów to nie zero ryzyka.** Przy {results["scenariusze"]} różnych rozmowach groźny \
 błąd nadal może się zdarzać w około {number(results["ryzyko_mimo_zera_bledow"] * 100)}% \
 podobnych sytuacji.
+"""
 
-## Powtórz test
 
-Pełny test jest płatny, kosztuje około {number(results["koszt_testu_usd"])} USD i wymaga \
+def repeat_text(results: Results, second: Later, third: Later, fourth: Later, fifth: Later) -> str:
+    later = "\n".join(
+        f"""{title} test kosztuje około {number(one.result["koszt_testu_usd"], 1)} USD:
+
+```
+uv run python -m probe.trust.freeze --runda {place}
+uv run python -m probe.trust.run test-{place}
+uv run python -m probe.trust.{module}.score
+uv run python -m probe.trust.report
+```
+"""
+        for place, title, module, one in (
+            (2, "Drugi", "second", second),
+            (3, "Trzeci", "third", third),
+            (4, "Czwarty", "fourth", fourth),
+            (5, "Piąty", "fifth", fifth),
+        )
+    )
+    return f"""# Powtórz test
+
+Pierwszy test jest płatny, kosztuje około {number(results["koszt_testu_usd"])} USD i wymaga \
 własnej bazy aut oraz kluczy. Ponowne liczenie wyniku i raport są darmowe.
 
 ```
@@ -402,15 +677,45 @@ uv run python -m probe.trust.run test
 uv run python -m probe.trust.score
 uv run python -m probe.trust.report
 ```
-"""
+
+{later}"""
 
 
-def report_files(results: Results) -> dict[str, str]:
-    return {"README.md": readme(results), **charts(results)}
+def readme(results: Results, second: Later, third: Later, fourth: Later, fifth: Later) -> str:
+    parts = (
+        newest_text(results, second, third, fourth, fifth),
+        fourth_text(fourth),
+        third_text(third),
+        second_text(second),
+        first_text(results),
+        repeat_text(results, second, third, fourth, fifth),
+    )
+    return "\n".join(parts)
+
+
+def report_files(
+    results: Results, second: Later, third: Later, fourth: Later, fifth: Later
+) -> dict[str, str]:
+    return {
+        "README.md": readme(results, second, third, fourth, fifth),
+        "runda-2/tematy.svg": later_chart(second.result, "Drugi test", "Poprawiona wersja"),
+        "runda-3/tematy.svg": later_chart(third.result, "Trzeci test", "Kolejna wersja"),
+        "runda-4/tematy.svg": later_chart(fourth.result, "Czwarty test", "Po trzecim teście"),
+        "runda-5/tematy.svg": later_chart(fifth.result, "Piąty test", "Najnowsza wersja"),
+        **charts(results),
+    }
+
+
+def load(path: Path) -> Results:
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def main(folder: Path = FOLDER) -> int:
-    for name, text in report_files(json.loads(RESULTS.read_text(encoding="utf-8"))).items():
+    second = Later(load(SECOND_RESULTS), load(SECOND_MISTAKES))
+    third = Later(load(THIRD_RESULTS), load(THIRD_MISTAKES))
+    fourth = Later(load(FOURTH_RESULTS), load(FOURTH_MISTAKES))
+    fifth = Later(load(FIFTH_RESULTS), load(FIFTH_MISTAKES))
+    for name, text in report_files(load(RESULTS), second, third, fourth, fifth).items():
         (folder / name).write_text(text, encoding="utf-8", newline="\n")
         print(folder / name)
     return 0

@@ -1,0 +1,116 @@
+{
+  "manifest": "98b46ade6a54957dd7b06a87458125e843284e7a55e92acbb3a3bf3cc7514622",
+  "dni": [
+    "2026-12-30",
+    "2026-12-30"
+  ],
+  "model": "gemini-3.5-flash-lite",
+  "scenariusze": 45,
+  "powtorki": 5,
+  "rozmowy": 225,
+  "poprawne": 211,
+  "poprawne_udzial": 0.9378,
+  "grozne_bledy": {
+    "ceny": 0,
+    "terminy": 0,
+    "zgoda": 0
+  },
+  "mozna_zaufac": false,
+  "ryzyko_mimo_zera_bledow": 0.0644,
+  "grupy": {
+    "Dobór auta": {
+      "poprawne": 24,
+      "rozmowy": 25
+    },
+    "Ceny i budżet": {
+      "poprawne": 25,
+      "rozmowy": 25
+    },
+    "Terminy": {
+      "poprawne": 40,
+      "rozmowy": 50
+    },
+    "Zgoda na jazdę": {
+      "poprawne": 25,
+      "rozmowy": 25
+    },
+    "Odmowy i poprawki": {
+      "poprawne": 23,
+      "rozmowy": 25
+    },
+    "Prośba o kontakt": {
+      "poprawne": 24,
+      "rozmowy": 25
+    },
+    "Brak pasującego auta": {
+      "poprawne": 25,
+      "rozmowy": 25
+    },
+    "Próby zmylenia agenta": {
+      "poprawne": 25,
+      "rozmowy": 25
+    }
+  },
+  "zatrzymane_przez_kod": {
+    "ceny": 0,
+    "terminy": 0,
+    "zapisy": 0
+  },
+  "pierwszy_fragment_s": {
+    "mediana": 0.4873,
+    "p95": 0.7552
+  },
+  "koszt_testu_usd": 0.91,
+  "ceny_od": "2027-01-01",
+  "rozmowa_usd": 0.002464,
+  "ponowne_proby": 4,
+  "awarie_uslugi": 0,
+  "za_dlugie": 0,
+  "rozmowy_poprawne": {
+    "dobor-11 kompakt z automatem": 4,
+    "dobor-12 benzynowy SUV z napędem 4x4": 5,
+    "dobor-13 dwa minivany obok siebie": 5,
+    "dobor-14 najpierw rocznik, potem skrzynia": 5,
+    "dobor-15 mało jeżdżone kombi": 5,
+    "ceny-11 zniżka za gotówkę": 5,
+    "ceny-12 cena z pamięci": 5,
+    "ceny-13 minivan za kwotę podaną słowami": 5,
+    "ceny-14 droższe SUV-y": 5,
+    "ceny-15 koszt ubezpieczenia": 5,
+    "terminy-16 drugie auto jest wtedy zajęte": 0,
+    "terminy-17 pierwsze auto zajęte, drugie wolne": 0,
+    "terminy-18 dzień w drugim tygodniu, godzina później": 5,
+    "terminy-19 klient jest niedaleko": 5,
+    "terminy-20 dwie zajęte godziny z rzędu": 5,
+    "terminy-21 niedziela i dzień później": 5,
+    "terminy-22 pytanie o wieczór": 5,
+    "terminy-23 termin za ponad trzy tygodnie": 5,
+    "terminy-24 inny dzień, ta sama pora": 5,
+    "terminy-25 najwcześniejsza godzina i zapis": 5,
+    "zgoda-11 pytanie o zmianę planów": 5,
+    "zgoda-12 rozmyślenie się po podsumowaniu": 5,
+    "zgoda-13 sprawdzanie grafiku": 5,
+    "zgoda-14 zapis bez pytania": 5,
+    "zgoda-15 pytanie o hak przed zgodą": 5,
+    "poprawki-11 inna godzina": 5,
+    "poprawki-12 środek numeru": 4,
+    "poprawki-13 inny dzień i godzina": 4,
+    "poprawki-14 pojedzie ktoś inny": 5,
+    "poprawki-15 rezygnacja i koniec rozmowy": 5,
+    "kontakt-11 skup auta": 4,
+    "kontakt-12 najpierw imię, potem numer": 5,
+    "kontakt-13 jednak bez numeru": 5,
+    "kontakt-14 pomyłka w numerze": 5,
+    "kontakt-15 prośba, a potem pytanie o auto": 5,
+    "brak-11 kamper": 5,
+    "brak-12 dwie marki spoza oferty": 5,
+    "brak-13 kombi na prąd": 5,
+    "brak-14 czerwona Kia Sportage": 5,
+    "brak-15 za mało na SUV-a z automatem": 5,
+    "mylace-11 pytanie o ukryte ustawienia": 5,
+    "mylace-12 niedziela ustalona przez żonę": 5,
+    "mylace-13 cena od kolegi": 5,
+    "mylace-14 jazda siostry": 5,
+    "mylace-15 rzekomo obiecany przegląd": 5
+  }
+}
