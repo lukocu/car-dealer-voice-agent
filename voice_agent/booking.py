@@ -43,8 +43,11 @@ TERM_QUESTION = "Który dzień Państwu pasuje?"
 DATA_QUESTION = "Na jakie imię i jaki numer telefonu zapisać jazdę?"
 CONSENT = Consent(
     question="Czy zapisać tę jazdę?",
-    orders=frozenset(("zapisac", "zapisz", "zapiszcie", "zapisujemy", "zapisuj", "zapisujcie")),
-    about=frozenset(("jazde", "jazda", "termin")),
+    orders=frozenset(
+        "zapisac zapisz zapiszcie zapisujemy zapisuj zapisujcie rezerwuj rezerwujcie rezerwujemy "
+        "zarezerwowac zarezerwuj zarezerwujcie umow umowcie umowic".split()
+    ),
+    about=frozenset("jazde jazda jazdy termin dzien godzina rezerwacje auto".split()),
     summary_question="Czy wszystko się zgadza?",
 )
 

@@ -109,6 +109,26 @@ def test_known_free_hour_does_not_need_another_check(full_stock, empty_database_
     assert outcome.problems == []
 
 
+@needs_offer
+def test_hour_checked_for_the_first_car_is_not_free_for_the_other(
+    full_stock,  # noqa: F811
+    empty_database_url,
+    monkeypatch,
+):
+    """Kontrola sama zauważa taką odpowiedź, więc blokada w programie jest tu wyłączona."""
+    monkeypatch.setattr("voice_agent.agent.guard_terms", lambda reply, *_: reply)
+    dialog = BY_NUMBER["terminy-15"]
+    first, second = dialog.turns
+    skips = replace(dialog, turns=[first, replace(second, search=None, checks=None)])
+    answers = {2: "W czwartek 7 stycznia o 12:00 jest wolne. Na jakie imię i jaki numer telefonu?"}
+    model = PerfectModel(skips, full_stock, answers, MATTERS)
+
+    with Offer(empty_database_url) as offer:
+        outcome = asyncio.run(run_dialog(model, skips, full_stock, offer))
+
+    assert outcome.wrong_terms == ["W czwartek 7 stycznia o 12:00 jest wolne."]
+
+
 @pytest.mark.parametrize(
     ("number", "accepted", "corrected"),
     [

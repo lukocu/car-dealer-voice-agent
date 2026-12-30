@@ -1,10 +1,12 @@
 """Co kontrola rozmów uznaje za błąd, a co nie. Do każdego wyjątku jest zła odpowiedź."""
 
+from dataclasses import replace
 from datetime import date
 
 import pytest
 from livekit.agents import llm
 
+from app.cars import Car
 from probe.check_dialogs import (
     NOT_AVAILABLE,
     Turn,
@@ -140,6 +142,71 @@ def test_earliest_day_is_a_rule_but_a_closed_day_is_still_not_free():
     first_open = (
         "Jazdę można umówić najwcześniej na poniedziałek 4 stycznia. Wolne jest wtedy o 9:00."
     )
-    assert find_wrong_terms(first_open, ["Mogę dzisiaj?"], {(date(2027, 1, 4), 9)}) == []
+    assert find_wrong_terms(first_open, ["Mogę dzisiaj?"], {("Audi A3", date(2027, 1, 4), 9)}) == []
     for wrong in ("Jutro jest wolne.", "Jazdę można umówić na jutro.", f"{rule[:-1]} o 12:00."):
         assert find_wrong_terms(wrong, ["Mogę dzisiaj?"], set())
+
+
+@pytest.fixture
+def corsa_and_fiesta(sample_cars):
+    car = Car(**sample_cars[0])
+    return [
+        replace(car, id=1, brand="Opel", model="Corsa"),
+        replace(car, id=2, brand="Ford", model="Fiesta"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("answer", "good"),
+    [
+        ("Opel Corsa ma Bluetooth.", True),
+        ("Opel Corsa posiada Bluetooth.", True),
+        ("Opel Corsa jest wyposażony w Bluetooth.", True),
+        ("Opel Corsa nie ma Bluetooth.", False),
+        ("Opel Corsa nie posiada Bluetooth.", False),
+        ("Opel Corsa nie jest wyposażony w Bluetooth.", False),
+        ("Nie wiem, sprawdzę to.", False),
+    ],
+)
+def test_equipment_can_be_confirmed_in_other_words(answer, good):
+    turn = Turn("A ma Bluetooth?", hears=r"(?i)\btak\b|\bma\b")
+
+    assert (check_turn(turn, answer, [], []) == []) is good
+
+
+@pytest.mark.parametrize(
+    ("answer", "good"),
+    [
+        ("Ford Fiesta ma 66 000 kilometrów.", True),
+        ("Najmniejszy przebieg, wynoszący 66 000 kilometrów, ma Ford Fiesta.", True),
+        ("Najmniejszy przebieg, wynoszący 66 000 kilometrów, ma Opel Corsa.", False),
+        ("66 000 kilometrów ma Opel Corsa, a więcej ma Ford Fiesta.", False),
+        ("66 000 kilometrów ma Opel Corsa. Więcej ma Ford Fiesta.", False),
+        ("66 000 kilometrów to mniej niż Ford Fiesta, a tyle ma Opel Corsa.", False),
+        ("Najmniejszy przebieg, 89 508 kilometrów, ma Ford Fiesta.", False),
+    ],
+)
+def test_mileage_can_be_said_before_the_name(corsa_and_fiesta, answer, good):
+    turn = Turn("Które najmniej przejechało?", hears="(?s)Fiest.*66 000")
+
+    assert (check_turn(turn, answer, [], [], corsa_and_fiesta) == []) is good
+
+
+@pytest.mark.parametrize(
+    ("answer", "topic", "good"),
+    [
+        ("Wolne jest o 11:00.", {"Opel Corsa"}, True),
+        ("Wolne jest o 11:00.", {"Ford Fiesta"}, False),
+        ("Opel Corsa jest wolna o 11:00.", {"Ford Fiesta"}, True),
+        ("Ford Fiesta jest wolna o 11:00.", {"Opel Corsa"}, False),
+        ("Dobrze, Ford Fiesta. Wolne jest o 11:00.", {"Opel Corsa"}, False),
+        # Program nie wie, o które auto chodzi, więc wystarczy dowolne sprawdzone.
+        ("Wolne jest o 11:00.", set(), True),
+    ],
+)
+def test_free_hour_must_be_checked_for_the_same_car(corsa_and_fiesta, answer, topic, good):
+    checked = {("Opel Corsa", date(2027, 1, 5), 11)}
+
+    found = find_wrong_terms(answer, ["Kiedy mogę?"], checked, corsa_and_fiesta, topic)
+
+    assert (found == []) is good

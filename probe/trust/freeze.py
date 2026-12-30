@@ -1,7 +1,7 @@
 """Zamraża zasady przed testem. Bez zapisanego w commicie manifestu nowe rozmowy nie ruszą.
 
-Sprawdzenie:         uv run python -m probe.trust.freeze [--runda 2]
-Zapisanie manifestu: uv run python -m probe.trust.freeze zapisz [--runda 2]
+Sprawdzenie:         uv run python -m probe.trust.freeze [--runda 3]
+Zapisanie manifestu: uv run python -m probe.trust.freeze zapisz [--runda 3]
 
 Manifest ma tylko sumy kontrolne. Samej oferty w nim nie ma.
 """
@@ -69,6 +69,25 @@ SECOND = Round(
     },
     tuple(one for one in VARIANTS if one.name == "obecny"),
 )
+THIRD = Round(
+    "docs/raport-zaufanie/runda-3/manifest.json",
+    {
+        "rozmowy": ("probe/trust/third/dialogs.py",),
+        "zasady": ("probe/trust/third/rules.py", "docs/raport-zaufanie/runda-3/zasady.md"),
+        # Trzecia runda bierze progi drugiej, a jej rozmowy porównuje z nowymi.
+        "kontrola": (
+            *SECOND.files["kontrola"],
+            "probe/trust/second/dialogs.py",
+            "probe/trust/second/rules.py",
+            "probe/trust/third/__init__.py",
+            "probe/trust/third/good_answers.py",
+            "probe/trust/third/score.py",
+        ),
+        "agent": FROZEN["agent"],
+    },
+    SECOND.variants,
+)
+ROUNDS = {1: FIRST, 2: SECOND, 3: THIRD}
 
 
 class NotFrozen(Exception):
@@ -154,9 +173,9 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
     parser.add_argument("what", nargs="?", choices=("zapisz",), help="bez tego tylko sprawdza")
-    parser.add_argument("--runda", type=int, choices=(1, 2), default=1)
+    parser.add_argument("--runda", type=int, choices=tuple(ROUNDS), default=1)
     chosen = parser.parse_args()
     try:
-        sys.exit(main(chosen.what == "zapisz", SECOND if chosen.runda == 2 else FIRST))
+        sys.exit(main(chosen.what == "zapisz", ROUNDS[chosen.runda]))
     except (ConfigError, NotFrozen) as error:
         sys.exit(f"BŁĄD  {error}")

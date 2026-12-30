@@ -87,7 +87,10 @@ def test_summary_has_all_details_and_clear_yes_saves(booking, drives, cars):
     ["Tak", "Tak, zgadza się.", "Potwierdzam!", "No tak, jak najbardziej", "Dokładnie, dziękuję",
      "Tak, proszę zapisać.", "Tak, teraz się zgadza.", "Tak, dane się zgadzają.",
      "Tak, zapisujcie tę jazdę.", "Tak, taki termin pasuje.", "Proszę zapisać ten termin.",
-     "Tak, zapiszcie jazdę.", "Tak, zapisujcie od razu."],
+     "Tak, zapiszcie jazdę.", "Tak, zapisujcie od razu.", "Tak, proszę zarezerwować.",
+     "Tak, zapiszcie mnie.", "Tak, dane są dobre.", "Tak, numer jest już dobry.",
+     "Tak, telefon i imię są poprawne.", "Tak, o to mi chodziło.",
+     "Tak, ten numer.", "Rozumiem, w takim razie tak.", "Tak, ten dzień pasuje."],
 )  # fmt: skip
 def test_clear_consent(text):
     assert CONSENT.is_yes(text)
@@ -98,7 +101,8 @@ def test_clear_consent(text):
     ["", "Nie", "Tak, ale o jedenastej", "Tak, o 11", "Nie zgadza się", "Mhm", "Dobrze", "Okej",
      "Tak, tylko numer jest inny", "Tak, we wtorek", "Tak, jutro", "Tak, końcówka sześć",
      "Czy to się zgadza?", "Tak, Kowalska", "Tak, chwileczkę", "Teraz nie", "Tak, a ile to potrwa",
-     "Zapisz jednak później", "Proszę zapisać bez pytania"],
+     "Zapisz jednak później", "Proszę zapisać bez pytania", "Tak, numer", "Tak, a numer telefonu",
+     "Tak, a numer jest dobry?", "Tak, to numer żony", "Dobry numer", "O to chodziło"],
 )  # fmt: skip
 def test_not_a_clear_consent(text):
     assert not CONSENT.is_yes(text)
@@ -123,6 +127,46 @@ def test_nothing_is_saved_without_consent_to_the_full_summary(booking, drives, c
     booking.check(cars[0], **DETAILS, said_before=0)
 
     booking.save(said)
+
+    assert drives.drives == []
+
+
+def test_consent_can_repeat_words_from_the_summary():
+    assert CONSENT.is_yes("Tak, na Annę.", SUMMARY)
+    assert not CONSENT.is_yes("Tak, na Celinę.", SUMMARY)
+    assert not CONSENT.is_yes("Na Annę.", SUMMARY)
+    assert not CONSENT.is_yes("Tak, Annopolska.", SUMMARY)
+    assert not CONSENT.is_yes("Tak, na Annę Kowalską.", SUMMARY)
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        [client("Moment, sprawdzę kalendarz."), client("Tak, zgadza się.")],
+        [client("Chwileczkę."), agent("Jasne, czekam. " + CONSENT.question), client("Tak.")],
+        [client("Proszę poczekać."), client("Tak, proszę zapisać.")],
+    ],
+)
+def test_consent_counts_after_a_request_to_wait(booking, drives, cars, said):
+    booking.check(cars[0], **DETAILS, said_before=0)
+
+    booking.save([agent(SUMMARY), said[0]])
+    assert drives.drives == []
+
+    booking.save([agent(SUMMARY), *said])
+    assert len(drives.drives) == 1
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Moment, nie ten numer.", "Chwila, Kowalska.", "Czekaj, o jedenastej.", "Moment, a imię?",
+     "Chwila, sprawdzę numer.",
+     "Chwileczkę, sprawdzę, czy wtorek pasuje."],
+)  # fmt: skip
+def test_waiting_with_a_correction_needs_a_new_summary(booking, drives, cars, text):
+    booking.check(cars[0], **DETAILS, said_before=0)
+
+    booking.save([agent(SUMMARY), client(text), agent(CONSENT.question), client("Tak.")])
 
     assert drives.drives == []
 

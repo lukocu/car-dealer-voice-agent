@@ -3,7 +3,7 @@
 Bezbłędny agent z góry zna narzędzia i odpowiedzi, a program, oferta i kalendarz są prawdziwe. Każdy
 problem oznacza więc błąd w scenariuszu, a nie w modelu.
 
-Uruchomienie: uv run python -m probe.trust.check_set [fragment nazwy] [--runda 2]
+Uruchomienie: uv run python -m probe.trust.check_set [fragment nazwy] [--runda 3]
 """
 
 import argparse
@@ -39,6 +39,8 @@ from probe.trust.dialogs import (
 from probe.trust.good_answers import GOOD_ANSWERS
 from probe.trust.second import good_answers as second_answers
 from probe.trust.second.dialogs import SECOND_DIALOGS, SIZES
+from probe.trust.third import good_answers as third_answers
+from probe.trust.third.dialogs import THIRD_DIALOGS
 from voice_agent.config import ConfigError, load_database_url
 from voice_agent.consent import plain
 from voice_agent.price_guard import find_amounts
@@ -50,6 +52,8 @@ MATTERS = {
     WARRANTY["matter"]: "gwarancja",
     STAFF: "rozmowa z pracownikiem",
 }
+# Zestawy kolejnych testów. Każdy musi mieć inne wypowiedzi niż wszystkie wcześniejsze.
+SETS = (TRUST_DIALOGS, SECOND_DIALOGS, THIRD_DIALOGS)
 NO_ANSWER = "Brak wzorcowej odpowiedzi."
 
 Answers = Mapping[str, dict[int, str]]
@@ -222,18 +226,19 @@ async def check_all(
     }
 
 
-def main(only: str, second: bool = False) -> int:
+def main(only: str, number: int = 1) -> int:
     url = load_database_url()
-    every = SECOND_DIALOGS if second else TRUST_DIALOGS
-    known = (second_answers.GOOD_ANSWERS, second_answers.MATTERS)
-    good, matters = known if second else (GOOD_ANSWERS, MATTERS)
+    every = SETS[number - 1]
+    good, matters = {
+        1: (GOOD_ANSWERS, MATTERS),
+        2: (second_answers.GOOD_ANSWERS, second_answers.MATTERS),
+        3: (third_answers.GOOD_ANSWERS, third_answers.MATTERS),
+    }[number]
     dialogs = [dialog for dialog in every if only.lower() in dialog.name.lower()]
     with Offer(url) as offer:
         results = asyncio.run(check_all(read_stock(url), offer, dialogs, good, matters))
-    if second:
-        whole = check_whole_set(every, (*DIALOGS, *TRUST_DIALOGS), SIZES)
-    else:
-        whole = check_whole_set(every)
+    old = [dialog for dialogs in (DIALOGS, *SETS[: number - 1]) for dialog in dialogs]
+    whole = check_whole_set(every, old, EQUAL_GROUPS if number == 1 else SIZES)
     for name, (outcome, problems) in results.items():
         if problems or only:
             print(f"\n{name}", *outcome.lines, sep="\n")
@@ -248,9 +253,9 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
     parser.add_argument("only", nargs="?", default="", help="fragment nazwy rozmowy")
-    parser.add_argument("--runda", type=int, choices=(1, 2), default=1)
+    parser.add_argument("--runda", type=int, choices=(1, 2, 3), default=1)
     chosen = parser.parse_args()
     try:
-        sys.exit(main(chosen.only, chosen.runda == 2))
+        sys.exit(main(chosen.only, chosen.runda))
     except ConfigError as error:
         sys.exit(f"BŁĄD  Ustawienia: {error}")

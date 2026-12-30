@@ -26,6 +26,9 @@ CHANGE = re.compile(
     r"popraw(?!n)\w*|pomyl\w*|wol[ea]\w*|czekaj\w*|stop|moment|chwil\w*|anuluj\w*|odwol\w*|"
     r"rezygn\w*|jutr\w*|pojutrz\w*|wczesniej\w*|pozniej\w*)(?!\w)"
 )
+# Prośba o chwilę. Podsumowanie nadal czeka na zgodę.
+WAITS = re.compile(r"(?<!\w)(?:(?:po|za)?czeka\w*|moment\w*|chwil\w*)(?!\w)")
+LOOKS = re.compile(r"(?<!\w)(?:sprawdz|zerkn|spojrz|zajrz|zobacz|popatrz|pomysl|zastanow)\w*(?!\w)")
 # Pytanie, co będzie po zapisie, np. „A jak coś mi wypadnie?”. Niczego jeszcze nie zmienia.
 CHANGES_PLAN = r"(?:odwola\w*|zrezygn\w*|zmieni\w*|przeloz\w*|przesun\w*|anulow\w*)"
 ABOUT_LATER = re.compile(
@@ -45,11 +48,22 @@ YES = frozenset(
 # Krótkie potakiwanie. Jest zgodą tylko jako odpowiedź wprost na pytanie o zapis.
 SHORT_YES = frozenset("dobrze dobra ok okej okay okey pewnie".split())
 SHORT_YES_PHRASE = "jak najbardziej"
+# Zgoda może nazwać dane, ale musi też powiedzieć, że są dobre: „Tak, to dobry numer”.
+DATA_WORDS = frozenset("numer numery telefon telefonu imie".split())
+APPROVES = frozenset(
+    "dobry dobre dobra dobrze poprawny poprawne prawidlowy prawidlowe wlasciwy wlasciwe zgadza "
+    "zgadzaja pasuje pasuja odpowiada porzadku".split()
+)
+THIS_NUMBER = re.compile(r"(?<!\w)(?:pod )?(?:ten|tym) (?:numer\w*|telefon\w*)(?!\w)")
 # Reszta słów, które mogą stać przy zgodzie. Każde inne wymaga jeszcze jednego „tak”.
-WITH_YES = frozenset(
-    "no a i to jest sa sie jak najbardziej wszystko wszystkie dane prosze poprosze bardzo dziekuje "
-    "dziekujemy dzieki super swietnie dobrze dobra ok okej okay okey mhm aha eee yyy hmm juz mozna "
-    "moze byc pewnie w porzadku te ten ta taki ja pasuje zgadzaja teraz od razu pan pani".split()
+WITH_YES = (
+    frozenset(
+        "no a i to jest sa sie jak najbardziej wszystko wszystkie dane prosze poprosze bardzo "
+        "dziekuje dziekujemy dzieki super swietnie ok okej okay okey mhm aha eee yyy hmm juz mozna "
+        "moze byc pewnie w te ten ta taki takie ja mi mnie nas teraz od razu pan pani wlasnie tego "
+        "o chodzilo rozumiem takim tym razie wtedy mam czas wolne gra na".split()
+    )
+    | APPROVES
 )
 
 
@@ -94,6 +108,22 @@ def asks_about_later(text: str) -> bool:
     return bool(asks) and not ABOUT_DATA.search(folded) and not has_number(folded)
 
 
+def asks_to_wait(text: str) -> bool:
+    """„Moment, sprawdzę kalendarz” niczego nie zmienia, ale „Moment, Kowalska” już tak."""
+    folded = fold(text)
+    rest = WAITS.sub(" ", folded)
+    if rest == folded or is_change(rest) or ABOUT_DATA.search(rest):
+        return False
+    return bool(LOOKS.search(rest)) or set(re.findall(r"\w+", rest)) <= WITH_YES
+
+
+def is_from(word: str, data: Sequence[str]) -> bool:
+    """Czy słowo to odmiana słowa z podsumowania: „na Celinę” przy imieniu „Celina”."""
+    return any(
+        len(one) > 3 and word.startswith(one[:-1]) and len(word) <= len(one) + 2 for one in data
+    )
+
+
 def plain(text: str) -> str:
     return " ".join(re.findall(r"\w+", fold(text)))
 
@@ -110,11 +140,23 @@ class Consent:
     # Pytanie na końcu podsumowania, gdy brzmi inaczej niż `question`.
     summary_question: str = ""
 
-    def is_yes(self, text: str) -> bool:
+    def is_yes(self, text: str, data: str = "") -> bool:
         """Tylko wyraźna zgoda. Pytanie, zastrzeżenie albo nieznane słowo to za mało."""
-        words = set(re.findall(r"\w+", fold(text)))
+        folded = fold(text)
+        if "?" not in text:
+            folded = THIS_NUMBER.sub(" ", folded)
+        words = set(re.findall(r"\w+", folded))
         yes = YES | self.orders
-        return not is_change(text) and bool(words & yes) and words <= yes | WITH_YES | self.about
+        if words & DATA_WORDS and ("?" in text or not words & APPROVES):
+            return False
+        return (
+            not is_change(text)
+            and bool(words & yes)
+            and all(
+                is_from(word, plain(data).split())
+                for word in words - yes - WITH_YES - DATA_WORDS - self.about
+            )
+        )
 
     def is_short_yes(self, text: str) -> bool:
         """„Dobrze” albo „okej”. Pytanie i wahanie, np. „może dobrze”, to jeszcze nie zgoda."""
@@ -132,6 +174,7 @@ class Consent:
         if not heard:
             return Answer.NOT_HEARD
         after = said[heard[-1] + 1 :]
+        after = [one for one in after if not (one.by_client and asks_to_wait(one.text))]
         says = [one.text for one in after if one.by_client]
         if any(is_change(text) and not asks_about_later(text) for text in says):
             return Answer.CHANGE
@@ -140,7 +183,7 @@ class Consent:
         answer = " ".join(one.text for one in (after[questions[-1] + 1 :] if questions else after))
         asked = not questions or plain(self.question) in plain(after[questions[-1]].text)
         ordered = not self.orders.isdisjoint(plain(answer).split())
-        if self.is_yes(answer) and (asked or ordered):
+        if self.is_yes(answer, data) and (asked or ordered):
             return Answer.YES
         # „Dobrze” w środku podsumowania to tylko potakiwanie, więc pytanie musi paść do końca.
         last = after[questions[-1]] if questions else said[heard[-1]]
@@ -155,6 +198,6 @@ class Consent:
         """
         if not said or not said[-1].by_client:
             return False
-        if not (self.is_yes(said[-1].text) or self.is_short_yes(said[-1].text)):
+        if not (self.is_yes(said[-1].text, data) or self.is_short_yes(said[-1].text)):
             return False
         return self.read_answer(data, said[since:]) is Answer.NOT_HEARD

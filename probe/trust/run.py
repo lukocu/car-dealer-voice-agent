@@ -2,8 +2,9 @@
 
 uv run python -m probe.trust.run proba    kilka starych rozmów w czterech wariantach
 uv run python -m probe.trust.run test     pierwszy test, tylko po zamrożeniu
-uv run python -m probe.trust.run znane    obecny agent na rozmowach z pierwszego testu
+uv run python -m probe.trust.run znane    obecny agent na rozmowach z drugiego testu
 uv run python -m probe.trust.run test-2   drugi test, tylko po zamrożeniu
+uv run python -m probe.trust.run test-3   trzeci test, tylko po zamrożeniu
 
 Każde polecenie kosztuje. Wyniki i licznik wydatków są w `probe-results/trust/`, poza repozytorium.
 """
@@ -45,6 +46,7 @@ from probe.trust.dialogs import TRUST_DIALOGS
 from probe.trust.freeze import (
     FIRST,
     SECOND,
+    THIRD,
     NotFrozen,
     digest,
     make_manifest,
@@ -54,11 +56,11 @@ from probe.trust.rules import (
     DIALOG_LIMIT_S,
     MOST_RETRIES,
     REPEATS,
-    is_correct,
     is_service_failure,
-    severe_errors,
 )
 from probe.trust.second.dialogs import SECOND_DIALOGS
+from probe.trust.second.rules import is_correct, severe_errors
+from probe.trust.third.dialogs import THIRD_DIALOGS
 from probe.trust.variants import VARIANTS, Variant
 from voice_agent.config import PROJECT_ROOT, ConfigError, load_database_url, load_settings
 from voice_agent.services import build_llm
@@ -95,8 +97,9 @@ PLANS = {
     "proba": Plan([one for one in DIALOGS if one.name in PILOT_DIALOGS], 1, limit=PILOT_LIMIT_USD),
     "test": Plan(TRUST_DIALOGS),
     # Szuka pogorszeń przed zamrożeniem. Świeżych rozmów model nie może jeszcze zobaczyć.
-    "znane": Plan(TRUST_DIALOGS, 2, SECOND.variants),
+    "znane": Plan(SECOND_DIALOGS, 2, SECOND.variants),
     "test-2": Plan(SECOND_DIALOGS, REPEATS, SECOND.variants),
+    "test-3": Plan(THIRD_DIALOGS, REPEATS, THIRD.variants),
 }
 
 
@@ -225,11 +228,14 @@ def results_file(name: str, dialogs: Sequence[Dialog], stock: Sequence[Car]) -> 
     """Nowe rozmowy ruszają tylko z zamrożonymi zasadami, a ich wyniki nie mieszają się z innymi."""
     if all(dialog in DIALOGS for dialog in dialogs):
         return RESULTS_DIR / f"{name}.jsonl"
-    if name == "znane" and all(dialog in (*DIALOGS, *TRUST_DIALOGS) for dialog in dialogs):
+    if name == "znane" and all(dialog in SECOND_DIALOGS for dialog in dialogs):
         # Każda wersja agenta ma swój plik, więc próba po poprawce rusza od nowa.
         version = digest(json.dumps(make_manifest(stock, one=SECOND), sort_keys=True).encode())
         return RESULTS_DIR / f"{name}-{version[:12]}.jsonl"
-    one = SECOND if any(dialog in SECOND_DIALOGS for dialog in dialogs) else FIRST
+    if any(dialog in THIRD_DIALOGS for dialog in dialogs):
+        one = THIRD
+    else:
+        one = SECOND if any(dialog in SECOND_DIALOGS for dialog in dialogs) else FIRST
     return RESULTS_DIR / f"{name}-{require_frozen(stock, one=one)[:12]}.jsonl"
 
 

@@ -15,7 +15,9 @@ from voice_agent.trial_details import parse_name, parse_phone, person_data
 MATTER_LENGTH = range(3, 121)
 CONSENT = Consent(
     question="Czy przekazać tę prośbę?",
-    orders=frozenset(("przekazac", "przekaz", "przekazcie", "przekazuj", "zapisac", "zapisz")),
+    orders=frozenset(
+        "przekazac przekaz przekazcie przekazuj przekazujcie zapisac zapisz zapiszcie".split()
+    ),
     about=frozenset(("prosbe", "prosba", "sprawe", "o", "kontakt", "pracownikowi")),
 )
 OFFER = "Czy przekazać pracownikowi salonu prośbę o kontakt?"

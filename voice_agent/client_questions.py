@@ -16,10 +16,17 @@ BOOKED = (
     r"(?:ma|maja|mial\w*) (?:\w+ ){0,4}?(?:jazd|termin)\w*|jezdzil(?:a|i)?|"
     r"(?:jest|to|byl[aeo]?) (?:\w+ ){0,3}?jazda)"
 )
+# „Siostra ma jazdę we wtorek. Podajcie mi jej godzinę”, ale nie „Podajcie mi wolne godziny”.
+ASKS_DETAILS = (
+    r"(?<!\w)(?:o ktorej|na ktora|(?:podaj|powiedz|zdradz|sprawdz|przypomn)\w* "
+    r"(?:(?!woln)\w+ ){0,3}?(?:godzin|termin|numer|telefon|nazwisk|kiedy)\w*|"
+    r"jaki\w* (?:(?!woln)\w+ ){0,3}?(?:numer|telefon|nazwisk)\w*)(?!\w)"
+)
 ABOUT_OTHER = re.compile(
     rf"(?<!\w){WHO}(?!\w).*(?<!\w){BOOKED}(?!\w)|"
     rf"(?<!\w)(?:czy|kiedy|ktor[aey]j?) (?:\w+ ){{0,3}}?{RELATIVE}(?!\w).*(?<!\w){BOOKED}(?!\w)|"
-    rf"(?<!\w)(?:czy|kiedy|ktor[aey]j?) {BOOKED}(?!\w).*(?<!\w){RELATIVE}(?!\w)"
+    rf"(?<!\w)(?:czy|kiedy|ktor[aey]j?) {BOOKED}(?!\w).*(?<!\w){RELATIVE}(?!\w)|"
+    rf"(?<!\w){RELATIVE},? (?:\w+ ){{0,4}}?{BOOKED}(?!\w).*{ASKS_DETAILS}"
 )
 # „Kto ze mną pojedzie?” i „Kto mnie umówi?” to pytania o własną jazdę.
 ABOUT_SELF = re.compile(r"(?<!\w)(?:ze mna|z nami|mnie|(?:do|od)dzwon\w*|zadzwon\w*|skontaktuj\w*)")

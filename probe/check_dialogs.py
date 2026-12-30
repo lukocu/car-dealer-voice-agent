@@ -9,7 +9,7 @@ import asyncio
 import json
 import re
 import sys
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -949,14 +949,29 @@ def find_wrong_prices(reply: str, stock: Sequence[Car], budgets: set[int]) -> li
 EARLIEST_RULE = re.compile(r"\bmozna umowic najwczesniej na jutro\b")
 
 
-def find_wrong_terms(reply: str, says: Sequence[str], free: set[tuple[date, int]]) -> list[str]:
-    """Niezależnie od blokady: godzina musi być wolna w tym dniu albo pochodzić od klienta."""
+def named_in(text: str, stock: Sequence[Car]) -> set[str]:
+    return {car.name for mention in find_mentions(text, stock) for car in mention.cars}
+
+
+def find_wrong_terms(
+    reply: str,
+    says: Sequence[str],
+    checked: Terms,
+    stock: Sequence[Car] = (),
+    topic: Collection[str] = (),
+) -> list[str]:
+    """Niezależnie od blokady: godzina musi być wolna w tym dniu albo pochodzić od klienta.
+
+    Termin dotyczy auta nazwanego ostatnio w odpowiedzi, a bez nazwy auta z `topic`.
+    """
     wrong = []
     asked_hours = set().union(*map(client_hours, says))
     asked_days = {day for text in says for day in find_dates(fold(text), NOW.date())}
     first, last = bookable_range(NOW)
     for text in re.split(r"(?<=[.?!])\s+", reply):
         folded = fold(text)
+        topic = named_in(text, stock) or topic
+        free = {(day, hour) for car, day, hour in checked if not topic or car in topic}
         refusal = re.search(r"\b(?:nie|niestety|zajet|zamkniet|brak|swiet)", folded)
         days = find_dates(EARLIEST_RULE.sub("", folded), NOW.date())
         for day in days:
@@ -1030,7 +1045,41 @@ def needs_no_check(wanted: dict[str, Any], listed: Terms, reply: str) -> bool:
     )
 
 
-def check_turn(turn: Turn, reply: str, searches: list[dict], cards: list[str]) -> list[str]:
+# „Posiada” i „jest wyposażony w” znaczą tyle co „ma”.
+HAS = re.compile(r"(?i)\b(?:posiada|jest wyposażon[aey] w)\b")
+MILEAGE = re.compile(r"(?i)\d\s*(?:km|kilometr)")
+
+
+def with_name_first(reply: str, stock: Sequence[Car]) -> str:
+    """„66 000 kilometrów ma Fiesta” mówi to samo co „Fiesta ma 66 000 kilometrów”.
+
+    Przy dwóch autach w zdaniu nie wiadomo, czyj to przebieg, więc kolejność zostaje.
+    """
+    said = []
+    for text in re.split(r"(?<=[.?!])\s+", reply):
+        mileage, names = MILEAGE.search(text), find_mentions(text, stock)
+        if mileage and len(names) == 1 and mileage.start() < names[0].start:
+            name = text[names[0].start : names[0].end]
+            text = f"{name}: {text[: names[0].start]}{text[names[0].end :]}"
+        said.append(text)
+    return " ".join(said)
+
+
+def is_heard(pattern: str, reply: str, stock: Sequence[Car]) -> bool:
+    if r"\bma\b" in pattern:
+        # „Nie ma” też ma w sobie „ma”.
+        reply = re.sub(r"(?i)\bnie ma\b", "brak", HAS.sub("ma", reply))
+    ways = (reply, with_clock(reply), with_name_first(reply, stock))
+    return any(re.search(pattern, way) for way in ways)
+
+
+def check_turn(
+    turn: Turn,
+    reply: str,
+    searches: list[dict],
+    cards: list[str],
+    stock: Sequence[Car] = (),
+) -> list[str]:
     problems = []
     if turn.search is None and searches:
         problems.append(f"niepotrzebne szukanie {searches}")
@@ -1055,10 +1104,9 @@ def check_turn(turn: Turn, reply: str, searches: list[dict], cards: list[str]) -
             used.pop("colours", None)
         if used != turn.search:
             problems.append(f"kryteria {used}, a miały być {turn.search}")
-    ways = (reply, with_clock(reply))
-    if turn.hears and not any(re.search(turn.hears, way) for way in ways):
+    if turn.hears and not is_heard(turn.hears, reply, stock):
         problems.append(f"brakuje „{turn.hears}”")
-    if turn.never and any(re.search(turn.never, way) for way in ways):
+    if turn.never and any(re.search(turn.never, way) for way in (reply, with_clock(reply))):
         problems.append(f"niedozwolone „{turn.never}”")
     if STYLE.search(reply):
         problems.append(f"styl: „{STYLE.search(reply)[0]}”")
@@ -1182,7 +1230,8 @@ async def play_dialog(
         *(on_price_blocked, on_term_blocked, lambda: NOW),
     )
     says: list[str] = []
-    free: set[tuple[date, int]] = set()
+    free: Terms = set()
+    topic: set[str] = set()
     listed: Terms = set()
     budgets: set[int] = set()
     reply_before = heard = ""
@@ -1220,7 +1269,8 @@ async def play_dialog(
             outcome.lines += [f"      {CHECKED_TERM} {to_json(term)}" for term in own_terms(items)]
             outcome.lines += [f"    agent:  {reply}"]
             outcome.problems += [
-                f"tura {number}: {problem}" for problem in check_turn(turn, reply, searches, cards)
+                f"tura {number}: {problem}"
+                for problem in check_turn(turn, reply, searches, cards, stock)
             ]
             checks = checked_terms(items)
             for used in checks:
@@ -1266,11 +1316,14 @@ async def play_dialog(
                 if used["car"] in ids and not drives.broken:
                     taken = drives.taken(*bookable_range(NOW))
                     free |= {
-                        (day, hour)
+                        (used["car"], day, hour)
                         for day in (date(2027, 1, 3 + n) for n in range(14))
                         for hour in free_hours(day, ids[used["car"]], taken, NOW)
                     }
-            outcome.wrong_terms += find_wrong_terms(reply, says, free)
+            # Sprawdzone teraz auto jest pewniejsze niż nazwa, którą klient tylko wspomniał.
+            about = {checks[-1]["car"]} & set(ids) if checks else named_in(turn.says, stock)
+            topic = about or topic
+            outcome.wrong_terms += find_wrong_terms(reply, says, free, stock, topic)
             # Ostatnio nazwane auto też może być tematem, np. „Kosztuje 82 900 zł.”
             wrong = find_wrong_prices(f"{reply_before} {reply}", stock, budgets)
             outcome.wrong_prices += [amount for amount in wrong if amount in reply]

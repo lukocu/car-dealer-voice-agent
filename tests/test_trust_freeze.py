@@ -17,12 +17,14 @@ from probe.trust.freeze import (
     FIRST,
     MANIFEST,
     SECOND,
+    THIRD,
     NotFrozen,
     frozen_files,
     make_manifest,
     require_frozen,
 )
 from probe.trust.second.dialogs import SECOND_DIALOGS
+from probe.trust.third.dialogs import THIRD_DIALOGS
 from probe.trust.variants import Variant
 from voice_agent.config import PROJECT_ROOT
 
@@ -183,29 +185,43 @@ def test_each_new_set_waits_for_its_own_manifest(stock, monkeypatch):
 def test_known_dialogs_have_their_own_file_for_each_version(stock):
     first, *rest = stock
     changed = [replace(first, price_pln=first.price_pln + 1), *rest]
-    before = run.results_file("znane", TRUST_DIALOGS, stock)
+    before = run.results_file("znane", SECOND_DIALOGS, stock)
 
     assert before.name.startswith("znane-")
-    assert run.results_file("znane", TRUST_DIALOGS, stock) == before
-    assert run.results_file("znane", TRUST_DIALOGS, changed) != before
+    assert run.results_file("znane", SECOND_DIALOGS, stock) == before
+    assert run.results_file("znane", SECOND_DIALOGS, changed) != before
 
 
-def test_only_the_second_test_plays_the_second_set():
-    plans = {name: [one.name for one in plan.dialogs] for name, plan in run.PLANS.items()}
-    fresh = {dialog.name for dialog in SECOND_DIALOGS}
-
-    assert [name for name, names in plans.items() if fresh & {*names}] == ["test-2"]
-    for name, dialogs, repeats in (("znane", 40, 2), ("test-2", 45, 5)):
+def test_rehearsal_plays_the_second_set_twice():
+    for name, repeats in (("znane", 2), ("test-2", 5)):
         plan = run.PLANS[name]
-        assert (len(plan.dialogs), plan.repeats) == (dialogs, repeats)
+        assert (plan.dialogs, plan.repeats) == (SECOND_DIALOGS, repeats)
+        assert plan.variants == SECOND.variants
         assert [one.name for one in plan.variants] == ["obecny"]
         assert plan.limit == 10
 
 
-def test_second_manifest_covers_everything_the_second_test_uses(stock):
+def test_only_the_third_test_plays_its_dialogs_after_freezing(stock, monkeypatch):
+    plan = run.PLANS["test-3"]
+    assert (plan.dialogs, plan.repeats, plan.limit) == (THIRD_DIALOGS, 5, 10)
+    assert [one.name for one in plan.variants] == ["obecny"]
+    fresh = {dialog.name for dialog in THIRD_DIALOGS}
+    others = [one for name, one in run.PLANS.items() if name != "test-3"]
+    assert not any(dialog.name in fresh for one in others for dialog in one.dialogs)
+
+    def refuse(_, one):
+        raise NotFrozen(one.manifest)
+
+    monkeypatch.setattr(run, "require_frozen", refuse)
+    for name in ("test-3", "test-2", "znane", "proba"):
+        with pytest.raises(NotFrozen, match="runda-3"):
+            run.results_file(name, (*SECOND_DIALOGS, THIRD_DIALOGS[0]), stock)
+
+
+def test_newest_manifest_covers_everything_the_third_test_uses(stock):
     """Każdy plik projektu, który wczytuje test lub jego wynik, musi być zamrożony."""
     code = (
-        "import sys, probe.trust.run, probe.trust.check_set, probe.trust.second.score\n"
+        "import sys, probe.trust.run, probe.trust.check_set, probe.trust.third.score\n"
         "print(*(one.__file__ for one in list(sys.modules.values())"
         " if getattr(one, '__file__', None)), sep='\\n')"
     )
@@ -219,27 +235,28 @@ def test_second_manifest_covers_everything_the_second_test_uses(stock):
         for path in used
         if any(path.is_relative_to(folder) for folder in folders)
     }
-    frozen = {name for names in frozen_files(PROJECT_ROOT, SECOND).values() for name in names}
+    frozen = {name for names in frozen_files(PROJECT_ROOT, THIRD).values() for name in names}
 
     assert own
     assert own - frozen == set()
-    assert list(make_manifest(stock, one=SECOND)["warianty"]) == ["obecny"]
+    assert list(make_manifest(stock, one=THIRD)["warianty"]) == ["obecny"]
 
 
-def test_change_in_the_second_set_stops_only_the_second_test(copy, stock):
-    for names in frozen_files(PROJECT_ROOT, SECOND).values():
+@pytest.mark.parametrize(("one", "folder"), [(SECOND, "second"), (THIRD, "third")])
+def test_change_in_a_new_set_stops_only_its_own_test(copy, stock, one, folder):
+    for names in frozen_files(PROJECT_ROOT, one).values():
         for name in names:
             (copy / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(PROJECT_ROOT / name, copy / name)
-    (copy / SECOND.manifest).write_text(json.dumps(make_manifest(stock, copy, SECOND)))
+    (copy / one.manifest).write_text(json.dumps(make_manifest(stock, copy, one)))
     commit(copy)
-    assert require_frozen(stock, copy, SECOND) != require_frozen(stock, copy)
+    assert require_frozen(stock, copy, one) != require_frozen(stock, copy)
 
-    for name in ("second/dialogs.py", "second/rules.py", "second/score.py"):
-        path = copy / "probe" / "trust" / name
+    for name in ("dialogs.py", "rules.py", "score.py"):
+        path = copy / "probe" / "trust" / folder / name
         before = path.read_bytes()
         path.write_bytes(before + b"# zmiana\n")
         with pytest.raises(NotFrozen, match=name):
-            require_frozen(stock, copy, SECOND)
+            require_frozen(stock, copy, one)
         assert require_frozen(stock, copy)
         path.write_bytes(before)

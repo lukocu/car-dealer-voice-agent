@@ -178,10 +178,11 @@ BIG_DAYS, SMALL_DAYS = (
         [word for word, number in DAY_WORDS.items() if number <= 10],
     )
 )
-# „Drugiego” bywa autem, więc mały numer jest dniem tylko w oczywistym miejscu.
+# „Drugiego” bywa autem, więc mały numer jest dniem tylko w oczywistym miejscu. Po dniu tygodnia
+# musi się z nim zgadzać: „w sobotę drugiego Passata” nie jest wtedy pewnym terminem.
 DAY_ALONE = re.compile(
-    rf"(?<!\w)(?:(?P<big>{BIG_DAYS})(?!\w)|(?:na|dnia|{WEEKDAY}),? (?P<small>{SMALL_DAYS})"
-    r"(?=\s*(?:$|[.,?!;]|o\s|na\s|godz)))"
+    rf"(?<!\w)(?:(?P<big>{BIG_DAYS})(?!\w)|{WEEKDAY},? (?P<named>{SMALL_DAYS})(?!\w)|"
+    rf"(?:na|dnia) (?P<small>{SMALL_DAYS})(?=\s*(?:$|[.,?!;]|o\s|na\s|godz)))"
 )
 # Strażnik terminów tego nie czyta, bo „Czy mogę dziś w czymś pomóc?” nie jest terminem.
 TODAY = re.compile(r"(?<!\w)dzis(?:iaj)?(?!\w)")
@@ -252,7 +253,7 @@ def find_client_term(text: str, today: date) -> tuple[date, int | None] | None:
         return None
 
     def alone(match: re.Match[str]) -> date | None:
-        return next_day(DAY_WORDS[match["big"] or match["small"]], today)
+        return next_day(DAY_WORDS[match["big"] or match["named"] or match["small"]], today)
 
     take(DAY_ALONE, alone)
     if UNREAD_DAY.search(rest) or AROUND_HOUR.search(rest):
