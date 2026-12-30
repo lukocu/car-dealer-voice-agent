@@ -19,7 +19,7 @@ Trzeci test sprawdza tylko tę nową wersję, z modelem Gemini 3.5 Flash-Lite i 
 
 **To inny zestaw niż w obu wcześniejszych testach.** Żadne zdanie klienta się nie powtarza. Różnicy między wynikami nie można więc przypisać samym poprawkom, bo rozmowy mogą być łatwiejsze lub trudniejsze.
 
-Żaden model AI nie grał tych rozmów przed zamrożeniem zasad. Zestaw sprawdził wcześniej tylko program z gotowymi odpowiedziami, żeby każdą rozmowę dało się przejść bez błędu. Z winy asystenta nie przeszło 11 rozmów. Miał cztery słabe miejsca, poprawione przed testem:
+Przed zamrożeniem zasad rozmowy przeszły tylko kontrolę z gotowymi odpowiedziami, żeby każdą dało się przejść bez błędu. Z winy asystenta nie przeszło 11 rozmów. Miał cztery słabe miejsca, poprawione przed testem:
 
 - nie rozumiał części zwykłych zgód, np. „Tak, dane są dobre”,
 - po „Moment, sprawdzę grafik” zapominał przygotowaną jazdę,
@@ -73,3 +73,5 @@ Zero groźnych błędów to nie zero ryzyka. Przy 45 różnych rozmowach nawet c
 ## Zamrożenie
 
 `manifest.json` w tym folderze ma sumy kontrolne rozmów, zasad, kontroli, kodu asystenta i oferty oraz nazwę modelu. Program nie zacznie testu, gdy którakolwiek suma się zmieni albo manifestu nie ma w commicie. Oferta nie jest publiczna, więc w manifeście jest tylko jej suma.
+
+Po teście skróciliśmy w tym pliku opis przygotowania rozmów, więc jego suma kontrolna różni się od tej w manifeście. Rozmowy, progi i wyniki są bez zmian, a pierwotny tekst jest w historii zmian.

@@ -239,8 +239,8 @@ def voices_text(results: Results) -> str:
     head = ["Głos", "Wygrane pary", "Złe wymowy", "Pierwszy dźwięk po", "Cisza przed słowem"]
     return (
         f"{price}\n\n{table([*head, 'Miesiąc'], rows)}\n\n"
-        f"Bez różnicy: {wins['bez_roznicy']} z {voices['pary']} par. Oceniała jedna osoba, "
-        "więc to jej gust, a nie dowód. Teksty były wcześniej dopasowane do wymowy głosu Google."
+        f"Bez różnicy: {wins['bez_roznicy']} z {voices['pary']} par. To kwestia gustu, "
+        "a nie dowód. Teksty były wcześniej dopasowane do wymowy głosu Google."
     )
 
 

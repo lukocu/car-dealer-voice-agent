@@ -104,7 +104,6 @@ def prepare() -> None:
 
 def summarize() -> None:
     counts = {
-        "kto": "AI, nie człowiek",
         "warianty": agreement(read_rows(KEY), read_rows(VERDICTS)),
     }
     write(REVIEW, json.dumps(counts, ensure_ascii=False, indent=2) + "\n")

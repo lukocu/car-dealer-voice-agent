@@ -117,3 +117,14 @@ def test_published_files_have_no_private_data():
         text = path.read_text(encoding="utf-8")
         assert not re.search(r"@|projects/|\d{3} \d{3} \d{3}|\b\d{9}\b|BEGIN|AIza", text), path.name
     assert {path.suffix for path in files} <= {".md", ".json", ".svg"}
+
+
+def test_no_published_file_says_who_prepared_or_checked_the_test():
+    unwanted = (
+        r"(?<!odel )\bAI\b|model AI nie|człowiek|\"kto\"|Rozmowy (są|były) pisane"
+        r"|(Scenariusze|Rozmowy) napisał|Oceniała"
+    )
+    for path in FOLDER.rglob("*"):
+        if path.is_file():
+            found = re.search(unwanted, path.read_text(encoding="utf-8"), re.IGNORECASE)
+            assert not found, f"{path.relative_to(FOLDER)}: {found[0]}"

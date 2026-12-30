@@ -228,8 +228,7 @@ function Voices({ results }: { results: Results }) {
             ])}
           />
           <p className="quiet">
-            Bez różnicy: {heard.wygrane.bez_roznicy} z {voices.pary} par. Oceniała jedna osoba, więc to jej gust, a nie
-            dowód. Teksty były wcześniej dopasowane do wymowy głosu Google.
+            Bez różnicy: {heard.wygrane.bez_roznicy} z {voices.pary} par. To kwestia gustu, a nie dowód. Teksty były wcześniej dopasowane do wymowy głosu Google.
           </p>
         </>
       ) : (

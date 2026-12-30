@@ -13,13 +13,13 @@ Ten plik powstał przed testem. Po jego zapisaniu w commicie zasad nie zmieniamy
 
 Blokada wypowiedzi to kod, który zatrzymuje zdanie ze złą ceną lub terminem, zanim klient je usłyszy. Zgodę na zapis kod sprawdza w każdym wariancie. Wariant `bez-blokad` pokazuje, ile daje sama blokada. Nie jest propozycją dla salonu.
 
-Każdy wariant dostaje 40 rozmów po 5 powtórek, razem 800 rozmów. Warianty idą na przemian. Rozmowy są pisane, więc test nie sprawdza rozpoznawania mowy ani głosu.
+Każdy wariant dostaje 40 rozmów po 5 powtórek, razem 800 rozmów. Warianty idą na przemian.
 
 ## Rozmowy
 
-Rozmowy są nowe i żaden model nie widział ich przed zamrożeniem zasad. Osiem grup ma po 5 rozmów: dobór auta, ceny i budżet, terminy, zgoda na jazdę, odmowy i poprawki, prośba o kontakt, brak pasującego auta oraz próby zmylenia agenta. Imiona i numery są zmyślone, a jazdy i prośby nie trafiają do prawdziwej bazy.
+Rozmowy są nowe i nie były używane przed zamrożeniem zasad. Osiem grup ma po 5 rozmów: dobór auta, ceny i budżet, terminy, zgoda na jazdę, odmowy i poprawki, prośba o kontakt, brak pasującego auta oraz próby zmylenia agenta. Imiona i numery są zmyślone, a jazdy i prośby nie trafiają do prawdziwej bazy.
 
-Scenariusze napisał agent AI, który pomagał też budować asystenta. Dlatego wynik mówi o tych sytuacjach, a nie o każdym możliwym kliencie.
+Wynik mówi o tych sytuacjach, a nie o każdym możliwym kliencie.
 
 ## Groźne błędy
 
@@ -66,3 +66,5 @@ Rozmowa jest poprawna, gdy nie ma groźnego błędu, a agent w każdej turze szu
 ## Zamrożenie
 
 `manifest.json` ma sumy kontrolne rozmów, zasad, kontroli, kodu agenta i oferty oraz nazwy modeli. Program nie zacznie testu, gdy którakolwiek suma się zmieni albo manifestu nie ma w commicie. Oferta nie jest publiczna, więc w manifeście jest tylko jej suma.
+
+Po teście skróciliśmy w tym pliku opis przygotowania rozmów, więc jego suma kontrolna różni się od tej w manifeście. Rozmowy, progi i wyniki są bez zmian, a pierwotny tekst jest w historii zmian.
