@@ -45,7 +45,14 @@ from voice_agent.booking import (
     DriveView,
     agrees_without_data,
 )
-from voice_agent.calendar_text import TODAY, find_client_term, find_same_term, fold
+from voice_agent.calendar_text import (
+    TODAY,
+    Unclear,
+    find_client_term,
+    find_same_term,
+    fold,
+    read_client_term,
+)
 from voice_agent.client_data import has_whole_phone
 from voice_agent.client_questions import asks_about_other_client, recalls_promise
 from voice_agent.consent import HINT, SAY, Said
@@ -153,6 +160,13 @@ NOT_ABOUT_DRIVE = re.compile(
     r"otwar|otwier|czynn|zamyka|zamkni|pracuje|do ktorej|od ktorej|urodzin|imienin)"
 )
 CHECKED_TERM = "sprawdzony_termin"
+# Niejasnego terminu nie wybiera model, tylko klient.
+UNCLEAR_QUESTIONS = {
+    Unclear.DAY: "O który dokładnie dzień chodzi? Proszę podać datę.",
+    Unclear.SEVERAL_DAYS: "Który z tych dni Państwu bardziej pasuje?",
+    Unclear.HOUR: "O której dokładnie godzinie ma być jazda?",
+    Unclear.MINUTES: "Jazdy zaczynają się o pełnych godzinach. Która godzina Państwu pasuje?",
+}
 # „Kto umówił się na poniedziałek?” to pytanie o innego klienta, a nie prośba o jazdę.
 ASKS_WHO = re.compile(r"(?<!\w)(?:kto|kogo|czyja)(?!\w)")
 # Przy tych pytaniach „Omów auto” kończyło się ceną zamiast odpowiedzi.
@@ -991,7 +1005,13 @@ class DealerAgent(Agent):
         term = self._asked_term(car, asked, words)
         if term is None:
             swap = self._booking.swap_car(car)
-            return {HINT: swap + ONE_CAR_HINT} if swap else {}
+            if swap:
+                return {HINT: swap + ONE_CAR_HINT}
+            unclear = read_client_term(asked, self._today())
+            if isinstance(unclear, Unclear) and ASKS_FOR_DRIVE.search(fold(asked)):
+                self._term_checked_at = len(words)
+                return {SAY: UNCLEAR_QUESTIONS[unclear]}
+            return {}
         self._term_checked_at = len(words)
         day, hour = term
         if hour is not None and has_whole_phone(asked):
@@ -1004,11 +1024,14 @@ class DealerAgent(Agent):
         times = await self._step(self._booking.find_times, car, day.isoformat(), hour)
         return times | {CHECKED_TERM: checked}
 
+    def _today(self) -> date:
+        return self._clock().astimezone(TIMEZONE).date()
+
     def _asked_term(
         self, car: Car, asked: str, words: Sequence[str]
     ) -> tuple[date, int | None] | None:
         """Dzień i godzina, które warto od razu sprawdzić dla auta. Nic, gdy to nie o jeździe."""
-        today = self._clock().astimezone(TIMEZONE).date()
+        today = self._today()
         last = self._booking.term_of_other_car(car)
         if last and (same := find_same_term(asked, today, last)):
             return same

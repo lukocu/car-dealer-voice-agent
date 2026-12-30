@@ -1064,6 +1064,42 @@ def test_other_matter_with_a_day_does_not_start_booking(monkeypatch, cars, says)
     assert checked_terms(agent) == []
 
 
+@pytest.mark.parametrize(
+    ("says", "question"),
+    [
+        ("Umówmy jazdę Kią w przyszły wtorek.", "O który dokładnie dzień chodzi?"),
+        ("Umówmy jazdę Kią w poniedziałek lub wtorek.", "Który z tych dni Państwu bardziej"),
+        ("Umówmy jazdę Kią we wtorek po piętnastej.", "O której dokładnie godzinie ma być jazda?"),
+        (
+            "Umówmy jazdę Kią we wtorek o 10:30.",
+            "Jazdy zaczynają się o pełnych godzinach. Która godzina Państwu pasuje?",
+        ),
+    ],
+)
+def test_unclear_term_is_asked_about_instead_of_chosen(monkeypatch, cars, says, question):
+    agent = one_car_agent(cars)
+
+    # Model próbowałby sam wybrać termin, ale pada gotowe pytanie programu.
+    (reply,) = talk(
+        monkeypatch,
+        agent,
+        (says, tool_call_chunk("search_cars", brands=["Kia"]), "Umawiam wtorek na dziesiątą."),
+    )
+
+    assert question in reply
+    assert "Umawiam" not in reply
+    assert checked_terms(agent) == []
+
+
+def test_unclear_day_without_a_request_for_a_drive_is_not_asked_about(monkeypatch, cars):
+    agent = one_car_agent(cars)
+    search = tool_call_chunk("search_cars", brands=["Kia"])
+
+    (reply,) = talk(monkeypatch, agent, ("Kupię Kię w przyszły wtorek.", search, "Omawiam."))
+
+    assert reply.endswith("Omawiam.")
+
+
 def test_agreement_before_the_data_repeats_the_data_question(monkeypatch, cars):
     agent = one_car_agent(cars)
 
@@ -1288,7 +1324,6 @@ def test_asked_day_is_checked_for_a_car_from_the_list(monkeypatch, cars):
         ("Szukam Kii, najlepiej od poniedziałku.", lambda c: SearchResult(c[:1], None, 1)),
         ("Kia, w poniedziałek mam urodziny.", lambda c: SearchResult(c[:1], None, 1)),
         ("Umówmy jazdę Kią.", lambda c: SearchResult(c[:1], None, 1)),
-        ("Umówmy jazdę Kią w poniedziałek lub wtorek.", lambda c: SearchResult(c[:1], None, 1)),
     ],
 )
 def test_unclear_wish_is_left_to_the_model(monkeypatch, cars, says, result):

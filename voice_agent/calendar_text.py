@@ -4,6 +4,7 @@ import re
 import unicodedata
 from collections.abc import Callable, Sequence
 from datetime import date, timedelta
+from enum import Enum
 
 from app.calendar_rules import next_holiday
 
@@ -191,6 +192,10 @@ TODAY_OR = re.compile(
     rf"(?<!\w)(?:albo|lub|ewentualnie|(?:{WEEKDAY}|jutro|pojutrze),? czy)\s+(?:na\s+)?dzis|"
     r"dzis(?:iaj)?,?\s+(?:albo|lub|czy|ewentualnie)(?!\w)"
 )
+# „Dziś dzwonię, a jazda w piątek” to piątek, ale „w piątek, a najlepiej dziś” to dwa dni.
+RATHER_TODAY = re.compile(
+    r"(?<!\w)(?:najlepiej|najchetniej|wolal\w*|moze|jednak)(?: jeszcze)? dzis"
+)
 # Klient przenosi termin na inne auto: „w tym samym terminie”, „też wtedy”.
 SAME = r"(?:t(?:en|ym|ego|a|ej|e) sam\w*|identyczn\w+)"
 SAME_TERM = re.compile(
@@ -199,49 +204,276 @@ SAME_TERM = re.compile(
     r"(?:tez|takze|rowniez) (?:na )?wtedy|wtedy (?:tez|takze|rowniez)|"
     r"termin\w* (?:bez zmian|zosta\w+|ten sam))(?!\w)"
 )
-# Po takich słowach dzień nie jest pewny, więc rozmowę prowadzi model AI.
-SMALL_HOURS = {fold(ordinal(number, "ej")): number + 12 for number in range(1, 7)}
+SMALL_HOURS = {
+    fold(ordinal(number, ending)): number for number in range(1, 7) for ending in ("ej", "a")
+}
 ANY_HOUR = rf"(?:{HOUR}|(?:{'|'.join(SMALL_HOURS)})(?!\w))"
+# Po takich słowach dzień nie jest pewny, więc trzeba o niego zapytać.
+NEGATION = r"(?:nie|ani|oprocz|poza)"
 UNSURE = re.compile(
-    r"(?<!\w)(?:nie|ani|oprocz|poza|za (?:\w+ )?(?:tydz|tyg|dni|dzien|miesi)\w*|"
-    r"(?:przyszl|nastepn|kolejn|zeszl|ostatni|kazd)\w*|co (?:tydzien|" + WEEKDAY + r")|"
-    r"wpol|pol do|kwadrans\w*|minut\w*)(?!\w)"
+    rf"(?<!\w)(?:{NEGATION}|za (?:\w+ )?(?:tydz|tyg|dni|dzien|miesi)\w*|najpozniej|"
+    rf"(?:przyszl|nastepn|kolejn|zeszl|ostatni|kazd)\w*|co (?:tydzien|{WEEKDAY}))(?!\w)"
 )
 AROUND = r"(?<!\w)(?:po|przed|od|do|miedzy|pomiedzy|okolo|kolo|dopiero po)\s+"
-AROUND_HOUR = re.compile(rf"{AROUND}{ANY_HOUR}{NOT_HOUR}")
 AROUND_DAY = re.compile(rf"{AROUND}(?:swiet\w+\s+)?$")
-# Zapis, którego nie czytamy: „szesnasty stycznia”, „15.01”, „w piątek 15”.
+# Klient mówi o czasie jazdy, ale nie o jednym dniu.
+VAGUE_DAY = re.compile(
+    r"(?<!\w)(?:weekend\w*|kazd\w+ d(?:zien|nia)|dzien miesiaca|kiedy indziej|"
+    r"majowk\w*|(?:po|przed) swiet\w+|za [^.;?!]{0,25}(?:dni|miesiac\w*)|"
+    rf"(?:koniec|koncu|polow\w+|poczat\w+) (?:miesiaca|tygodnia|{'|'.join(MONTH_NUMBERS)})|"
+    rf"(?:po|przed) \w+(?:ym|im) (?:{'|'.join(MONTH_NUMBERS)})|"
+    r"tygodni(?:u|a)|w (?:styczniu|lutym|marcu|kwietniu|maju|czerwcu|lipcu|sierpniu|wrzesniu|"
+    r"pazdzierniku|listopadzie|grudniu))(?!\w)"
+)
+# Zapis dnia, którego nie czytamy, np. samo „szesnasty” albo „od stycznia”.
 UNREAD_DAY = re.compile(
-    r"(?<!\w)(?:(?:pierwsz|czwart|piat|szost|siodm|osm|\w+nast|\w*dziesiat|dwudziest|trzydziest)y|"
-    rf"drugi|trzeci|{'|'.join(MONTH_NUMBERS)})(?!\w)|"
-    rf"(?<![\d.])\d{{1,2}}[./](?:0[1-9]|1[0-2])(?!\d)|(?<!\w){WEEKDAY},? \d"
+    rf"(?<!\w)(?:\w+nasty|\w*dziesiaty|dwudziesty|trzydziesty|{'|'.join(MONTH_NUMBERS)})(?!\w)"
+)
+WEEKDAY_NUMBER = re.compile(rf"(?<!\w)({WEEKDAY}),? (\d{{1,2}})(?![\d:]){NOT_HOUR}")
+
+# „15 albo 16 września”, „15-16 września”.
+ONE_OF_DATES = re.compile(
+    rf"(?<!\w)(?:\d{{1,2}}|{'|'.join(DAY_WORDS)})(?:,? (?:albo|lub|czy|i|ewentualnie) | ?- ?)"
+    rf"(?:\d{{1,2}}|{'|'.join(DAY_WORDS)}) (?:{'|'.join(MONTH_NUMBERS)})(?!\w)"
+)
+
+# Ujednolicanie zapisu: „15-go” i „piętnasty września” to „piętnastego”, „10-tej” to „10”.
+GENITIVE = {word.replace("iego", "i").replace("ego", "y"): word for word in DAY_WORDS}
+NOMINATIVE = "|".join(sorted(GENITIVE, key=len, reverse=True))
+NOMINATIVE_DAY = re.compile(
+    rf"(?<!\w)({NOMINATIVE})(?= (?:albo|lub|czy|i) (?:{NOMINATIVE}) (?:{'|'.join(MONTH_NUMBERS)}))|"
+    rf"(?<!\w)({NOMINATIVE})(?=\s+(?:{'|'.join(MONTH_NUMBERS)})(?!\w))|"
+    rf"(?<!\w)({WEEKDAY},? )({NOMINATIVE})(?!\w)|(?<!\w)(\w+nasty|dwudziesty(?: \w+[yi])?)(?= o )"
+)
+DAY_ENDING = re.compile(r"(?<!\w)([12]?\d|3[01])-?(?:t|st|m)?e?go(?!\w)")
+HOUR_ENDING = re.compile(r"(?<!\w)(\d{1,2})-?(?:t|st|m)(?:ej|a)(?!\w)")
+FULL_HOUR = re.compile(
+    rf"(?<!\w)((?:{'|'.join((*HOUR_WORDS, *SMALL_HOURS))})(?= zero)|(?:o|na|godzin\w*) \d{{1,2}})"
+    r" (?:zero zero|00)(?![\w:])"
+)
+# „15.09” to data, ale „o 15.09” to godzina.
+NUMERIC_DATE = re.compile(
+    r"(?<![\d.,:/])(?<!\w\d )(?<!\bo )(?<!\bgodz )(?<!\bgodz\. )(\d{1,2})[./]"
+    r"(?:(0[1-9]|1[0-2])|([1-9])(?=[./]\d))(?:[./](?:20)?(\d\d))?(?![\d/]|[.,]\d)"
+    r"(?!\s*(?:zl|tys|l(?!\w)|litr|kon|km|mln|proc|%))"
+)
+# „Piętnastego dziewiątego” to piętnasty września.
+MONTH_WORDS = {word: number for word, number in DAY_WORDS.items() if number <= 12}
+EITHER_FORM = "|".join(sorted((*DAY_WORDS, *GENITIVE), key=len, reverse=True))
+EITHER_MONTH = "|".join(
+    (
+        *MONTH_WORDS,
+        *(
+            GENITIVE.keys()
+            & {word for word, genitive in GENITIVE.items() if genitive in MONTH_WORDS}
+        ),
+    )
+)
+SPOKEN_DATE = re.compile(
+    rf"(?<!\w)({EITHER_FORM}) ({EITHER_MONTH})(?=\s*(?:$|[.,?!;]|o\s|na\s|godz))"
+)
+
+DAY_COUNTS = {
+    word: number
+    for number, word in enumerate(
+        (
+            *("jeden", "dwa", "trzy", "cztery", "piec", "szesc", "siedem", "osiem", "dziewiec"),
+            *("dziesiec", "jedenascie", "dwanascie", "trzynascie", "czternascie"),
+        ),
+        1,
+    )
+}
+COUNT = rf"(?:{'|'.join(DAY_COUNTS)}|\d{{1,2}})"
+IN_DAYS = re.compile(rf"(?<!\w)za (?:({COUNT}) )?(?:dni|dzien)(?!\w)(?! robocz)")
+# „Za tydzień” liczy się od dziś, a „w przyszłym tygodniu” od poniedziałku.
+IN_WEEKS = re.compile(rf"(?<!\w)za (?:({COUNT}) )?(?:tydzien|tygodni\w*)(?!\w)")
+THIS_WEEK = re.compile(r"(?<!\w)(?:w )?tym (?:samym )?tygodniu(?!\w)")
+NEXT_WEEK = re.compile(
+    r"(?<!\w)(?:w |na )?(?:przyszl|nastepn|kolejn)(?:ym tygodniu|y tydzien)(?!\w)"
+)
+
+# Miejsce po usuniętym dniu. Zaraz po nim sama liczba może być godziną: „jutro 10”.
+GAP = " ;@ "
+MINUTE_WORDS = (
+    r"(?:zero \w+|piec|dziesiec|pietnascie|(?:dwadziescia|trzydziesci|czterdziesci|piecdziesiat)"
+    r"(?: piec)?)"
+)
+MINUTES = re.compile(
+    rf"(?<!\w)(?:(?:{'|'.join((*HOUR_WORDS, *SMALL_HOURS))}) (?:i )?{MINUTE_WORDS}|"
+    rf"(?:o|na|godzin\w*) \d{{1,2}} (?:[0-5]\d(?!\d)(?! \d)|{MINUTE_WORDS})){NOT_HOUR}(?!\w)|"
+    r"(?<!\w)(?:wpol|pol do|(?:kwadrans|minut)\w*)(?!\w)|"
+    r"(?<![\d.,:])(?:0?[7-9]|1\d|20)\.(?:15|30|45)(?![\d.])(?!\s*(?:zl|tys|l(?!\w)|litr|proc|%))"
+)
+ANY_HOUR = rf"(?:{HOUR}|(?:{'|'.join(SMALL_HOURS)})(?!\w))"
+AROUND_HOUR = re.compile(
+    rf"{AROUND}{ANY_HOUR}{NOT_HOUR}|(?<!\w)(?:okolo|kolo|w okolic\w+|w granicach) poludnia|"
+    r"(?<!\w)(?:gdzies|mniej wiecej|w okolic\w+|w granicach|najwczesniej|najpozniej|niz) "
+    rf"(?:tak )?(?:(?:o|na|w) )?(?:{ANY_HOUR}{NOT_HOUR}|poludni)|"
+    rf"(?<!\w){ANY_HOUR},? (?:albo|lub|czy|ewentualnie) (?:troche |nieco )?(?:pozniej|wczesniej)|"
+    r"(?<!\w)za (?:\w+ )?godzin\w*|(?<!\w)o polnocy"
+)
+# Za samą godziną nie stoi rzecz, którą liczebnik opisuje: „ósma generacja”.
+AFTER_HOUR = (
+    r"(?=\s*(?:$|[.,?!;]|(?:rano|wieczor\w*|po poludniu|w|we|na|jest|bedzie|bylaby|byloby|pasuj\w*|"
+    rf"wchodzi|moze|tez|mi|czy|albo|lub|poprosze|prosze|{WEEKDAY})(?!\w)))"
 )
 HOUR_ALONE = re.compile(
-    rf"(?<!\w)na\s+({'|'.join(HOUR_WORDS)}|(?:[7-9]|1\d|20)(?=\s*(?:$|[.,?!;]|rano)))(?!\w)"
+    rf"(?<!\w)na\s+({'|'.join(HOUR_WORDS)}|(?:[1-9]|1\d|20)(?=\s*(?:$|[.,?!;]|rano)))(?!\w)|"
+    rf";@\s+(?:,\s*)?([7-9]|1\d|20){AFTER_HOUR}(?![.,]\d)"
 )
-SMALL_HOUR = re.compile(rf"(?<!\w)(?:o|na|godzin\w*)\s+({'|'.join(SMALL_HOURS)})(?!\w)")
+HOUR_WITHOUT_PREPOSITION = re.compile(
+    r"(?<!\w)(?<!generacja )(?<!wersja )(?<!klasa )(?<!seria )"
+    rf"({'|'.join(HOUR_WORDS)})(?!\w){AFTER_HOUR}"
+)
+SMALL_HOUR = re.compile(
+    rf"(?<!\w)(?:(?:o|godzin\w*)\s+({'|'.join(SMALL_HOURS)})(?!\w)|"
+    rf"na\s+({'|'.join(SMALL_HOURS)}){AFTER_HOUR}|({'|'.join(SMALL_HOURS)}) po poludniu)"
+)
+NOON = re.compile(r"(?<!\w)w (?:samo )?poludnie(?!\w)")
+MORNING = re.compile(r"(?<!\w)(?:rano|z rana|nad ranem|w nocy)(?!\w)")
+EVENING = re.compile(r"(?<!\w)(?:wieczor\w*|po poludniu)(?!\w)")
+
+# Poprawka w jednym zdaniu: „nie w piątek, tylko w sobotę”, „w sobotę, a nie w piątek”.
+TERM_START = (
+    r"(?:w|we|o|na|za|jutro|pojutrze|dzis|dzisiaj|\d{1,2}|"
+    + "|".join((WEEKDAY, *sorted(DAY_WORDS, key=len, reverse=True)))
+    + r")(?!\w)"
+)
+NOT_THIS_BUT = re.compile(
+    r"(?<!\w)nie (?!tylko)[^.;?!]{1,60}?,? (?:tylko|lecz|ale)(?= (?:moze |raczej |juz )?"
+    rf"{TERM_START})"
+)
+AND_NOT = re.compile(rf"(?<=\w)(?:, | )a nie (?={TERM_START})[^,.;?!]*")
+INSTEAD_OF = re.compile(rf"(?<!\w)zamiast (?:(?:w|we|na) )?(?:{WEEKDAY}|jutra|pojutrza)")
+CLAUSE = re.compile(r"(?:[^,.;?!]|\.(?=\d))+")
+HARMLESS = re.compile(
+    r"(?<!\w)(?:nie ma (?:problemu|sprawy)|nie mam nic przeciwko|(?:czemu|dlaczego) nie)(?!\w)"
+)
+REFUSES = re.compile(
+    r"(?<!\w)(?:nie (?:moge|dam rady|da rady|pasuj\w*|odpowiada|mam czasu|bedzie mnie)|odpada)"
+    r"(?!\w)"
+)
+WANTS = re.compile(
+    r"(?<!\w)(?:tylko|moze|chyba|jednak|wole|wolal|chc|pasuj|poprosz|prosz|niech|umow|umaw|zapis|"
+    r"rezerw|zarezerw|jazd|przeja|przeje)"
+)
+OR = re.compile(r"(?<!\w)(?:albo|lub|czy|ewentualnie)(?!\w)")
 
 
-def find_client_term(text: str, today: date) -> tuple[date, int | None] | None:
+class Unclear(Enum):
+    """Dlaczego termin klienta wymaga pytania."""
+
+    DAY = "day"
+    SEVERAL_DAYS = "several_days"
+    HOUR = "hour"
+    MINUTES = "minutes"
+
+
+Term = tuple[date, int | None]
+
+
+def find_client_term(text: str, today: date) -> Term | None:
     """Jedyny dzień, o którym mówi klient, i pełna godzina. Nic, gdy coś jest niejasne."""
+    term = read_client_term(text, today)
+    return None if isinstance(term, Unclear) else term
+
+
+def read_client_term(text: str, today: date) -> Term | Unclear | None:
+    """Pewny termin klienta albo powód, żeby o niego dopytać. Nic, gdy nie pada żaden dzień."""
     # „W środku” to nie środa.
     rest = re.sub(r"(?<!\w)srod(?:k|ow)\w*", ";", fold(text))
-    if UNSURE.search(rest):
+    rest = _drop_corrected(_unify(rest))
+    if not _names_day(rest):
         return None
+    day, rest = _read_day(rest, today)
+    if isinstance(day, Unclear):
+        return day
+    hour = _read_hour(rest)
+    if isinstance(hour, Unclear):
+        return hour
+    return day, hour
+
+
+def _unify(rest: str) -> str:
+    """Różne zapisy tej samej daty i godziny w jednej postaci."""
+
+    def nominative(match: re.Match[str]) -> str:
+        return (match[3] or "") + GENITIVE.get(
+            day := match[1] or match[2] or match[4] or match[5], day
+        )
+
+    def spoken(match: re.Match[str]) -> str:
+        if match[0] in DAY_WORDS or match[0] in GENITIVE:
+            # „Dwudziestego drugiego” to 22, a nie 20 lutego.
+            return match[0]
+        month = MONTH_WORDS[GENITIVE.get(match[2], match[2])]
+        return f"{GENITIVE.get(match[1], match[1])} {fold(MONTHS[month - 1])}"
+
+    def numeric(match: re.Match[str]) -> str:
+        month = fold(MONTHS[int(match[2] or match[3]) - 1])
+        return f"{int(match[1])} {month}" + (f" 20{match[4]}" if match[4] else "")
+
+    def day_number(match: re.Match[str]) -> str:
+        return fold(ordinal(int(match[1]), "ego")) if int(match[1]) else match[0]
+
+    rest = HOUR_ENDING.sub(r"\1", DAY_ENDING.sub(day_number, rest))
+    rest = NUMERIC_DATE.sub(numeric, SPOKEN_DATE.sub(spoken, rest))
+    return FULL_HOUR.sub(r"\1", NOMINATIVE_DAY.sub(nominative, rest))
+
+
+def _drop_corrected(rest: str) -> str:
+    """Zostawia tylko to, co klient wybrał. Gdy bez odrzuconej części nie ma dnia, nic nie usuwa."""
+
+    def without(start: int, end: int) -> None:
+        nonlocal rest
+        shorter = f"{rest[:start]} ; {rest[end:]}"
+        if _names_day(shorter):
+            rest = shorter
+
+    rest = re.sub(r"(?<!\w)od dzis\w* (?=za )", "dzis ", HARMLESS.sub(" ", rest))
+    for pattern in (NOT_THIS_BUT, AND_NOT, INSTEAD_OF):
+        for match in reversed(list(pattern.finditer(rest))):
+            without(*match.span())
+    clauses = list(CLAUSE.finditer(rest))
+    for clause, after in reversed(list(zip(clauses, clauses[1:], strict=False))):
+        said = clause[0]
+        if not re.search(r"(?<!\w)(?:nie|odpada)(?!\w)", said):
+            continue
+        about_term = _names_day(said) or _read_hour(said) is not None
+        if said.strip() == "nie" and not _names_day(rest[: clause.start()]):
+            without(*clause.span())
+        elif about_term and REFUSES.search(said) and _names_day(rest[after.start() :]):
+            without(*clause.span())
+        elif not about_term and WANTS.search(after[0]):
+            without(*clause.span())
+    return rest
+
+
+def _read_day(rest: str, today: date) -> tuple[date | Unclear, str]:
+    """Jeden pewny dzień i zdanie bez niego, żeby nie pomylić dnia z godziną."""
     has_today = TODAY.search(rest) is not None
-    if TODAY_OR.search(rest) or re.search(rf"{AROUND}dzis", rest):
-        return None
-    rest = TODAY.sub(" ; ", rest)
+    if TODAY_OR.search(rest) or ONE_OF_DATES.search(rest):
+        return Unclear.SEVERAL_DAYS, rest
+    if re.search(rf"{AROUND}dzis", rest):
+        return Unclear.DAY, rest
+    rather_today = RATHER_TODAY.search(rest) is not None
+    rest = TODAY.sub(GAP, rest)
     days: set[date | None] = set()
 
     def take(pattern: re.Pattern[str], read: Callable[[re.Match[str]], date | None]) -> None:
-        """Czyta dni i usuwa je ze zdania, żeby nie pomylić ich z godziną."""
         nonlocal rest
         for match in pattern.finditer(rest):
             is_around = AROUND_DAY.search(rest[: match.start()])
             days.add(None if is_around else read(match))
-        rest = pattern.sub(" ; ", rest)
+        rest = pattern.sub(GAP, rest)
 
+    # Liczba tygodni i czy liczyć je od dziś. Bez tego: najbliższy taki dzień.
+    weeks = {(_count(match[1]), True) for match in IN_WEEKS.finditer(rest)}
+    weeks |= {(1, False) for _ in NEXT_WEEK.finditer(rest)}
+    weeks |= {(0, False) for _ in THIS_WEEK.finditer(rest)}
+    for pattern in (IN_WEEKS, NEXT_WEEK, THIS_WEEK):
+        rest = pattern.sub(GAP, rest)
+    take(IN_DAYS, lambda match: today + timedelta(days=_count(match[1])))
     for name, holiday in HOLIDAY_NAMES.items():
         take(
             re.compile(rf"(?<!\w)(?:{name})(?!\w)"), lambda _, day=holiday: next_holiday(day, today)
@@ -249,34 +481,79 @@ def find_client_term(text: str, today: date) -> tuple[date, int | None] | None:
     for pattern in (DATE, ISO_DATE, RELATIVE):
         take(pattern, lambda match: find_dates(match[0], today)[0])
     weekdays = find_weekdays(rest)
-    if re.search(rf"{AROUND}{WEEKDAY}", rest):
-        return None
+    several = len(set(weekdays)) > 1 or len(days) > 1
 
     def alone(match: re.Match[str]) -> date | None:
         return next_day(DAY_WORDS[match["big"] or match["named"] or match["small"]], today)
 
+    is_around = re.search(rf"{AROUND}{WEEKDAY}", rest)
     take(DAY_ALONE, alone)
-    if UNREAD_DAY.search(rest) or AROUND_HOUR.search(rest):
-        return None
-    if not days and len(set(weekdays)) == 1:
+    if several or len(days) > 1 or (rather_today and (days or weekdays)):
+        return Unclear.SEVERAL_DAYS, rest
+    if is_around or UNREAD_DAY.search(rest) or UNSURE.search(rest) or VAGUE_DAY.search(rest):
+        return Unclear.DAY, rest
+    if len(weeks) > 1:
+        return Unclear.DAY, rest
+    if number := WEEKDAY_NUMBER.search(rest):
+        hour = int(number[2])
+        if hour not in range(7, 21) or not _is_only_an_hour(hour, weekdays[0], today):
+            # „W piątek 15” to godzina albo dzień miesiąca.
+            return Unclear.DAY, rest
+        rest = f"{rest[: number.start(2)]}o {rest[number.start(2) :]}"
+
+    if weeks:
+        day = _day_in_week(*weeks.pop(), days, weekdays, today, has_today, rest)
+    elif days:
+        day = days.pop()
+    elif weekdays:
         ahead = (weekdays[0] - today.weekday()) % 7
         # „W sobotę” powiedziane w sobotę może znaczyć dziś albo za tydzień.
-        days.add(today + timedelta(days=ahead) if ahead or has_today else None)
-    if not days and not weekdays and has_today:
-        days.add(today)
-    day = days.pop() if len(days) == 1 else None
-    if day is None or day < today or any(number != day.weekday() for number in weekdays):
-        return None
-
-    hours = _client_hours(rest)
-    if len(hours) > 1 or any(minutes for _, minutes in hours):
-        return None
-    return day, _drive_hour(hours)
+        day = today + timedelta(days=ahead) if ahead or has_today else None
+    else:
+        day = today if has_today else None
+    if day is None or day < today:
+        return Unclear.DAY, rest
+    if any(number != day.weekday() for number in weekdays):
+        return Unclear.SEVERAL_DAYS if OR.search(rest) else Unclear.DAY, rest
+    return day, rest
 
 
-def find_same_term(
-    text: str, today: date, last: tuple[date, int | None]
-) -> tuple[date, int | None] | None:
+def _day_in_week(
+    count: int,
+    from_today: bool,
+    days: set[date | None],
+    weekdays: list[int],
+    today: date,
+    has_today: bool,
+    rest: str,
+) -> date | None:
+    """Dzień z „za tydzień w środę” albo „w przyszłym tygodniu w środę”."""
+    monday = today + timedelta(weeks=count, days=-today.weekday())
+    if days:
+        day = next(iter(days))
+        return day if day and monday <= day < monday + timedelta(weeks=1) else None
+    if weekdays:
+        day = monday + timedelta(days=weekdays[0])
+        # W środę „za tydzień we wtorek” to dla jednych sześć dni, a dla innych trzynaście.
+        return None if from_today and weekdays[0] < today.weekday() else day
+    # „Za tydzień” bez godziny bywa zwykłym „mniej więcej za tydzień”.
+    is_exact = from_today and (has_today or _read_hour(rest) is not None)
+    return today + timedelta(weeks=count) if is_exact else None
+
+
+def _count(text: str | None) -> int:
+    if text is None:
+        return 1
+    return DAY_COUNTS.get(text) or int(text)
+
+
+def _is_only_an_hour(number: int, weekday: int, today: date) -> bool:
+    """Czy w najbliższym miesiącu ten numer nie wypada w podany dzień tygodnia."""
+    ahead = (today + timedelta(days=days) for days in range(32))
+    return all(day.day != number for day in ahead if day.weekday() == weekday)
+
+
+def find_same_term(text: str, today: date, last: Term) -> Term | None:
     """Termin `last`, gdy klient się do niego odwołuje, ze zmianą, którą podał."""
     folded = fold(text)
     if not SAME_TERM.search(folded):
@@ -284,35 +561,46 @@ def find_same_term(
     rest = SAME_TERM.sub(" ; ", folded)
     if new := find_client_term(rest, today):
         return new[0], last[1] if new[1] is None else new[1]
-    hours = _client_hours(rest)
-    unclear = hours and (UNSURE.search(rest) or AROUND_HOUR.search(rest))
-    if unclear or len(hours) > 1 or any(minutes for _, minutes in hours) or _names_day(rest):
+    if _names_day(rest):
         return None
-    return last[0], _drive_hour(hours) if hours else last[1]
+    hour = _read_hour(rest)
+    if isinstance(hour, Unclear) or (hour is not None and UNSURE.search(rest)):
+        return None
+    return last[0], last[1] if hour is None else hour
 
 
 def _names_day(folded: str) -> bool:
     """Czy pada jakikolwiek dzień, także taki, którego nie umiemy pewnie odczytać."""
     patterns = (
-        DATE,
-        ISO_DATE,
-        RELATIVE,
-        TODAY,
-        DAY_ALONE,
-        UNREAD_DAY,
-        *map(re.compile, HOLIDAY_NAMES),
+        *(DATE, ISO_DATE, RELATIVE, TODAY, DAY_ALONE, IN_DAYS, IN_WEEKS, NEXT_WEEK, THIS_WEEK),
+        *(VAGUE_DAY, *map(re.compile, HOLIDAY_NAMES)),
     )
     return bool(find_weekdays(folded)) or any(one.search(folded) for one in patterns)
 
 
-def _client_hours(rest: str) -> set[tuple[int, int]]:
-    hours = find_hours(rest) | {read_hour(hour) for hour in HOUR_ALONE.findall(rest)}
-    return hours | {(SMALL_HOURS[word], 0) for word in SMALL_HOUR.findall(rest)}
+def _read_hour(rest: str) -> int | Unclear | None:
+    """Jedyna pełna godzina jazdy. „O 3” to piętnasta, chyba że klient mówi „rano”."""
+    if MINUTES.search(rest):
+        return Unclear.MINUTES
+    if AROUND_HOUR.search(rest):
+        return Unclear.HOUR
+    said = find_hours(rest) | ({(12, 0)} if NOON.search(rest) else set())
+    for pattern in (HOUR_ALONE, HOUR_WITHOUT_PREPOSITION):
+        said |= {read_hour(next(filter(None, one.groups()))) for one in pattern.finditer(rest)}
+    said |= {
+        (SMALL_HOURS[next(filter(None, one.groups()))], 0) for one in SMALL_HOUR.finditer(rest)
+    }
+    if any(minutes for _, minutes in said):
+        return Unclear.MINUTES
 
+    def in_day(hour: int) -> int:
+        is_small = 0 < hour < 7 and not MORNING.search(rest)
+        return hour + 12 if is_small or (0 < hour < 12 and EVENING.search(rest)) else hour
 
-def _drive_hour(hours: set[tuple[int, int]]) -> int | None:
-    """„O 3” przy jeździe próbnej to piętnasta."""
-    return next((hour + 12 if 0 < hour < 7 else hour for hour, _ in hours), None)
+    hours = {in_day(hour) for hour, _ in said}
+    if len(hours) > 1:
+        return Unclear.HOUR
+    return next(iter(hours), None)
 
 
 def next_day(number: int, today: date) -> date:

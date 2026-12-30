@@ -33,6 +33,8 @@ SATURDAY = date(2027, 1, 2)
         ("W niedzielę dziesiątego przejadę się Leonem", (2027, 1, 10), None),
         ("Czy w piątek ósmego pojeżdżę Golfem?", (2027, 1, 8), None),
         ("Dopiero 20 stycznia", (2027, 1, 20), None),
+        ("W piątek piętnasty stycznia", (2027, 1, 15), None),
+        ("15.01", (2027, 1, 15), None),
         ("Jutro o 10", (2027, 1, 3), 10),
         ("Pojutrze rano", (2027, 1, 4), None),
         ("W środę na dziesiątą", (2027, 1, 6), 10),
@@ -63,9 +65,7 @@ def test_one_certain_term_is_read(says, day, hour):
         "W poniedziałek 5 stycznia",
         "31 lutego",
         "30 grudnia",
-        "W piątek piętnasty stycznia",
         "W piątek 15",
-        "15.01",
         "W piątek o 10:30",
         "W piątek o wpół do dziesiątej",
         "W piątek po 15",
@@ -78,7 +78,7 @@ def test_one_certain_term_is_read(says, day, hour):
         "W majówkę",
     ],
 )
-def test_uncertain_term_is_left_to_the_model(says):
+def test_uncertain_term_is_not_guessed(says):
     assert find_client_term(says, SATURDAY) is None
 
 
