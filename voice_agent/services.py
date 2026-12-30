@@ -2,12 +2,16 @@ from collections.abc import Sequence
 
 from google.oauth2 import service_account
 from livekit.agents import llm, stt, tts
+from livekit.agents.types import APIConnectOptions
 from livekit.plugins import deepgram, google
 
 from voice_agent.config import Settings
 
 LLM_MODEL = "gemini-3.5-flash-lite"
 AGENT_VOICE = "pl-PL-Chirp3-HD-Aoede"
+# Google czasem nie odpowiada na pojedyncze pytanie, a następne obsługuje od razu.
+# Domyślne 10 s czekania klient słyszał jako ciszę.
+MODEL_RETRIES = APIConnectOptions(max_retry=4, retry_interval=1.0, timeout=4.0)
 
 # Marki i modele z oferty testowej. Deepgram przyjmuje do 100 haseł.
 OFFER_MODELS = {

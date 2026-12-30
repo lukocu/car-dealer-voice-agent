@@ -14,7 +14,6 @@ from datetime import datetime
 
 from livekit import rtc
 from livekit.agents import AgentServer, AgentSession, JobContext, cli, inference
-from livekit.agents.types import APIConnectOptions
 from livekit.agents.voice.agent_session import SessionConnectOptions
 from livekit.agents.voice.room_io import RoomOptions
 from psycopg_pool import ConnectionPool
@@ -50,7 +49,7 @@ from voice_agent.config import (
 from voice_agent.contact import Contacts, ContactView, MemoryContacts
 from voice_agent.metrics import SessionRecorder
 from voice_agent.private_logs import hide_client_data
-from voice_agent.services import build_llm, build_stt, build_tts
+from voice_agent.services import MODEL_RETRIES, build_llm, build_stt, build_tts
 from voice_agent.speech import speak_naturally
 from voice_agent.time_limit import limit_time
 from voice_agent.transcript import RecordedContacts, RecordedDrives, Transcript
@@ -59,9 +58,6 @@ PHOTOS_FILE = PROJECT_ROOT / "design" / "photos.json"
 CLIENT_ABSENCE_LIMIT_S = 60.0
 CLIENT_ARRIVAL_LIMIT_S = 10.0
 ROOM_DELETION_LIMIT_S = 2.0
-# Google czasem nie odpowiada na pojedyncze pytanie, a następne obsługuje od razu.
-# Domyślne 10 s czekania klient słyszał jako ciszę.
-MODEL_RETRIES = APIConnectOptions(max_retry=4, retry_interval=1.0, timeout=4.0)
 
 logger = logging.getLogger(__name__)
 

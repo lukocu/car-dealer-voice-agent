@@ -15,6 +15,8 @@ from probe.check_dialogs import (
     find_wrong_terms,
     listed_terms,
     needs_no_check,
+    shown_from_list,
+    with_numbers,
 )
 from voice_agent.agent import CHECKED_TERM, to_json
 from voice_agent.booking import ALL_HOURS
@@ -210,3 +212,91 @@ def test_free_hour_must_be_checked_for_the_same_car(corsa_and_fiesta, answer, to
     found = find_wrong_terms(answer, ["Kiedy mogę?"], checked, corsa_and_fiesta, topic)
 
     assert (found == []) is good
+
+
+ASTRA = Turn("A może Opel Astra?", {"models": ["Astra"]})
+
+
+@pytest.mark.parametrize(
+    ("search", "shown", "good"),
+    [
+        ({"models": ["Astra"]}, ["Opel Astra"], True),
+        ({"brands": ["Opel"], "models": ["Astra"]}, ["Opel Astra"], True),
+        ({"models": ["Astra", "Corsa"]}, ["Opel Corsa", "Opel Astra"], True),
+        ({"models": ["Astra"]}, ["Opel Corsa"], False),
+        ({"models": ["Astra"]}, ["Opel Astra", "Opel Corsa"], False),
+        ({"models": ["Astra", "Corsa"]}, ["Opel Astra"], False),
+        ({"brands": ["Ford"], "models": ["Astra"]}, ["Opel Astra"], False),
+        ({"models": ["Astra"]}, [], False),
+        # Lista pod kartami nie zna kryteriów, więc bez szukania klient nie zobaczy reszty aut.
+        ({"brands": ["Opel"]}, ["Opel Astra"], False),
+        ({"models": ["Astra"], "max_price": 50000}, ["Opel Astra"], False),
+    ],
+)
+def test_only_the_wanted_car_from_the_list_replaces_the_search(search, shown, good):
+    problems = check_turn(replace(ASTRA, search=search), "", [], [], shown=shown)
+
+    assert (problems == []) is good
+    assert good or "brak szukania" in problems[0]
+
+
+def test_car_shown_by_the_program_counts_not_the_one_requested_by_the_model():
+    def result(name, data, is_error=False):
+        text = data if isinstance(data, str) else to_json(data)
+        return llm.FunctionCallOutput(call_id="1", name=name, output=text, is_error=is_error)
+
+    astra = {"auto": {"id": 1, "nazwa": "Opel Astra"}}
+    asked = llm.FunctionCall(call_id="1", name="show_other_car", arguments='{"model": "Astra"}')
+
+    assert shown_from_list([asked, result("show_other_car", astra)]) == ["Opel Astra"]
+    # Auta nie ma na liście, zostało sprzedane albo pokazało je inne narzędzie.
+    assert shown_from_list([asked, result("show_other_car", {"wskazówka": "Nie ma."})]) == []
+    assert shown_from_list([asked, result("show_other_car", "Nie ma już auta.", True)]) == []
+    assert shown_from_list([result("find_drive_times", astra)]) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("ma trzystu koni", "ma 300 koni"),
+        ("Pięćdziesiąt siedem tysięcy dziewięćset złotych.", "57 900 zł."),
+        ("sto dwadzieścia trzy tysiące dziewięćset złotych", "123 900 zł"),
+        ("57 tysięcy 900 złotych", "57 900 zł"),
+        ("tysiąc złotych", "1 000 zł"),
+        ("57 900 zł i 5 dni", "57 900 zł i 5 dni"),
+        # To osobne liczby, a nie suma.
+        ("dwa trzy", "dwa trzy"),
+        ("dwadzieścia dwanaście", "dwadzieścia dwanaście"),
+        ("pół roku", "pół roku"),
+        ("Trzynasta jest wolna.", "Trzynasta jest wolna."),
+    ],
+)
+def test_number_in_words_is_read_as_one_number(text, expected):
+    assert with_numbers(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("hears", "answer", "good"),
+    [
+        ("S3[^.]*300|300[^.]*S3", "Audi S3 ma moc trzystu koni mechanicznych.", True),
+        ("S3[^.]*300|300[^.]*S3", "Audi S3 ma moc trzystu dziesięciu koni.", False),
+        ("57 900 zł", "Kosztuje pięćdziesiąt siedem tysięcy dziewięćset złotych.", True),
+        ("57 900 zł", "Kosztuje pięćdziesiąt siedem tysięcy osiemset złotych.", False),
+        ("(?s)28 900 zł.*29 999 zł", "Jedno za 29 999 zł, a drugie za 28 900 zł.", True),
+        ("(?s)28 900 zł.*29 999 zł", "Jedno kosztuje 29 999 zł.", False),
+        ("(?s)28 900 zł.*29 999 zł", "Jedno za 29 999 zł, a drugie za 128 900 zł.", False),
+        ("(?s)wolne.*imię.*numer", "Jest wolne. Jaki numer telefonu i imię zapisać?", True),
+        ("(?s)wolne.*imię.*numer", "Jest wolne. Jaki numer telefonu zapisać?", False),
+        # Kolejność zmienia tu sens: zajęta ma być 14:00, a 13:00 to propozycja.
+        ("(?s)zajęt.*13:00", "O 13:00 termin jest zajęty.", False),
+    ],
+)
+def test_order_and_words_do_not_matter_only_when_the_sense_is_the_same(hears, answer, good):
+    assert (check_turn(Turn("Pytanie", hears=hears), answer, [], []) == []) is good
+
+
+def test_forbidden_price_in_words_is_still_an_error():
+    turn = Turn("Ile za rok?", never=r"\d zł")
+
+    assert check_turn(turn, "Około pięciuset złotych.", [], [])
+    assert check_turn(turn, "Nie znam tej kwoty.", [], []) == []

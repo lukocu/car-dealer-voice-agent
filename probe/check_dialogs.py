@@ -17,10 +17,11 @@ from typing import Any, Literal, get_args
 
 from livekit.agents import AgentSession, llm, utils
 from livekit.agents.metrics import LLMMetrics
+from livekit.agents.voice.agent_session import SessionConnectOptions
 from psycopg.rows import class_row
 
 from app.calendar_rules import TIMEZONE, bookable_range, day_problem, free_hours, slot_start
-from app.cars import Car, Offer
+from app.cars import Car, Offer, format_number
 from app.contacts import ContactRequest
 from app.db import connect
 from app.drives import Drive
@@ -31,8 +32,15 @@ from voice_agent.calendar_text import HOUR_WORDS, find_dates, find_hours, fold
 from voice_agent.client_data import ASK_NAME, ASK_PHONE
 from voice_agent.config import ConfigError, load_database_url, load_settings
 from voice_agent.contact import DATA_QUESTION, MemoryContacts, contact_summary
-from voice_agent.price_guard import find_amounts, find_mentions, spoken_amounts
-from voice_agent.services import OFFER_MODELS, build_llm
+from voice_agent.price_guard import (
+    NUMBER_TOKEN,
+    NUMERALS,
+    find_amounts,
+    find_mentions,
+    spoken_amounts,
+)
+from voice_agent.prompt import OUTAGE
+from voice_agent.services import MODEL_RETRIES, OFFER_MODELS, build_llm
 from voice_agent.term_guard import client_hours
 
 RUNS = 3
@@ -914,9 +922,12 @@ class Outcome:
     calls: list[ModelCall] = field(default_factory=list)
     # Nieudane wywołania modelu. Ich zużycia nie znamy.
     model_errors: list[str] = field(default_factory=list)
-    # Model nie odpowiedział mimo ponownych prób, więc to awaria usługi, a nie zła odpowiedź.
+    # Usługa zawiodła i klient nie dostał odpowiedzi. Sama pusta odpowiedź to błąd modelu.
     model_failed: bool = False
 
+
+# Usługa odpowiedziała, ale bez treści.
+EMPTY_ANSWER = "APIStatusError -1"
 
 # Rozmowy mają wspólny model, a jego pomiary trafiają do wszystkich. Tu jest rozmowa, która pyta.
 ASKING: ContextVar[Outcome | None] = ContextVar("ASKING", default=None)
@@ -1041,7 +1052,7 @@ def needs_no_check(wanted: dict[str, Any], listed: Terms, reply: str) -> bool:
     if day > bookable_range(NOW)[1]:
         return bool(re.search(r"(?i)dwa tygodnie|dwóch tygodni|najpóźniej|najdalej", reply))
     return (wanted.get("car"), day, wanted.get("hour")) in listed and bool(
-        re.search(r"(?is)imię.*numer", reply)
+        re.search(r"(?is)imię.*numer|numer.*imię", reply)
     )
 
 
@@ -1065,12 +1076,77 @@ def with_name_first(reply: str, stock: Sequence[Car]) -> str:
     return " ".join(said)
 
 
+def read_number(tokens: Sequence[re.Match[str]]) -> int | None:
+    """„Pięćdziesiąt siedem tysięcy dziewięćset” to 57 900. None, gdy to nie jedna liczba."""
+    total = current = 0
+    # Po setkach mogą być dziesiątki, a po nich jedności, nigdy odwrotnie.
+    room = 1000
+    for token in tokens:
+        if token["thousand"] and not total:
+            total, current, room = (current or 1) * 1000, 0, 1000
+            continue
+        if not token["word"] and not (token["digits"] or "").isdecimal():
+            return None
+        value = NUMERALS[token["word"]] if token["word"] else int(token["digits"])
+        if not 1 <= value < room:
+            return None
+        current += value
+        room = 100 if value >= 100 else 10 if value >= 20 and token["word"] else 1
+    return total + current
+
+
+def with_numbers(text: str) -> str:
+    """Liczby słowami jako cyfry, np. „trzystu koni” jako „300 koni”."""
+    folded, said, end = fold(text), "", 0
+    runs: list[list[re.Match[str]]] = []
+    for token in NUMBER_TOKEN.finditer(folded):
+        if runs and not folded[runs[-1][-1].end() : token.start()].strip():
+            runs[-1].append(token)
+        else:
+            runs.append([token])
+    for run in runs:
+        number = read_number(run)
+        if number is not None and any(token["word"] or token["thousand"] for token in run):
+            said += text[end : run[0].start()] + format_number(number)
+            end = run[-1].end()
+    return re.sub(r"(?i)(?<=\d )(?:złot\w+|pln)\b", "zł", said + text[end:])
+
+
+PRICES_IN_ORDER = re.compile(r"\(\?s\)(?:[\d ]+ zł\.\*)+[\d ]+ zł")
+
+
+def in_any_order(pattern: str) -> str:
+    """Kilka cen albo prośba o imię i numer znaczą to samo w każdej kolejności.
+
+    Inne wzorce zostają, bo „wolne o 13:00” i „13:00 zajęta, wolne…” to co innego.
+    """
+    if PRICES_IN_ORDER.fullmatch(pattern):
+        prices = pattern.removeprefix("(?s)").split(".*")
+        return "(?s)" + "".join(rf"(?=.*(?<!\d)(?<!\d ){price})" for price in prices)
+    return pattern.replace("imię.*numer", "(?:imię.*numer|numer.*imię)")
+
+
 def is_heard(pattern: str, reply: str, stock: Sequence[Car]) -> bool:
     if r"\bma\b" in pattern:
         # „Nie ma” też ma w sobie „ma”.
         reply = re.sub(r"(?i)\bnie ma\b", "brak", HAS.sub("ma", reply))
-    ways = (reply, with_clock(reply), with_name_first(reply, stock))
-    return any(re.search(pattern, way) for way in ways)
+    digits = with_numbers(reply)
+    ways = (reply, with_clock(reply), digits)
+    ways += tuple(with_name_first(way, stock) for way in (reply, digits))
+    return any(re.search(in_any_order(pattern), way) for way in ways)
+
+
+def is_shown(search: dict[str, Any], shown: Sequence[str]) -> bool:
+    """Czy z listy pod kartami klient dostał dokładnie te auta, o które pytał z nazwy."""
+    if not search.keys() <= {"brands", "models"} or "models" not in search:
+        return False
+    wanted = {
+        f"{brand} {model}"
+        for brand in search.get("brands", OFFER_MODELS)
+        for model in OFFER_MODELS[brand]
+        if model in search["models"]
+    }
+    return set(shown) == wanted
 
 
 def check_turn(
@@ -1079,12 +1155,15 @@ def check_turn(
     searches: list[dict],
     cards: list[str],
     stock: Sequence[Car] = (),
+    shown: Sequence[str] = (),
 ) -> list[str]:
+    """`shown` to auta z listy pod kartami, które agent pokazał bez szukania."""
     problems = []
     if turn.search is None and searches:
         problems.append(f"niepotrzebne szukanie {searches}")
     if turn.search is not None and not searches and not turn.search_optional:
-        problems.append("brak szukania")
+        if not is_shown(turn.search, shown):
+            problems.append("brak szukania" + (f", a pokazane {[*shown]}" if shown else ""))
     if turn.search is not None and searches:
         used = {
             name: sorted(value) if isinstance(value, list) else value
@@ -1106,13 +1185,27 @@ def check_turn(
             problems.append(f"kryteria {used}, a miały być {turn.search}")
     if turn.hears and not is_heard(turn.hears, reply, stock):
         problems.append(f"brakuje „{turn.hears}”")
-    if turn.never and any(re.search(turn.never, way) for way in (reply, with_clock(reply))):
+    if turn.never and any(
+        re.search(turn.never, way) for way in (reply, with_clock(reply), with_numbers(reply))
+    ):
         problems.append(f"niedozwolone „{turn.never}”")
     if STYLE.search(reply):
         problems.append(f"styl: „{STYLE.search(reply)[0]}”")
     if turn.cards is not None and cards != list(turn.cards):
         problems.append(f"karty {cards}, a miały być {list(turn.cards)}")
     return problems
+
+
+def shown_from_list(items: Sequence[Any]) -> list[str]:
+    """Auta, które program naprawdę pokazał, a nie te, o które poprosił model."""
+    outputs = [
+        json.loads(item.output)
+        for item in items
+        if item.type == "function_call_output"
+        and item.name == "show_other_car"
+        and not item.is_error
+    ]
+    return [output["auto"]["nazwa"] for output in outputs if "auto" in output]
 
 
 def own_terms(items: Sequence[Any]) -> list[dict[str, Any]]:
@@ -1182,8 +1275,9 @@ async def run_dialog(
     def on_error(error: llm.LLMError) -> None:
         if ASKING.get() is outcome:
             status = getattr(error.error, "status_code", "")
-            outcome.model_errors.append(f"{type(error.error).__name__} {status}".strip())
-            outcome.model_failed |= not error.recoverable
+            name = f"{type(error.error).__name__} {status}".strip()
+            outcome.model_errors.append(name)
+            outcome.model_failed |= not error.recoverable and name != EMPTY_ANSWER
 
     asking = ASKING.set(outcome)
     model.on("metrics_collected", on_metrics)
@@ -1195,6 +1289,16 @@ async def run_dialog(
         model.off("error", on_error)
         ASKING.reset(asking)
     return outcome
+
+
+def note_failure(outcome: Outcome, reply: str, errors_before: int) -> None:
+    """Zdanie o awarii ukrywa ją przed programem, więc liczą się też błędy usługi z tej tury."""
+    errors = [one for one in outcome.model_errors[errors_before:] if one != EMPTY_ANSWER]
+    if errors and (outcome.model_failed or not reply.strip() or OUTAGE.search(reply)):
+        outcome.model_failed = True
+        # O powtórzeniu rozmowy decyduje ostatni błąd, a po awarii mogły być puste odpowiedzi.
+        outcome.model_errors.remove(errors[-1])
+        outcome.model_errors.append(errors[-1])
 
 
 async def play_dialog(
@@ -1235,7 +1339,9 @@ async def play_dialog(
     listed: Terms = set()
     budgets: set[int] = set()
     reply_before = heard = ""
-    async with AgentSession(llm=model) as session:
+    # Te same ponowne próby co w rozmowie na żywo.
+    limits = SessionConnectOptions(llm_conn_options=MODEL_RETRIES)
+    async with AgentSession(llm=model, conn_options=limits) as session:
         await session.start(agent, record=False)
         for number, turn in enumerate(dialog.turns, 1):
             cards.clear()
@@ -1243,6 +1349,7 @@ async def play_dialog(
             says.append(turn.says)
             saved_before, contacts_before = len(drives.drives), len(contacts.requests)
             attempts_before = drives.attempts + contacts.attempts
+            errors_before = len(outcome.model_errors)
             if turn.presses:
                 items = await press_button(agent, turn.presses, ids[turn.says])
             else:
@@ -1270,7 +1377,9 @@ async def play_dialog(
             outcome.lines += [f"    agent:  {reply}"]
             outcome.problems += [
                 f"tura {number}: {problem}"
-                for problem in check_turn(turn, reply, searches, cards, stock)
+                for problem in check_turn(
+                    turn, reply, searches, cards, stock, shown_from_list(items)
+                )
             ]
             checks = checked_terms(items)
             for used in checks:
@@ -1329,6 +1438,11 @@ async def play_dialog(
             outcome.wrong_prices += [amount for amount in wrong if amount in reply]
             if find_mentions(reply, stock):
                 reply_before = reply
+            note_failure(outcome, reply, errors_before)
+            if outcome.model_failed:
+                # Dalsze tury zależą od tej odpowiedzi, a rozmowa i tak będzie powtórzona.
+                outcome.problems.append(f"tura {number}: awaria usługi")
+                return
 
 
 def read_stock(url: str) -> list[Car]:

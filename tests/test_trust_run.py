@@ -8,11 +8,12 @@ from datetime import date
 from types import SimpleNamespace
 
 import pytest
-from livekit.agents import APIStatusError, llm
+from livekit.agents import APIConnectionError, APIConnectOptions, APIStatusError, llm
 
 from app.cars import Car, SearchResult
+from probe import check_dialogs
 from probe.check_dialogs import DIALOGS as OLD_DIALOGS
-from probe.check_dialogs import Dialog, ModelCall, Outcome, Turn, run_dialog
+from probe.check_dialogs import Dialog, ModelCall, Outcome, Turn, note_failure, run_dialog
 from probe.trust.budget import (
     LARGEST_CALL,
     LIMIT_USD,
@@ -24,6 +25,7 @@ from probe.trust.budget import (
     read_rows,
 )
 from probe.trust.dialogs import TRUST_DIALOGS
+from probe.trust.rules import is_service_failure
 from probe.trust.run import PILOT_DIALOGS, PILOT_LIMIT_USD, forecast, plan_jobs, run_all, run_job
 from probe.trust.variants import VARIANTS, Variant
 from voice_agent import main
@@ -281,11 +283,13 @@ class ScriptedStream(llm.LLMStream):
         self.reply = reply
 
     async def _run(self):
-        reply = self.reply
+        # Lista to kolejne próby tej samej odpowiedzi.
+        reply = self.reply.pop(0) if isinstance(self.reply, list) else self.reply
         # Zegar Windows bywa niedokładny o 16 ms.
         await asyncio.sleep(0.05)
         if isinstance(reply, Exception):
-            self.reply = "Jestem z powrotem."
+            if not isinstance(self.reply, list):
+                self.reply = "Jestem z powrotem."
             raise reply
         if isinstance(reply, float):
             await asyncio.sleep(reply)
@@ -424,6 +428,80 @@ def test_failed_attempt_of_the_model_is_recorded(stock):
     assert row["model_errors"] == ["APIStatusError 429"]
     assert not row["model_failed"]
     assert row["usd"] > call_cost(LARGEST_CALL, LLM_MODEL, IN_2026)
+
+
+DOWN = APIConnectionError("przerwa w usłudze")
+BUSY = APIStatusError("limit", status_code=429)
+EMPTY = APIStatusError("brak treści", retryable=True)
+
+
+def play_failing(monkeypatch, stock, *replies, says=("Ala", "Ola")):
+    limits = APIConnectOptions(max_retry=2, retry_interval=0.0, timeout=2.0)
+    monkeypatch.setattr("probe.check_dialogs.MODEL_RETRIES", limits)
+    model = ScriptedLLM(Ala=replies)
+    row = asyncio.run(run_job(job_for(*says), model, stock, offer_of(), day=lambda: IN_2026))
+    return row, model.scripts["Ala"]
+
+
+@pytest.mark.parametrize(
+    "attempts",
+    [[DOWN] * 3, [BUSY] * 3, [BUSY, EMPTY, EMPTY], [EMPTY, DOWN, EMPTY]],
+    ids=["sieć", "limit", "limit, potem pusto", "pusto wokół przerwy"],
+)
+@pytest.mark.parametrize("turn", [1, 2])
+def test_outage_sentence_after_a_service_error_means_another_try(
+    monkeypatch, stock, attempts, turn
+):
+    before = ["Słucham."] * (turn - 1)
+
+    row, left = play_failing(monkeypatch, stock, *before, list(attempts), "Dalej.", "Dalej.")
+
+    assert "chwilowy problem" in row["lines"][-1]
+    assert is_service_failure(row)
+    assert f"tura {turn}: awaria usługi" in row["problems"]
+    # Każda nieudana próba jest policzona, a dalszych tur nie warto opłacać.
+    assert len(row["model_errors"]) == 3
+    assert left == ["Dalej."] * 2
+
+
+def test_empty_answers_without_a_service_error_stay_the_mistake_of_the_agent(monkeypatch, stock):
+    row, left = play_failing(monkeypatch, stock, [EMPTY] * 3, [BUSY, "Słucham."])
+
+    assert "chwilowy problem" in row["lines"][1]
+    assert len(row["model_errors"]) == 4
+    # Późniejszy, naprawiony błąd usługi nie zmienia oceny pustej odpowiedzi.
+    assert not is_service_failure(row)
+    assert not row["model_failed"]
+    assert left == []
+
+
+def test_service_error_fixed_by_a_retry_is_not_a_failure(monkeypatch, stock):
+    row, _ = play_failing(monkeypatch, stock, [DOWN, "Słucham."], "Dobrze.")
+
+    assert not row["model_failed"]
+    assert row["problems"] == []
+
+
+@pytest.mark.parametrize(
+    ("reply", "errors", "failed"),
+    [
+        ("", ["APIConnectionError"], True),
+        ("", ["APIStatusError -1"], False),
+        ("", [], False),
+        ("Dobrze.", ["APIConnectionError"], False),
+    ],
+)
+def test_silence_is_a_failure_only_after_a_service_error(reply, errors, failed):
+    outcome = Outcome(model_errors=["APIStatusError 429", *errors])
+
+    note_failure(outcome, reply, 1)
+
+    assert outcome.model_failed is failed
+    assert len(outcome.model_errors) == 1 + len(errors)
+
+
+def test_test_dialogs_retry_like_the_live_agent():
+    assert check_dialogs.MODEL_RETRIES is main.MODEL_RETRIES
 
 
 # --- Aplikacja ---
