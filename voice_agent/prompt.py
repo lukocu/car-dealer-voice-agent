@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, timedelta
 
 from app.calendar_rules import DAYS_AHEAD, TIMEZONE, opening_hours
@@ -7,6 +8,13 @@ from voice_agent.services import CAR_NAMES
 GREETING = "Dzień dobry, tu asystent AI salonu samochodowego. Jakiego auta Państwo szukają?"
 # Klient słyszy to od razu, zanim program przeszuka ofertę.
 FILLER = "Już sprawdzam."
+# Klient słyszy to, gdy model długo milczy, np. program łączy się z nim ponownie.
+WAIT = "Chwileczkę."
+# Zdania programu, gdy model nie odpowie. Drugie po awarii zaraz po poprzedniej.
+FIRST_OUTAGE = "Przepraszam, mam chwilowy problem. Proszę powtórzyć."
+NEXT_OUTAGE = "Nadal mam problem z odpowiedzią. Proszę spróbować ponownie za kilka minut."
+# Klient mógł przerwać takie zdanie, więc wystarczy jego początek.
+OUTAGE = re.compile(r"(?:Przepraszam, mam chwilowy|Nadal mam problem z)")
 LAST_MINUTE = "Została nam niecała minuta rozmowy."
 TIME_IS_UP = "Czas rozmowy dobiegł końca."
 GOODBYE = "Dziękuję za rozmowę i do widzenia."

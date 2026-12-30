@@ -18,7 +18,7 @@ from livekit.agents import (
 )
 from livekit.agents.llm import ChatMessage
 
-from voice_agent.prompt import FILLER
+from voice_agent.prompt import FILLER, WAIT
 from voice_agent.term_gate import Reason
 
 BOOKING_TOOLS = frozenset({"find_drive_times", "check_drive", "save_drive"})
@@ -87,7 +87,7 @@ class SessionRecorder:
         if item.role == "assistant":
             # „filler” to „Już sprawdzam.”, „search” to odpowiedź po sprawdzeniu oferty, a
             # „booking” po narzędziu umawiania.
-            if item.text_content == FILLER:
+            if item.text_content in (FILLER, WAIT):
                 row["filler"] = True
             elif self._after_tools:
                 row[self._after_tools] = True
@@ -119,6 +119,10 @@ class SessionRecorder:
     def on_term_stopped(self, reason: Reason) -> None:
         """Bramka poprawiła lub zatrzymała termin od modelu. Sam powód, bez słów klienta."""
         self._write({"type": "gate_stopped", "gate": "client_term", "reason": reason.value})
+
+    def on_no_reply(self) -> None:
+        """Model nie odpowiedział i klient usłyszał zdanie o awarii."""
+        self._write({"type": "no_reply"})
 
     def on_error(self, event: ErrorEvent) -> None:
         self._write({"type": "error", "source": type(event.source).__name__})

@@ -211,6 +211,7 @@ async def entrypoint(ctx: JobContext) -> None:
         *(offer, drives, contacts, on_cards, on_details),
         *(recorder.on_price_blocked, recorder.on_term_blocked),
         on_term_stopped=recorder.on_term_stopped,
+        on_no_reply=recorder.on_no_reply,
     )
     # Biblioteka domyślnie może nagrywać rozmowę, dlatego wyłączamy to wprost.
     await session.start(

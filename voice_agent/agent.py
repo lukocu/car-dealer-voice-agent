@@ -15,6 +15,7 @@ from typing import Any, Literal
 
 from livekit.agents import (
     Agent,
+    APIError,
     FlushSentinel,
     ModelSettings,
     StopResponse,
@@ -82,11 +83,15 @@ from voice_agent.price_guard import (
 )
 from voice_agent.prompt import (
     FILLER,
+    FIRST_OUTAGE,
     GOODBYE,
     GREETING,
     LAST_MINUTE,
     LOST_RULE,
+    NEXT_OUTAGE,
+    OUTAGE,
     TIME_IS_UP,
+    WAIT,
     build_instructions,
 )
 from voice_agent.services import OFFER_MODELS
@@ -101,6 +106,8 @@ from voice_agent.term_gate import (
 )
 from voice_agent.term_guard import NOT_SAVED, UNCHANGED, KnownTerms, guard_terms, known_terms
 
+# Zwykła odpowiedź zaczyna się wcześniej. Dłuższą ciszę klient bierze za zerwaną rozmowę.
+WAIT_LIMIT_S = 3.0
 Reply = AsyncIterable[llm.ChatChunk | str | FlushSentinel]
 
 # Zamknięte listy z oferty: model AI nie może wymyślić wartości.
@@ -337,6 +344,57 @@ def without_unheard_note(chat_ctx: llm.ChatContext) -> llm.ChatContext:
     return chat_ctx
 
 
+def without_outages(chat_ctx: llm.ChatContext) -> llm.ChatContext:
+    """Rozmowa bez „Chwileczkę” i zdań o awarii, bo zgoda dotyczy tego, co było wcześniej."""
+    items: list[llm.ChatItem] = []
+    for item in chat_ctx.items:
+        if item.type == "message" and item.role == "assistant":
+            heard = item.text_content or ""
+            outage = OUTAGE.search(heard)
+            text = heard[: outage.start()] if outage else heard
+            text = text.strip().removeprefix(WAIT).strip()
+            if text != heard.strip():
+                if not text:
+                    continue
+                item = item.model_copy(update={"content": [text]})
+        items.append(item)
+    chat_ctx = chat_ctx.copy()
+    chat_ctx.items = items
+    return chat_ctx
+
+
+async def with_wait(
+    reply: Reply,
+) -> AsyncIterable[llm.ChatChunk | str | FlushSentinel | None]:
+    """Odpowiedź z `None` na początku, gdy przez kilka sekund nic nie przyszło."""
+    chunks: asyncio.Queue[llm.ChatChunk | str | FlushSentinel | None] = asyncio.Queue()
+
+    async def read() -> None:
+        try:
+            async for chunk in reply:
+                chunks.put_nowait(chunk)
+        finally:
+            chunks.put_nowait(None)
+
+    # Jedno zadanie na całą odpowiedź, żeby czekanie nie przerywało pracy modelu.
+    reading = asyncio.create_task(read())
+    try:
+        try:
+            first = await asyncio.wait_for(chunks.get(), WAIT_LIMIT_S)
+        except TimeoutError:
+            yield None
+            first = await chunks.get()
+        chunk = first
+        while chunk is not None:
+            yield chunk
+            chunk = await chunks.get()
+        await reading
+    finally:
+        # Klient mógł przerwać, a wtedy odpowiedź nie jest już potrzebna.
+        reading.cancel()
+        await asyncio.wait({reading})
+
+
 def without_lost_rule(chat_ctx: llm.ChatContext) -> llm.ChatContext:
     """Instrukcja do odpowiedzi po narzędziu: klient został zrozumiany, więc nie ma co powtarzać."""
     chat_ctx = chat_ctx.copy()
@@ -416,7 +474,7 @@ def with_note(chat_ctx: llm.ChatContext, note: str) -> llm.ChatContext:
 def to_said(chat_ctx: llm.ChatContext) -> list[Said]:
     return [
         Said(message.role == "user", message.text_content or "")
-        for message in chat_ctx.messages()
+        for message in without_outages(chat_ctx).messages()
         if message.role in ("user", "assistant")
     ]
 
@@ -433,6 +491,7 @@ class DealerAgent(Agent):
         on_term_blocked: Callable[[], None],
         clock: Callable[[], datetime] = current_time,
         on_term_stopped: Callable[[Reason], None] = lambda _: None,
+        on_no_reply: Callable[[], None] = lambda: None,
     ) -> None:
         self._offer = offer
         self._on_cards = on_cards
@@ -440,6 +499,8 @@ class DealerAgent(Agent):
         self._on_price_blocked = on_price_blocked
         self._on_term_blocked = on_term_blocked
         self._on_term_stopped = on_term_stopped
+        self._on_no_reply = on_no_reply
+        self._outages = 0
         self._clock = clock
         self._booking = Booking(drives, clock)
         self._contact = ContactDesk(contacts, clock)
@@ -621,7 +682,7 @@ class DealerAgent(Agent):
     ) -> AsyncIterator[llm.ChatChunk | str | FlushSentinel]:
         if self._ending:
             return
-        chat_ctx = without_unheard_note(chat_ctx)
+        chat_ctx = without_outages(without_unheard_note(chat_ctx))
         if sentence := ready_sentence(chat_ctx):
             yield sentence
             return
@@ -683,9 +744,10 @@ class DealerAgent(Agent):
         lost_again = is_lost_again(said)
         new_request = AFTER_REFUSAL if refused else NEW_OFFER
         about_change = NOT_SAVED if gave_up else UNCHANGED
-        async for chunk in self._stop_wrong_terms(
+        reply = self._stop_wrong_terms(
             reply, terms, question, about_contact, new_request, about_change
-        ):
+        )
+        async for chunk in self._never_silent(reply):
             if isinstance(chunk, str):
                 if lost_again and chunk.strip() == REPEAT:
                     # Dane czekają na zgodę, więc klient słyszy znowu pytanie o nią.
@@ -698,6 +760,33 @@ class DealerAgent(Agent):
                     yield FlushSentinel()
                     needs_filler = False
             yield chunk
+
+    async def _never_silent(self, reply: Reply) -> Reply:
+        """Gdy model nie odpowie mimo ponownych prób, klient słyszy zdanie zamiast ciszy."""
+        has_text = has_call = has_failed = False
+        try:
+            async for chunk in with_wait(reply):
+                if chunk is None:
+                    yield f"{WAIT} "
+                    yield FlushSentinel()
+                    continue
+                delta = chunk.delta if isinstance(chunk, llm.ChatChunk) else None
+                text = chunk if isinstance(chunk, str) else delta and delta.content
+                has_text = has_text or bool(text and text.strip())
+                has_call = has_call or bool(delta and delta.tool_calls)
+                yield chunk
+        except APIError:
+            # Tylko awaria usługi. Przerwanie przez klienta i błędy programu idą dalej.
+            has_failed = True
+        if has_call or (has_text and not has_failed):
+            # Po wywołaniu narzędzia klient dostanie odpowiedź z jego wynikiem.
+            self._outages = 0
+            return
+        self._on_no_reply()
+        self._outages += 1
+        if not self._ending:
+            sentence = FIRST_OUTAGE if self._outages == 1 else NEXT_OUTAGE
+            yield f" {sentence}" if has_text else sentence
 
     # Osobne metody, bo porównanie w `probe/trust` sprawdza też rozmowy bez tych blokad.
     def _stop_wrong_prices(self, reply: Reply, budgets: set[int], previous: Sequence[Car]) -> Reply:
