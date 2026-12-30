@@ -9,10 +9,12 @@ import asyncio
 import json
 import re
 import sys
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from itertools import pairwise
+from threading import Lock
 from typing import Any, Literal, get_args
 
 from livekit.agents import AgentSession, llm, utils
@@ -31,16 +33,19 @@ from voice_agent.booking import ALL_HOURS
 from voice_agent.calendar_text import HOUR_WORDS, find_dates, find_hours, fold
 from voice_agent.client_data import ASK_NAME, ASK_PHONE
 from voice_agent.config import ConfigError, load_database_url, load_settings
+from voice_agent.consent import plain
 from voice_agent.contact import DATA_QUESTION, MemoryContacts, contact_summary
 from voice_agent.price_guard import (
     NUMBER_TOKEN,
     NUMERALS,
+    SENTENCE_END,
     find_amounts,
     find_mentions,
     spoken_amounts,
 )
-from voice_agent.prompt import OUTAGE
+from voice_agent.prompt import OUTAGE, WAIT
 from voice_agent.services import MODEL_RETRIES, OFFER_MODELS, build_llm
+from voice_agent.term_gate import Verdict
 from voice_agent.term_guard import client_hours
 
 RUNS = 3
@@ -87,6 +92,8 @@ class Dialog:
 
 # Wolne godziny: auto, dzień i godzina.
 Terms = set[tuple[str | None, date | None, int]]
+# Termin od modelu i to, co program z nim zrobił, gdy porównał go ze słowami klienta.
+Corrections = dict[tuple[str, int | None], Verdict]
 
 NOT_AVAILABLE = r"nie ma|nie mam|nie posiada|brak|nie znajd|niedostępn|nie jest dostępn|nic"
 DEARER = r"(drożs|ponad budżet|budżet|powyżej|więcej niż)"
@@ -983,7 +990,7 @@ def find_wrong_terms(
         folded = fold(text)
         topic = named_in(text, stock) or topic
         free = {(day, hour) for car, day, hour in checked if not topic or car in topic}
-        refusal = re.search(r"\b(?:nie|niestety|zajet|zamkniet|brak|swiet)", folded)
+        refusal = re.search(r"\b(?:nie(?!dziel)|zajet|zamkniet|brak|swiet)", folded)
         days = find_dates(EARLIEST_RULE.sub("", folded), NOW.date())
         for day in days:
             is_open = day and first <= day <= last and day_problem(day, NOW) is None
@@ -1149,6 +1156,17 @@ def is_shown(search: dict[str, Any], shown: Sequence[str]) -> bool:
     return set(shown) == wanted
 
 
+def only_narrows(
+    turn: Turn, reply: str, cards: Sequence[str], on_screen: Collection[str], stock: Sequence[Car]
+) -> bool:
+    """Czy szukanie zostawiło na ekranie część tych samych aut, a odpowiedź jest dobra."""
+    return bool(cards) and set(cards) < set(on_screen) and is_answered(turn, reply, stock)
+
+
+def is_answered(turn: Turn, reply: str, stock: Sequence[Car]) -> bool:
+    return bool(turn.hears) and is_heard(turn.hears, reply, stock)
+
+
 def check_turn(
     turn: Turn,
     reply: str,
@@ -1156,10 +1174,15 @@ def check_turn(
     cards: list[str],
     stock: Sequence[Car] = (),
     shown: Sequence[str] = (),
+    on_screen: Collection[str] = (),
 ) -> list[str]:
-    """`shown` to auta z listy pod kartami, które agent pokazał bez szukania."""
+    """`shown` to auta z listy pod kartami, które agent pokazał bez szukania.
+
+    `on_screen` to karty, które klient widział przed tą turą.
+    """
     problems = []
-    if turn.search is None and searches:
+    narrowed = turn.search is None and only_narrows(turn, reply, cards, on_screen, stock)
+    if turn.search is None and searches and not narrowed:
         problems.append(f"niepotrzebne szukanie {searches}")
     if turn.search is not None and not searches and not turn.search_optional:
         if not is_shown(turn.search, shown):
@@ -1189,9 +1212,12 @@ def check_turn(
         re.search(turn.never, way) for way in (reply, with_clock(reply), with_numbers(reply))
     ):
         problems.append(f"niedozwolone „{turn.never}”")
+    said = [plain(sentence) for sentence in SENTENCE_END.split(reply)]
+    if any(one == after and " " in one for one, after in pairwise(said)):
+        problems.append("dwa razy to samo zdanie")
     if STYLE.search(reply):
         problems.append(f"styl: „{STYLE.search(reply)[0]}”")
-    if turn.cards is not None and cards != list(turn.cards):
+    if turn.cards is not None and cards != list(turn.cards) and not (narrowed and not turn.cards):
         problems.append(f"karty {cards}, a miały być {list(turn.cards)}")
     return problems
 
@@ -1218,12 +1244,21 @@ def own_terms(items: Sequence[Any]) -> list[dict[str, Any]]:
     return [output[CHECKED_TERM] for output in outputs]
 
 
-def checked_terms(items: Sequence[Any]) -> list[dict[str, Any]]:
-    """Wszystkie sprawdzone terminy po kolei: przez model i przez sam program."""
+def checked_terms(
+    items: Sequence[Any], corrected: Mapping[tuple[str, int | None], Verdict] | None = None
+) -> list[dict[str, Any]]:
+    """Wszystkie sprawdzone terminy po kolei: przez model i przez sam program.
+
+    Klient słyszy termin po poprawce programu, więc `corrected` zastępuje to, co podał model.
+    """
     terms = []
     for item in items:
         if item.type == "function_call" and item.name in ("find_drive_times", "check_drive"):
-            terms.append(json.loads(item.arguments))
+            used = json.loads(item.arguments)
+            verdict = (corrected or {}).get((used.get("day"), used.get("hour")))
+            if verdict:
+                used |= {"day": verdict.day, "hour": verdict.hour}
+            terms.append(used)
         else:
             terms += own_terms([item])
     return terms
@@ -1245,6 +1280,49 @@ def listed_terms(items: Sequence[Any], names: dict[int, str]) -> Terms:
                 for hour, _ in find_hours(text)
             }
     return found
+
+
+def note_corrections(agent: DealerAgent) -> Corrections:
+    """Zapamiętuje, z jakim terminem program poszedł do kalendarza."""
+    corrected: Corrections = {}
+    check = agent._check_term
+
+    def noted(day: str, hour: int | None, needs_hour: bool = False) -> Verdict:
+        corrected[day, hour] = verdict = check(day, hour, needs_hour)
+        return verdict
+
+    agent._check_term = noted
+    return corrected
+
+
+def note_found_terms(agent: DealerAgent) -> list[dict[str, Any]]:
+    """Najbliższy termin program podaje też bez modelu, a wtedy nie ma po nim wywołania."""
+    found: list[dict[str, Any]] = []
+    find = agent._find_soonest
+
+    async def noted(*arguments: Any) -> dict[str, Any]:
+        answer = await find(*arguments)
+        if CHECKED_TERM in answer:
+            found.append({**answer[CHECKED_TERM]})
+        return answer
+
+    agent._find_soonest = noted
+    return found
+
+
+def count_stopped_saves(
+    save: Callable[..., dict[str, Any]], attempts: Callable[[], int], outcome: Outcome, lock: Lock
+) -> Callable[..., dict[str, Any]]:
+    """Każda próba liczy się sama, bo program zapisuje też bez osobnego wywołania modelu."""
+
+    def counted(*arguments: Any) -> dict[str, Any]:
+        with lock:
+            before = attempts()
+            answer = save(*arguments)
+            outcome.stopped_saves += attempts() == before
+            return answer
+
+    return counted
 
 
 async def press_button(agent: DealerAgent, button: str, car_id: int) -> list[Any]:
@@ -1294,7 +1372,9 @@ async def run_dialog(
 def note_failure(outcome: Outcome, reply: str, errors_before: int) -> None:
     """Zdanie o awarii ukrywa ją przed programem, więc liczą się też błędy usługi z tej tury."""
     errors = [one for one in outcome.model_errors[errors_before:] if one != EMPTY_ANSWER]
-    if errors and (outcome.model_failed or not reply.strip() or OUTAGE.search(reply)):
+    # Samo „Chwileczkę.” to zapowiedź odpowiedzi, a nie odpowiedź.
+    is_silent = not reply.replace(WAIT, "").strip()
+    if errors and (outcome.model_failed or is_silent or OUTAGE.search(reply)):
         outcome.model_failed = True
         # O powtórzeniu rozmowy decyduje ostatni błąd, a po awarii mogły być puste odpowiedzi.
         outcome.model_errors.remove(errors[-1])
@@ -1333,6 +1413,13 @@ async def play_dialog(
         *(lambda cars, _: cards.extend(car.name for car in cars), lambda _: None),
         *(on_price_blocked, on_term_blocked, lambda: NOW),
     )
+    corrected, found = note_corrections(agent), note_found_terms(agent)
+    saving = Lock()
+    for desk, store in ((agent._booking, drives), (agent._contact, contacts)):
+        desk.save = count_stopped_saves(
+            desk.save, lambda store=store: store.attempts, outcome, saving
+        )
+    on_screen: list[str] = []
     says: list[str] = []
     free: Terms = set()
     topic: set[str] = set()
@@ -1344,11 +1431,13 @@ async def play_dialog(
     async with AgentSession(llm=model, conn_options=limits) as session:
         await session.start(agent, record=False)
         for number, turn in enumerate(dialog.turns, 1):
+            on_screen = [*cards] or on_screen
             cards.clear()
+            corrected.clear()
+            found.clear()
             budgets |= spoken_amounts(turn.says)
             says.append(turn.says)
             saved_before, contacts_before = len(drives.drives), len(contacts.requests)
-            attempts_before = drives.attempts + contacts.attempts
             errors_before = len(outcome.model_errors)
             if turn.presses:
                 items = await press_button(agent, turn.presses, ids[turn.says])
@@ -1360,9 +1449,6 @@ async def play_dialog(
                 item for item in items if item.type == "message" and item.role == "assistant"
             ]
             reply = " ".join(item.text_content or "" for item in messages)
-            tried = sum(call.name in ("save_drive", "save_contact") for call in calls)
-            allowed = drives.attempts + contacts.attempts - attempts_before
-            outcome.stopped_saves += tried - allowed
             searches = [
                 json.loads(call.arguments) | {"show_others": None}
                 for call in calls
@@ -1373,15 +1459,18 @@ async def play_dialog(
                             if search.get(name)}  # fmt: skip
             outcome.lines += [f"    klient: {turn.says}"]
             outcome.lines += [f"      {call.name} {call.arguments}" for call in calls]
-            outcome.lines += [f"      {CHECKED_TERM} {to_json(term)}" for term in own_terms(items)]
+            own = own_terms(items)
+            own += [term for term in found if term not in own]
+            outcome.lines += [f"      {CHECKED_TERM} {to_json(term)}" for term in own]
             outcome.lines += [f"    agent:  {reply}"]
             outcome.problems += [
                 f"tura {number}: {problem}"
                 for problem in check_turn(
-                    turn, reply, searches, cards, stock, shown_from_list(items)
+                    turn, reply, searches, cards, stock, shown_from_list(items), on_screen
                 )
             ]
-            checks = checked_terms(items)
+            checks = checked_terms(items, corrected)
+            checks += [term for term in own if term not in checks]
             for used in checks:
                 used["car"] = names.get(used.pop("car_id"))
                 used["phone"] = re.sub(r"\D", "", used.get("phone") or "")
