@@ -909,6 +909,8 @@ def swap_agent(cars):
         ("o tej samej godzinie, ale we wtorek?", "2027-01-05", 10, "5 stycznia o 10:00 jest wolne"),
         ("tego samego dnia, ale o 14?", "2027-01-04", 14, "4 stycznia o 14:00 jest wolne"),
         ("też wtedy?", "2027-01-04", 10, "4 stycznia o 10:00 jest wolne"),
+        ("o tej godzinie jest dostępny?", "2027-01-04", 10, "4 stycznia o 10:00 jest wolne"),
+        ("w tym terminie?", "2027-01-04", 10, "4 stycznia o 10:00 jest wolne"),
     ],
 )
 def test_other_car_in_the_same_term_is_checked_at_once(monkeypatch, cars, says, day, hour, answer):
@@ -1249,6 +1251,52 @@ def test_yes_after_a_side_question_saves_the_drive_once(monkeypatch, cars, asks)
 
     assert replies[2].startswith("Jazda zapisana: ")
     assert (len(drives.drives), contacts.requests) == (1, {})
+
+
+@pytest.mark.parametrize("asks", [[], [("A czy ma hak?", "Nie mam informacji o haku.")]])
+def test_agreed_drive_is_saved_even_when_the_model_checks_it_again(monkeypatch, cars, asks):
+    agent, drives = booking_agent(cars)
+
+    replies = talk(
+        monkeypatch,
+        agent,
+        CHECK_DRIVE,
+        *asks,
+        ("Tak, zapiszcie tę jazdę.", tool_call_chunk("check_drive", **DRIVE)),
+    )
+
+    assert replies[-1].startswith("Jazda zapisana: ")
+    assert len(drives.drives) == 1
+
+
+@pytest.mark.parametrize(
+    ("says", "changed"),
+    [
+        ("Tak, zapiszcie tę jazdę.", {"name": "Ola"}),
+        ("Tak, zapiszcie tę jazdę.", {"phone": "601234046"}),
+        ("A czy to auto ma hak?", {}),
+        ("Nie, jeszcze nie zapisujcie.", {}),
+        ("Tak, ale o jedenastej.", {"hour": 11}),
+    ],
+)
+def test_second_check_without_consent_to_the_same_data_saves_nothing(
+    monkeypatch, cars, says, changed
+):
+    agent, drives = booking_agent(cars)
+    again = tool_call_chunk("check_drive", **{**DRIVE, **changed})
+
+    talk(monkeypatch, agent, CHECK_DRIVE, (says, again, "Dobrze."))
+
+    assert drives.drives == []
+
+
+def test_second_check_without_an_answer_reads_the_summary_again(monkeypatch, cars):
+    agent, _ = booking_agent(cars)
+    again = tool_call_chunk("check_drive", **DRIVE)
+
+    replies = talk(monkeypatch, agent, CHECK_DRIVE, ("A czy to auto ma hak?", again, "Dobrze."))
+
+    assert "Podsumowuję: " in replies[1]
 
 
 @pytest.mark.parametrize(

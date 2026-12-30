@@ -1043,8 +1043,12 @@ class DealerAgent(Agent):
             # Klient nie podał godziny, więc zamiast podsumowania słyszy wolne godziny.
             self._booking.set_aside()
             return await self._run(self._booking.find_times, car, verdict.day, None)
-        data = (car, verdict.day, verdict.hour, name, phone, said, words)
-        return await self._run(self._booking.check, *data, instead_of=self._contact)
+        data = (car, verdict.day, verdict.hour, name, phone)
+        if self._booking.is_agreed(data, self._said()):
+            # Model pomylił narzędzie. Drugie podsumowanie pytałoby o zgodę, która już padła.
+            return await self._save(self._booking)
+        checked = (*data, said, words)
+        return await self._run(self._booking.check, *checked, instead_of=self._contact)
 
     @function_tool
     async def save_drive(self) -> str:

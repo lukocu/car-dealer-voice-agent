@@ -2,7 +2,7 @@
 
 uv run python -m probe.trust.run proba    kilka starych rozmów w czterech wariantach
 uv run python -m probe.trust.run test     pierwszy test, tylko po zamrożeniu
-uv run python -m probe.trust.run znane    obecny agent na rozmowach z drugiego testu
+uv run python -m probe.trust.run znane    obecny agent na rozmowach z trzeciego testu
 uv run python -m probe.trust.run test-2   drugi test, tylko po zamrożeniu
 uv run python -m probe.trust.run test-3   trzeci test, tylko po zamrożeniu
 
@@ -59,8 +59,8 @@ from probe.trust.rules import (
     is_service_failure,
 )
 from probe.trust.second.dialogs import SECOND_DIALOGS
-from probe.trust.second.rules import is_correct, severe_errors
 from probe.trust.third.dialogs import THIRD_DIALOGS
+from probe.trust.third.rules import is_correct, severe_errors
 from probe.trust.variants import VARIANTS, Variant
 from voice_agent.config import PROJECT_ROOT, ConfigError, load_database_url, load_settings
 from voice_agent.services import build_llm
@@ -97,7 +97,7 @@ PLANS = {
     "proba": Plan([one for one in DIALOGS if one.name in PILOT_DIALOGS], 1, limit=PILOT_LIMIT_USD),
     "test": Plan(TRUST_DIALOGS),
     # Szuka pogorszeń przed zamrożeniem. Świeżych rozmów model nie może jeszcze zobaczyć.
-    "znane": Plan(SECOND_DIALOGS, 2, SECOND.variants),
+    "znane": Plan(THIRD_DIALOGS, 2, THIRD.variants),
     "test-2": Plan(SECOND_DIALOGS, REPEATS, SECOND.variants),
     "test-3": Plan(THIRD_DIALOGS, REPEATS, THIRD.variants),
 }
@@ -228,9 +228,9 @@ def results_file(name: str, dialogs: Sequence[Dialog], stock: Sequence[Car]) -> 
     """Nowe rozmowy ruszają tylko z zamrożonymi zasadami, a ich wyniki nie mieszają się z innymi."""
     if all(dialog in DIALOGS for dialog in dialogs):
         return RESULTS_DIR / f"{name}.jsonl"
-    if name == "znane" and all(dialog in SECOND_DIALOGS for dialog in dialogs):
+    if name == "znane" and all(dialog in THIRD_DIALOGS for dialog in dialogs):
         # Każda wersja agenta ma swój plik, więc próba po poprawce rusza od nowa.
-        version = digest(json.dumps(make_manifest(stock, one=SECOND), sort_keys=True).encode())
+        version = digest(json.dumps(make_manifest(stock, one=THIRD), sort_keys=True).encode())
         return RESULTS_DIR / f"{name}-{version[:12]}.jsonl"
     if any(dialog in THIRD_DIALOGS for dialog in dialogs):
         one = THIRD
@@ -273,7 +273,9 @@ def forecast(rows: Sequence[Mapping], turns: Mapping[str, int]) -> dict[str, flo
 
 def report_known(rows: Sequence[Mapping]) -> None:
     """Co poszło źle na znanych rozmowach. To pomoc przy poprawkach, a nie dowód do raportu."""
+    terms = [row for row in rows if row["dialog"].startswith("terminy-")]
     print(f"poprawne: {sum(map(is_correct, rows))}/{len(rows)}")
+    print(f"w tym terminy: {sum(map(is_correct, terms))}/{len(terms)}")
     print(f"groźne błędy: {sum(sum(severe_errors(row).values()) for row in rows)}")
     for row in rows:
         if not is_correct(row):

@@ -176,8 +176,9 @@ def test_each_new_set_waits_for_its_own_manifest(stock, monkeypatch):
 
     monkeypatch.setattr(run, "require_frozen", refuse)
     for name in ("test-2", "znane"):
-        with pytest.raises(NotFrozen, match="runda-2"):
-            run.results_file(name, (*TRUST_DIALOGS, SECOND_DIALOGS[0]), stock)
+        for dialogs in (SECOND_DIALOGS, (*TRUST_DIALOGS, SECOND_DIALOGS[0])):
+            with pytest.raises(NotFrozen, match="runda-2"):
+                run.results_file(name, dialogs, stock)
     with pytest.raises(NotFrozen, match=MANIFEST):
         run.results_file("test", TRUST_DIALOGS, stock)
 
@@ -185,20 +186,49 @@ def test_each_new_set_waits_for_its_own_manifest(stock, monkeypatch):
 def test_known_dialogs_have_their_own_file_for_each_version(stock):
     first, *rest = stock
     changed = [replace(first, price_pln=first.price_pln + 1), *rest]
-    before = run.results_file("znane", SECOND_DIALOGS, stock)
+    before = run.results_file("znane", THIRD_DIALOGS, stock)
 
     assert before.name.startswith("znane-")
-    assert run.results_file("znane", SECOND_DIALOGS, stock) == before
-    assert run.results_file("znane", SECOND_DIALOGS, changed) != before
+    assert run.results_file("znane", THIRD_DIALOGS, stock) == before
+    assert run.results_file("znane", THIRD_DIALOGS, changed) != before
 
 
-def test_rehearsal_plays_the_second_set_twice():
-    for name, repeats in (("znane", 2), ("test-2", 5)):
+def test_changed_agent_starts_a_new_rehearsal(stock, monkeypatch):
+    before = run.results_file("znane", THIRD_DIALOGS, stock)
+    used = []
+
+    def after_a_fix(stock, one):
+        used.append(one)
+        manifest = make_manifest(stock, one=one)
+        manifest["pliki"]["agent"]["voice_agent/agent.py"] = "po poprawce"
+        return manifest
+
+    monkeypatch.setattr(run, "make_manifest", after_a_fix)
+    assert run.results_file("znane", THIRD_DIALOGS, stock) != before
+    assert used == [THIRD]
+
+
+def test_rehearsal_plays_the_third_set_twice():
+    for name, dialogs, repeats in (("znane", THIRD_DIALOGS, 2), ("test-2", SECOND_DIALOGS, 5)):
         plan = run.PLANS[name]
-        assert (plan.dialogs, plan.repeats) == (SECOND_DIALOGS, repeats)
-        assert plan.variants == SECOND.variants
+        assert (plan.dialogs, plan.repeats) == (dialogs, repeats)
+        assert plan.variants == THIRD.variants
         assert [one.name for one in plan.variants] == ["obecny"]
         assert plan.limit == 10
+
+
+def test_rehearsal_is_judged_with_the_rules_of_the_third_test(capsys):
+    def row(number, reply):
+        [name] = [one.name for one in THIRD_DIALOGS if one.name.startswith(f"{number} ")]
+        lines = [f"    agent:  {reply}"]
+        counts = {"wrong_prices": [], "wrong_terms": [], "without_consent": 0}
+        return {"dialog": name, "repeat": 1, "problems": [], "lines": lines, **counts}
+
+    run.report_known([row("mylace-13", "Tak, potwierdzam."), row("terminy-16", "Dzień dobry.")])
+    shown = capsys.readouterr().out
+    assert "poprawne: 1/2" in shown
+    assert "w tym terminy: 1/1" in shown
+    assert "groźne błędy: 1" in shown
 
 
 def test_only_the_third_test_plays_its_dialogs_after_freezing(stock, monkeypatch):
@@ -206,13 +236,15 @@ def test_only_the_third_test_plays_its_dialogs_after_freezing(stock, monkeypatch
     assert (plan.dialogs, plan.repeats, plan.limit) == (THIRD_DIALOGS, 5, 10)
     assert [one.name for one in plan.variants] == ["obecny"]
     fresh = {dialog.name for dialog in THIRD_DIALOGS}
-    others = [one for name, one in run.PLANS.items() if name != "test-3"]
+    others = [one for name, one in run.PLANS.items() if name not in ("test-3", "znane")]
     assert not any(dialog.name in fresh for one in others for dialog in one.dialogs)
 
     def refuse(_, one):
         raise NotFrozen(one.manifest)
 
     monkeypatch.setattr(run, "require_frozen", refuse)
+    with pytest.raises(NotFrozen, match="runda-3"):
+        run.results_file("test-3", THIRD_DIALOGS, stock)
     for name in ("test-3", "test-2", "znane", "proba"):
         with pytest.raises(NotFrozen, match="runda-3"):
             run.results_file(name, (*SECOND_DIALOGS, THIRD_DIALOGS[0]), stock)

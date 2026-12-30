@@ -200,11 +200,17 @@ TODAY_OR = re.compile(
 RATHER_TODAY = re.compile(
     r"(?<!\w)(?:najlepiej|najchetniej|wolal\w*|moze|jednak)(?: jeszcze)? dzis"
 )
-# Klient przenosi termin na inne auto: „w tym samym terminie”, „też wtedy”.
+# Klient przenosi termin na inne auto: „w tym samym terminie”, „o tej godzinie”, „też wtedy”.
 SAME = r"(?:t(?:en|ym|ego|a|ej|e) sam\w*|identyczn\w+)"
+# Bez słowa „sam” liczy się tylko przyimek. „O tej godzinie nie mogę” to odmowa.
+THIS_TERM = (
+    r"(?:o tej (?:godzinie|porze)|na te godzine|(?:w tym|na ten) (?:termin\w*|dzien|dniu)|"
+    r"w ten dzien|tego dnia)(?!,? (?:\w+ ){0,2}nie(?!\w))"
+)
 SAME_TERM = re.compile(
     rf"(?<!\w)(?<!nie )(?<!nie w )(?<!nie o )(?<!nie na )"
     rf"(?:{SAME} (?:termin|godzin|dni|dzien|por)\w*|"
+    rf"{THIS_TERM}|"
     r"(?:tez|takze|rowniez) (?:na )?wtedy|wtedy (?:tez|takze|rowniez)|"
     r"termin\w* (?:bez zmian|zosta\w+|ten sam))(?!\w)"
 )

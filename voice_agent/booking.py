@@ -270,6 +270,19 @@ class Booking:
             f"zmian: {_same_data(pending)}. W innym razie: "
         )
 
+    def is_agreed(self, checked: tuple[Any, ...], said: Sequence[Said]) -> bool:
+        """Czy klient zgodził się już na dokładnie te dane: auto, dzień, godzinę, imię i numer."""
+        pending = self._pending
+        if pending is None or self._rejected:
+            return False
+        car, day, hour, name, phone = checked
+        try:
+            same = parse_details(car.id, name, phone, self.with_right_year(day), hour)
+        except ValueError:
+            return False
+        answer = CONSENT.read_answer(pending.data, said[pending.said_before :])
+        return same == pending.details and answer is Answer.YES
+
     def check(
         self,
         car: Car,
