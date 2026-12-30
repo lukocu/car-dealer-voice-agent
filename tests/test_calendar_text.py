@@ -3,7 +3,13 @@ from datetime import date
 import pytest
 
 from app.calendar_rules import EASTER_OFFSETS, FIXED_HOLIDAYS, is_holiday, next_holiday
-from voice_agent.calendar_text import HOLIDAY_NAMES, find_client_term, find_dates, fold
+from voice_agent.calendar_text import (
+    HOLIDAY_NAMES,
+    find_client_term,
+    find_dates,
+    find_same_term,
+    fold,
+)
 
 SATURDAY = date(2027, 1, 2)
 
@@ -70,6 +76,42 @@ def test_one_certain_term_is_read(says, day, hour):
 )
 def test_uncertain_term_is_left_to_the_model(says):
     assert find_client_term(says, SATURDAY) is None
+
+
+@pytest.mark.parametrize(
+    ("says", "today", "term"),
+    [
+        ("Jazda dzisiaj", SATURDAY, (SATURDAY, None)),
+        ("Dziś o piętnastej", SATURDAY, (SATURDAY, 15)),
+        ("Dzisiaj, w sobotę", SATURDAY, (SATURDAY, None)),
+        ("Chcę dziś umówić jazdę na piątek", SATURDAY, (date(2027, 1, 8), None)),
+        ("Czy dzisiaj mogę się przejechać", date(2026, 12, 31), (date(2026, 12, 31), None)),
+        ("Dziś dzwonię, a jazda 2 stycznia", date(2026, 12, 31), (SATURDAY, None)),
+        ("Dziś albo jutro", SATURDAY, None),
+        ("Jutro lub dziś", SATURDAY, None),
+        ("Od dzisiaj", SATURDAY, None),
+        ("Nie dzisiaj", SATURDAY, None),
+    ],
+)
+def test_today_is_read_unless_another_day_is_said(says, today, term):
+    assert find_client_term(says, today) == term
+
+
+@pytest.mark.parametrize(
+    ("says", "term"),
+    [
+        ("Nie Honda, tylko Fiat, w tym samym terminie", (date(2027, 1, 7), 12)),
+        ("Ten sam termin, ale o trzeciej", (date(2027, 1, 7), 15)),
+        ("O tej samej godzinie, tylko w piątek", (date(2027, 1, 8), 12)),
+        ("Ten sam termin albo piątek lub sobota", None),
+        ("Tego samego dnia, ale nie o 12", None),
+        ("Nie w tym samym terminie", None),
+        ("A Fiat Freemont?", None),
+        ("Fiat w piątek", None),
+    ],
+)
+def test_same_term_changes_only_the_said_part(says, term):
+    assert find_same_term(says, SATURDAY, (date(2027, 1, 7), 12)) == term
 
 
 def test_every_named_holiday_comes_from_the_calendar():

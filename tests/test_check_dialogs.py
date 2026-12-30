@@ -137,5 +137,9 @@ def test_earliest_day_is_a_rule_but_a_closed_day_is_still_not_free():
     rule = "Jazdę można umówić najwcześniej na jutro."
 
     assert find_wrong_terms(rule, ["Mogę dzisiaj?"], set()) == []
+    first_open = (
+        "Jazdę można umówić najwcześniej na poniedziałek 4 stycznia. Wolne jest wtedy o 9:00."
+    )
+    assert find_wrong_terms(first_open, ["Mogę dzisiaj?"], {(date(2027, 1, 4), 9)}) == []
     for wrong in ("Jutro jest wolne.", "Jazdę można umówić na jutro.", f"{rule[:-1]} o 12:00."):
         assert find_wrong_terms(wrong, ["Mogę dzisiaj?"], set())

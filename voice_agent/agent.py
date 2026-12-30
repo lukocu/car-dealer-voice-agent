@@ -1,8 +1,16 @@
 import asyncio
 import json
 import re
-from collections.abc import AsyncIterable, AsyncIterator, Callable, Iterable, Sequence
-from datetime import datetime
+from collections.abc import (
+    AsyncIterable,
+    AsyncIterator,
+    Callable,
+    Collection,
+    Iterable,
+    Mapping,
+    Sequence,
+)
+from datetime import date, datetime
 from typing import Any, Literal
 
 from livekit.agents import (
@@ -36,7 +44,7 @@ from voice_agent.booking import (
     DriveView,
     agrees_without_data,
 )
-from voice_agent.calendar_text import find_client_term, fold
+from voice_agent.calendar_text import TODAY, find_client_term, find_same_term, fold
 from voice_agent.client_data import has_whole_phone
 from voice_agent.consent import HINT, SAY, Said
 from voice_agent.contact import (
@@ -59,6 +67,7 @@ from voice_agent.price_guard import (
     guard_prices,
     last_car,
     mention_every_car,
+    named_cars,
     spoken_amounts,
 )
 from voice_agent.prompt import (
@@ -130,9 +139,15 @@ ONE_CAR_HINT = (
     "nie pytaj, czy umówić jazdę. Wtedy, jeśli znasz dzień, od razu użyj find_drive_times, a jeśli "
     "nie, zapytaj o dzień."
 )
-# Klient prosi o jazdę: „umówmy”, „chcę się przejechać”. „Umowa” to co innego.
+# Klient prosi o jazdę: „umówmy”, „przejechałbym się”. „Umowa” i „przejechał 90 tysięcy” to nie to.
 ASKS_FOR_DRIVE = re.compile(
-    r"(?<!\w)(?:jazd|przejech(?!al)|przejazd|przetest|umow(?!a|e|y)|umaw|rezerw|zarezerw|termin)"
+    r"(?<!\w)(?:jazd|przejech(?!al)|przejechal(?:a|i|y)?by|przejazd|przetest|umow(?!a|e|y)|umaw|"
+    r"rezerw|zarezerw|termin|w ruchu(?!\w)|poprowadzi|wyprobowa|za kierownic)"
+)
+# Przy jednym aucie sam dzień wystarczy za prośbę o jazdę, chyba że klient mówi o czymś takim.
+NOT_ABOUT_DRIVE = re.compile(
+    r"(?<!\w)(?:kupi|kupn|kupow|zakup|odbi[oe]r|odebra|dostaw|dostarcz|przywiez|dowiez|"
+    r"otwar|otwier|czynn|zamyka|zamkni|pracuje|do ktorej|od ktorej|urodzin|imienin)"
 )
 CHECKED_TERM = "sprawdzony_termin"
 # „Kto umówił się na poniedziałek?” to pytanie o innego klienta, a nie prośba o jazdę.
@@ -245,6 +260,48 @@ def just_found(chat_ctx: llm.ChatContext) -> list[int]:
     except ValueError:
         return []
     return [car["id"] for car in answer.get("auta", ())] if isinstance(answer, dict) else []
+
+
+def talked_about(chat_ctx: llm.ChatContext, cars: Mapping[int, Car]) -> Collection[int]:
+    """Pola id aut, o których klient teraz mówi. Puste, gdy to auto nie jest jeszcze znane.
+
+    Liczy się nazwa od klienta, a nie auto z ostatniego narzędzia, bo model AI bywa przy starym.
+    """
+    chosen: int | None = None
+    for item in reversed(chat_ctx.items):
+        if item.type in ("function_call", "function_call_output"):
+            if chosen is None:
+                used = used_cars(item)
+                if len(used) > 1:
+                    return ()
+                chosen = next(iter(used), None)
+            continue
+        if item.type != "message" or item.role not in ("user", "assistant"):
+            continue
+        text = item.text_content or ""
+        named = [{car.id for car in same} for same in named_cars(text, cars.values())]
+        if not named:
+            continue
+        if item.role == "user" and all(same == named[0] for same in named):
+            is_other = not named[0] and not find_offer_names(text)
+            if chosen is not None and (chosen in named[0] or is_other):
+                return (chosen,)
+            return named[0]
+        return named[-1] if chosen is None else (chosen,)
+    return () if chosen is None else (chosen,)
+
+
+def used_cars(item: llm.FunctionCall | llm.FunctionCallOutput) -> set[int]:
+    """Auta z użycia narzędzia albo z jego wyniku."""
+    try:
+        data = json.loads(item.arguments if item.type == "function_call" else item.output)
+    except ValueError:
+        return set()
+    if not isinstance(data, dict):
+        return set()
+    if item.type == "function_call":
+        return {data["car_id"]} if isinstance(data.get("car_id"), int) else set()
+    return {car["id"] for car in (*data.get("auta", ()), data.get("auto")) if car}
 
 
 def without_unheard_note(chat_ctx: llm.ChatContext) -> llm.ChatContext:
@@ -549,6 +606,7 @@ class DealerAgent(Agent):
         gave_up = booking.notice_refusal(said) and not mentions_contact(said[-1].text)
         self._show_details()
         budgets = set(self._budgets)
+        current = talked_about(chat_ctx, self._cars)
         previous: tuple[Car, ...] | None = None
         for message in reversed(chat_ctx.messages()):
             text = message.text_content or ""
@@ -582,6 +640,7 @@ class DealerAgent(Agent):
         terms = known_terms(
             *(self._clock(), says, booking.free, booking.agreed, booking.asked_hours),
             *(booking.can_say_saved, contact.can_say_saved and not booking.question),
+            *(self._cars.values(), current),
         )
         after_all = AFTER_REFUSAL if gave_up else TERM_QUESTION
         question = booking.question or contact.question or after_all
@@ -891,9 +950,7 @@ class DealerAgent(Agent):
         latest = words[-1] if words else ""
         if len(find_offer_names(latest)) > 1 or ASKS_WHO.search(fold(latest)):
             return {}
-        term = None
-        if ASKS_FOR_DRIVE.search(fold(asked)):
-            term = find_client_term(asked, self._clock().astimezone(TIMEZONE).date())
+        term = self._asked_term(car, asked, words)
         if term is None:
             swap = self._booking.swap_car(car)
             return {HINT: swap + ONE_CAR_HINT} if swap else {}
@@ -908,6 +965,26 @@ class DealerAgent(Agent):
         checked = {"car_id": car.id, "day": day.isoformat(), "hour": hour}
         times = await self._step(self._booking.find_times, car, day.isoformat(), hour)
         return times | {CHECKED_TERM: checked}
+
+    def _asked_term(
+        self, car: Car, asked: str, words: Sequence[str]
+    ) -> tuple[date, int | None] | None:
+        """Dzień i godzina, które warto od razu sprawdzić dla auta. Nic, gdy to nie o jeździe."""
+        today = self._clock().astimezone(TIMEZONE).date()
+        last = self._booking.term_of_other_car(car)
+        if last and (same := find_same_term(asked, today, last)):
+            return same
+        term = find_client_term(asked, today)
+        if term is None:
+            return None
+        if term[0] == today:
+            # „Szukam dzisiaj Golfa” to nie prośba o jazdę, nawet gdy padła chwilę później.
+            says = [fold(one) for one in words[-2:]]
+            return term if any(TODAY.search(o) and ASKS_FOR_DRIVE.search(o) for o in says) else None
+        folded = fold(asked)
+        return (
+            None if NOT_ABOUT_DRIVE.search(folded) and not ASKS_FOR_DRIVE.search(folded) else term
+        )
 
     async def _run(self, *step: Any, instead_of: Booking | ContactDesk | None = None) -> str:
         return to_json(await self._step(*step, instead_of=instead_of))

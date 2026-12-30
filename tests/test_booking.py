@@ -353,7 +353,7 @@ def test_other_answers_to_questions_are_left_to_the_model(question, answer):
             None,
             ["W niedzielę 10 stycznia salon", "w poniedziałek 11 stycznia o 9:00, 13:00"],
         ),
-        ("2027-01-02", None, ["najwcześniej na jutro", "w poniedziałek 4 stycznia"]),
+        ("2027-01-02", None, ["najwcześniej na poniedziałek 4 stycznia. Wolne jest wtedy o 9:00"]),
         ("2027-01-20", None, ["dwa tygodnie", "w sobotę 16 stycznia o 9:00, 11:00 i 12:00"]),
     ],
 )
@@ -366,7 +366,8 @@ def test_unavailable_term_gives_the_reason_and_the_nearest_one(
 
     assert HINT not in answer
     assert answer[SAY].endswith("Czy któraś pasuje?")
-    assert answer[ALL_HOURS].split(":")[0] in answer[SAY]
+    # „W poniedziałek 4 stycznia” albo „na poniedziałek 4 stycznia”.
+    assert answer[ALL_HOURS].split(":")[0].partition(" ")[2] in answer[SAY]
     for part in parts:
         assert part in answer[SAY]
     if hour is not None:
@@ -397,6 +398,44 @@ def test_car_without_any_free_hour_leads_to_another_car(booking, monkeypatch, ca
     answer = booking.find_times(cars[0], "2027-01-10", None)
 
     assert answer[SAY].endswith("to auto nie ma wolnych godzin. Czy poszukać innego auta?")
+
+
+@pytest.mark.parametrize(
+    ("today", "answer"),
+    [
+        # W poniedziałek jutro jest zwykły dzień.
+        ((2027, 1, 4), "najwcześniej na jutro. Najbliższe wolne godziny są we wtorek 5 stycznia o"),
+        # We wtorek jutro jest święto Trzech Króli.
+        ((2027, 1, 5), "najwcześniej na czwartek 7 stycznia. Wolne jest wtedy o"),
+        # W sylwestra pierwszy otwarty dzień jest już w nowym roku.
+        ((2026, 12, 31), "najwcześniej na sobotę 2 stycznia. Wolne jest wtedy o"),
+    ],
+)
+def test_today_gives_the_first_open_day(drives, cars, today, answer):
+    booking = Booking(drives, lambda: datetime(*today, 10, tzinfo=TIMEZONE))
+
+    assert answer in booking.find_times(cars[0], str(date(*today)), None)[SAY]
+
+
+def test_first_open_day_without_free_hours_gives_the_next_one(booking, drives, cars):
+    drives.drives = [drive(cars[0].id, hour) for hour in range(9, 17)]
+
+    answer = booking.find_times(cars[0], "2027-01-02", None)[SAY]
+
+    assert (
+        "najwcześniej na poniedziałek 4 stycznia. Najbliższe wolne godziny są we wtorek" in answer
+    )
+
+
+def test_last_term_is_kept_for_another_car_until_the_summary(booking, cars):
+    booking.find_times(cars[0], "2027-01-04", 10)
+
+    assert booking.term_of_other_car(cars[0]) is None
+    assert booking.term_of_other_car(cars[1]) == (MONDAY, 10)
+
+    # Po podsumowaniu zmiana auta wymaga nowej zgody, więc prowadzi ją check_drive.
+    booking.check(cars[0], **DETAILS, said_before=0)
+    assert booking.term_of_other_car(cars[1]) is None
 
 
 def test_term_taken_before_consent_is_not_saved(booking, drives, cars):

@@ -13,6 +13,7 @@ from app.calendar_rules import (
     day_problem,
     free_hours,
     nearest_free_day,
+    next_open_day,
     opening_hours,
     propose_hours,
 )
@@ -49,11 +50,12 @@ CONSENT = Consent(
 
 # Dzień w zdaniu mówi klientowi, jak agent go zrozumiał.
 DAY_PROBLEMS = {
-    DayProblem.TOO_SOON: "Jazdę można umówić najwcześniej na jutro.",
+    DayProblem.TOO_SOON: "Jazdę można umówić najwcześniej na {}.",
     DayProblem.TOO_LATE: "Jazdę można umówić najdalej na dwa tygodnie naprzód.",
     DayProblem.SUNDAY: "{} salon jest zamknięty.",
     DayProblem.HOLIDAY: "{} jest święto i salon jest zamknięty.",
 }
+TOMORROW = "jutro"
 DATABASE_ERROR = (
     "Kalendarz jazd chwilowo nie działa, więc jazda nie została zapisana. "
     "Proszę spróbować ponownie za chwilę."
@@ -147,8 +149,11 @@ class Booking:
         # Przycisk na karcie zaczął umawianie, a klient nie podał jeszcze dnia.
         self._waiting_for_day = False
         # Terminy, które agent może podać: wolne godziny dnia, a osobno te już umawiane.
-        self.free: dict[date, frozenset[int]] = {}
-        self.agreed: set[tuple[date, int]] = set()
+        # Pierwszy jest id auta, bo godzina wolna dla jednego auta bywa zajęta dla innego.
+        self.free: dict[tuple[int, date], frozenset[int]] = {}
+        self.agreed: set[tuple[int, date, int]] = set()
+        # Id auta, dzień i godzina, o które klient pytał ostatnio.
+        self.last_term: tuple[int, date, int | None] | None = None
         # O te godziny pytał klient, więc agent może o nich wspomnieć, ale nie jako o wolnych.
         self.asked_hours: set[int] = set()
 
@@ -201,6 +206,7 @@ class Booking:
             wanted = parse_day(self._with_right_year(day))
         except ValueError as error:
             return hint(str(error))
+        self.last_term = (car.id, wanted, hour)
         try:
             free = self._free_hours(car, wanted)
             if hour is None and free:
@@ -232,6 +238,12 @@ class Booking:
             return self._other_times(car, wanted, hour, free)
         except DrivesUnavailable:
             return {SAY: DATABASE_ERROR}
+
+    def term_of_other_car(self, car: Car) -> tuple[date, int | None] | None:
+        """Ostatni termin innego auta. Po podsumowaniu zmianę auta prowadzi `swap_car`."""
+        if self._pending or self.last_term is None or self.last_term[0] == car.id:
+            return None
+        return self.last_term[1:]
 
     def swap_car(self, car: Car) -> str | None:
         """Wskazówka, gdy po podsumowaniu jazdy klient wybiera inne auto i nie podaje terminu."""
@@ -266,6 +278,7 @@ class Booking:
             wanted = parse_term(self._with_right_year(day), hour)
         except ValueError as error:
             return hint(str(error))
+        self.last_term = (car.id, wanted, hour)
         try:
             free = self._free_hours(car, wanted)
             if hour not in free:
@@ -277,7 +290,7 @@ class Booking:
         details = parse_details(car.id, name, phone, str(wanted), hour)
         self._pending = Pending(car, details, said_before)
         self._contact_known = True
-        self.agreed.add((details.day, hour))
+        self.agreed.add((car.id, details.day, hour))
         return {SAY: self._pending.summary}
 
     def unheard_summary(self, said: Sequence[Said]) -> str | None:
@@ -383,13 +396,13 @@ class Booking:
         now = self._clock()
         self._taken = self._drives.taken(*bookable_range(now))
         free = free_hours(day, car.id, self._taken, now)
-        self.free[day] = frozenset(free)
+        self.free[car.id, day] = frozenset(free)
         return free
 
     def _lost_term(self, pending: Pending) -> dict[str, Any]:
         """Ktoś zajął termin między podsumowaniem a zapisem."""
         day, hour = pending.details.day, pending.details.hour
-        self.agreed.discard((day, hour))
+        self.agreed.discard((pending.car.id, day, hour))
         try:
             free = self._free_hours(pending.car, day)
         except DrivesUnavailable:
@@ -411,7 +424,10 @@ class Booking:
         else:
             problem = day_problem(day, now)
             why = DAY_PROBLEMS[problem] if problem else "{} to auto nie ma już wolnych godzin."
-            reason = reason or why.format(sentence(day_text(day)))
+            first_open = next_open_day(now)
+            is_too_soon = not reason and problem is DayProblem.TOO_SOON
+            named = _first_day_text(first_open, now) if is_too_soon else sentence(day_text(day))
+            reason = reason or why.format(named)
             other = nearest_free_day(day, car.id, self._taken, now)
             if other is None:
                 return {
@@ -419,13 +435,28 @@ class Booking:
                     "Czy poszukać innego auta?"
                 }
             day, free = other, free_hours(other, car.id, self._taken, now)
-            self.free[day] = frozenset(free)
+            self.free[car.id, day] = frozenset(free)
+            if is_too_soon and day == first_open and named != TOMORROW:
+                # Ten dzień padł już w zdaniu wyżej.
+                hours = hours_text(propose_hours(free, hour))
+                fits = "Czy pasuje?" if len(free) == 1 else "Czy któraś pasuje?"
+                return {
+                    SAY: f"{reason} Wolne jest wtedy o {hours}. {fits}",
+                    ALL_HOURS: all_hours(day, free),
+                }
         proposed = f"{day_text(day)} o {hours_text(propose_hours(free, hour))}"
         if len(free) == 1:
             nearest = f"Najbliższa wolna godzina jest {proposed}. Czy pasuje?"
         else:
             nearest = f"Najbliższe wolne godziny są {proposed}. Czy któraś pasuje?"
         return {SAY: f"{reason} {nearest}", ALL_HOURS: all_hours(day, free)}
+
+
+def _first_day_text(day: date, now: datetime) -> str:
+    """„Jutro”, a gdy salon jest jutro zamknięty, najbliższy otwarty dzień."""
+    if day == bookable_range(now)[0]:
+        return TOMORROW
+    return day_text(day).partition(" ")[2]
 
 
 def _same_data(pending: Pending) -> str:

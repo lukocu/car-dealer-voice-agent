@@ -73,6 +73,8 @@ class Mention:
     start: int
     end: int
     cars: tuple[Car, ...]
+    # Auta samej marki, gdy znamy ich kilka, np. dwie Kie.
+    same_brand: tuple[Car, ...] = ()
 
 
 def find_mentions(text: str, cars: Iterable[Car]) -> list[Mention]:
@@ -97,8 +99,17 @@ def find_mentions(text: str, cars: Iterable[Car]) -> list[Mention]:
             same = tuple(car for car in cars if car.brand == brand)
             # „Kia” wystarczy, gdy znamy jedną Kię, ale „Toyota Corolla” to nie nasz Auris.
             other_model = re.match(r"[ \u00a0-]*[A-ZĄĆĘŁŃÓŚŹŻŠ0-9]", text[match.end() :])
-            found.append(Mention(*match.span(), same if len(same) == 1 and not other_model else ()))
+            same = () if other_model else same
+            found.append(Mention(*match.span(), same if len(same) == 1 else (), same))
     return sorted(found, key=lambda mention: mention.start)
+
+
+def named_cars(text: str, cars: Iterable[Car]) -> list[tuple[Car, ...]]:
+    """Dla każdej nazwy w zdaniu auta, które mogą nią być. Puste, gdy nie znamy żadnego."""
+    cars = list(cars)
+    named = [mention.cars or mention.same_brand for mention in find_mentions(text, cars)]
+    known = {(car.brand, car.model) for car in cars}
+    return named + [() for name in find_offer_names(text) if name not in known]
 
 
 # --- Kwoty ---

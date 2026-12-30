@@ -183,6 +183,21 @@ DAY_ALONE = re.compile(
     rf"(?<!\w)(?:(?P<big>{BIG_DAYS})(?!\w)|(?:na|dnia|{WEEKDAY}),? (?P<small>{SMALL_DAYS})"
     r"(?=\s*(?:$|[.,?!;]|o\s|na\s|godz)))"
 )
+# Strażnik terminów tego nie czyta, bo „Czy mogę dziś w czymś pomóc?” nie jest terminem.
+TODAY = re.compile(r"(?<!\w)dzis(?:iaj)?(?!\w)")
+# „Dziś albo jutro” to nie jest jeden dzień.
+TODAY_OR = re.compile(
+    rf"(?<!\w)(?:albo|lub|ewentualnie|(?:{WEEKDAY}|jutro|pojutrze),? czy)\s+(?:na\s+)?dzis|"
+    r"dzis(?:iaj)?,?\s+(?:albo|lub|czy|ewentualnie)(?!\w)"
+)
+# Klient przenosi termin na inne auto: „w tym samym terminie”, „też wtedy”.
+SAME = r"(?:t(?:en|ym|ego|a|ej|e) sam\w*|identyczn\w+)"
+SAME_TERM = re.compile(
+    rf"(?<!\w)(?<!nie )(?<!nie w )(?<!nie o )(?<!nie na )"
+    rf"(?:{SAME} (?:termin|godzin|dni|dzien|por)\w*|"
+    r"(?:tez|takze|rowniez) (?:na )?wtedy|wtedy (?:tez|takze|rowniez)|"
+    r"termin\w* (?:bez zmian|zosta\w+|ten sam))(?!\w)"
+)
 # Po takich słowach dzień nie jest pewny, więc rozmowę prowadzi model AI.
 SMALL_HOURS = {fold(ordinal(number, "ej")): number + 12 for number in range(1, 7)}
 ANY_HOUR = rf"(?:{HOUR}|(?:{'|'.join(SMALL_HOURS)})(?!\w))"
@@ -212,6 +227,10 @@ def find_client_term(text: str, today: date) -> tuple[date, int | None] | None:
     rest = re.sub(r"(?<!\w)srod(?:k|ow)\w*", ";", fold(text))
     if UNSURE.search(rest):
         return None
+    has_today = TODAY.search(rest) is not None
+    if TODAY_OR.search(rest) or re.search(rf"{AROUND}dzis", rest):
+        return None
+    rest = TODAY.sub(" ; ", rest)
     days: set[date | None] = set()
 
     def take(pattern: re.Pattern[str], read: Callable[[re.Match[str]], date | None]) -> None:
@@ -241,21 +260,58 @@ def find_client_term(text: str, today: date) -> tuple[date, int | None] | None:
     if not days and len(set(weekdays)) == 1:
         ahead = (weekdays[0] - today.weekday()) % 7
         # „W sobotę” powiedziane w sobotę może znaczyć dziś albo za tydzień.
-        days.add(today + timedelta(days=ahead) if ahead else None)
+        days.add(today + timedelta(days=ahead) if ahead or has_today else None)
+    if not days and not weekdays and has_today:
+        days.add(today)
     day = days.pop() if len(days) == 1 else None
     if day is None or day < today or any(number != day.weekday() for number in weekdays):
         return None
 
-    hours = find_hours(rest)
-    hours |= {read_hour(hour) for hour in HOUR_ALONE.findall(rest)}
-    hours |= {(SMALL_HOURS[word], 0) for word in SMALL_HOUR.findall(rest)}
+    hours = _client_hours(rest)
     if len(hours) > 1 or any(minutes for _, minutes in hours):
         return None
-    if not hours:
-        return day, None
-    hour = next(iter(hours))[0]
-    # „O 3” przy jeździe próbnej to piętnasta.
-    return day, hour + 12 if 0 < hour < 7 else hour
+    return day, _drive_hour(hours)
+
+
+def find_same_term(
+    text: str, today: date, last: tuple[date, int | None]
+) -> tuple[date, int | None] | None:
+    """Termin `last`, gdy klient się do niego odwołuje, ze zmianą, którą podał."""
+    folded = fold(text)
+    if not SAME_TERM.search(folded):
+        return None
+    rest = SAME_TERM.sub(" ; ", folded)
+    if new := find_client_term(rest, today):
+        return new[0], last[1] if new[1] is None else new[1]
+    hours = _client_hours(rest)
+    unclear = hours and (UNSURE.search(rest) or AROUND_HOUR.search(rest))
+    if unclear or len(hours) > 1 or any(minutes for _, minutes in hours) or _names_day(rest):
+        return None
+    return last[0], _drive_hour(hours) if hours else last[1]
+
+
+def _names_day(folded: str) -> bool:
+    """Czy pada jakikolwiek dzień, także taki, którego nie umiemy pewnie odczytać."""
+    patterns = (
+        DATE,
+        ISO_DATE,
+        RELATIVE,
+        TODAY,
+        DAY_ALONE,
+        UNREAD_DAY,
+        *map(re.compile, HOLIDAY_NAMES),
+    )
+    return bool(find_weekdays(folded)) or any(one.search(folded) for one in patterns)
+
+
+def _client_hours(rest: str) -> set[tuple[int, int]]:
+    hours = find_hours(rest) | {read_hour(hour) for hour in HOUR_ALONE.findall(rest)}
+    return hours | {(SMALL_HOURS[word], 0) for word in SMALL_HOUR.findall(rest)}
+
+
+def _drive_hour(hours: set[tuple[int, int]]) -> int | None:
+    """„O 3” przy jeździe próbnej to piętnasta."""
+    return next((hour + 12 if 0 < hour < 7 else hour for hour, _ in hours), None)
 
 
 def next_day(number: int, today: date) -> date:

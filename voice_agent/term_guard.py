@@ -20,6 +20,7 @@ from app.calendar_rules import (
     bookable_range,
     day_problem,
 )
+from app.cars import Car
 from voice_agent.booking import TERM_QUESTION, claims_saved
 from voice_agent.calendar_text import (
     HOUR,
@@ -32,6 +33,7 @@ from voice_agent.calendar_text import (
     read_hour,
 )
 from voice_agent.contact import NEW_OFFER, OFFER
+from voice_agent.price_guard import named_cars
 
 # Zdanie obiecuje wolny albo zapisany termin.
 PROMISE = re.compile(r"woln|dostepn|zapisa[nl]|umowi(?:on|lem|lam)|zarezerw|zaprasza|do zobaczenia")
@@ -42,6 +44,9 @@ REFUSAL = re.compile(
 
 # O czym jest „zapisana”. Bez tych słów zdanie może dotyczyć jazdy albo prośby.
 ABOUT_DRIVE = re.compile(r"(?<!\w)(?:jazd|termin|rezerw|umow)")
+# Zdanie mówi o wolnym terminie, a nie o już zapisanym.
+SAYS_FREE = re.compile(r"(?<!\w)(?:woln|dostepn)")
+ABOUT_SAVED = re.compile(r"zapisa[nl]|zapraszam|do zobaczenia")
 ABOUT_REQUEST = re.compile(r"(?<!\w)(?:prosb|kontakt|zglosz|wiadomosc|spraw[aey](?!\w))")
 # Obietnica dla klienta także w czasie przyszłym: „przekażę”, „oddzwonimy”.
 PASSED_ON = re.compile(
@@ -101,8 +106,9 @@ class KnownTerms:
     """Terminy, o których agent może mówić."""
 
     now: datetime
-    free: Mapping[date, Collection[int]] = field(default_factory=dict)
-    agreed: Collection[tuple[date, int]] = ()
+    # Wolne godziny i umówione terminy zaczynają się od id auta, dla którego je sprawdzono.
+    free: Mapping[tuple[int, date], Collection[int]] = field(default_factory=dict)
+    agreed: Collection[tuple[int, date, int]] = ()
     # To, o co pytał klient. Agent może to powtórzyć, ale nie obiecać.
     asked_hours: Collection[tuple[int, int]] = ()
     asked_days: Collection[date] = ()
@@ -110,6 +116,9 @@ class KnownTerms:
     can_say_saved: bool = False
     # Czy agent może powiedzieć, że prośba o kontakt jest zapisana.
     contact_saved: bool = False
+    cars: Collection[Car] = ()
+    # Id aut, o których klient teraz mówi. Dotyczy ich zdanie bez nazwy auta.
+    current: Collection[int] = ()
 
     @property
     def today(self) -> date:
@@ -164,17 +173,29 @@ def is_allowed(text: str, known: KnownTerms) -> bool:
     elif SUNDAY in weekdays and not refusal and not dates:
         return False
 
-    free = {(day, hour) for day, hours in known.free.items() for hour in hours}
-    free |= set(known.agreed)
-    for hour, minutes in find_hours(folded):
-        offered = minutes == 0 and any(
-            hour == free_hour
-            and (not dates or day in dates)
-            and (dates or not weekdays or day.weekday() in weekdays)
-            for day, free_hour in free
-        )
+    def fits(day: date) -> bool:
+        return day in dates if dates else not weekdays or day.weekday() in weekdays
+
+    # Auta, o których jest zdanie. Termin musi być wolny dla każdego z nich.
+    named = named_cars(text, known.cars)
+    groups = [{car.id for car in same} for same in named] or [set(known.current)]
+    free = {(car, day, hour) for (car, day), hours in known.free.items() for hour in hours}
+    free = {term for term in free | set(known.agreed) if fits(term[1])}
+    if not named and known.can_say_saved and ABOUT_SAVED.search(folded):
+        # „Do zobaczenia w piątek o 10:00” dotyczy zapisanej jazdy, także po pytaniu o inne auto.
+        groups = [{car} for car, *_ in known.agreed][-1:] or groups
+    hours = find_hours(folded)
+    for hour, minutes in hours:
+        free_for = {car for car, _, free_hour in free if free_hour == hour}
+        offered = minutes == 0 and all(same and same <= free_for for same in groups)
         if not offered and (promise or (hour, minutes) not in known.asked_hours):
             return False
+
+    # „Ten termin też jest wolny”, choć sprawdzony był tylko dla innego auta.
+    about_term = dates or weekdays or "termin" in folded
+    if free and promise and not hours and about_term and SAYS_FREE.search(folded):
+        checked = {car for car, *_ in free}
+        return all(same and same <= checked for same in groups)
     return True
 
 
@@ -257,11 +278,13 @@ async def guard_terms(
 def known_terms(
     now: datetime,
     client_says: Iterable[str],
-    free: Mapping[date, Collection[int]],
-    agreed: Collection[tuple[date, int]],
+    free: Mapping[tuple[int, date], Collection[int]],
+    agreed: Collection[tuple[int, date, int]],
     asked_hours: Collection[int],
     can_say_saved: bool = False,
     contact_saved: bool = False,
+    cars: Collection[Car] = (),
+    current: Collection[int] = (),
 ) -> KnownTerms:
     says = list(client_says)
     hours = {(hour, 0) for hour in asked_hours}
@@ -273,4 +296,6 @@ def known_terms(
         asked_days=set().union(*(client_days(text, now) for text in says)),
         can_say_saved=can_say_saved,
         contact_saved=contact_saved,
+        cars=tuple(cars),
+        current=tuple(current),
     )

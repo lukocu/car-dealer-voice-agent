@@ -3,7 +3,7 @@ import json
 import logging
 import threading
 from dataclasses import replace
-from datetime import datetime
+from datetime import date, datetime
 from functools import partial
 from typing import get_args
 
@@ -12,7 +12,7 @@ from livekit.agents import Agent, AgentSession, FlushSentinel, StopResponse, llm
 from livekit.agents.llm import ToolError
 from livekit.agents.voice.generation import _UNHEARD_RESULTS_NOTE_ID
 
-from app.calendar_rules import TIMEZONE
+from app.calendar_rules import TIMEZONE, slot_start
 from app.cars import (
     CHOICES,
     INSTEAD_OF,
@@ -24,11 +24,11 @@ from app.cars import (
     SearchResult,
 )
 from app.db import read_offer
-from app.drives import DrivesUnavailable
+from app.drives import Drive, DrivesUnavailable
 from probe.memory_drives import MemoryDrives
 from probe.trust.variants import VARIANTS, UnguardedAgent
 from voice_agent import agent as agent_module
-from voice_agent.agent import GAVE_UP_REMINDER, UNHEARD_NOTE_ID, DealerAgent
+from voice_agent.agent import GAVE_UP_REMINDER, UNHEARD_NOTE_ID, DealerAgent, talked_about
 from voice_agent.booking import TERM_QUESTION
 from voice_agent.config import PROJECT_ROOT
 from voice_agent.consent import SAY, Said
@@ -879,6 +879,178 @@ def test_car_swapped_after_the_summary_keeps_the_rest_of_the_drive(monkeypatch, 
     assert "godzina 10, imię Anna, numer 500100200" in json.loads(results[2])["wskazówka"]
     assert "Podsumowuję: " + cars[1].name in replies[1]
     assert f"Jazda zapisana: Auto {cars[1].id}, w poniedziałek 4 stycznia o 10:00" in replies[2]
+
+
+FIRST_CAR = (
+    "Kia Sportage, jazda w poniedziałek o dziesiątej.",
+    tool_call_chunk("search_cars", brands=["Kia"]),
+)
+
+
+def swap_agent(cars):
+    return one_car_agent(cars, *(SearchResult([car], None, 1) for car in cars[:2]))
+
+
+@pytest.mark.parametrize(
+    ("says", "day", "hour", "answer"),
+    [
+        ("w tym samym terminie?", "2027-01-04", 10, "4 stycznia o 10:00 jest wolne. Na jakie"),
+        ("o tej samej godzinie, ale we wtorek?", "2027-01-05", 10, "5 stycznia o 10:00 jest wolne"),
+        ("tego samego dnia, ale o 14?", "2027-01-04", 14, "4 stycznia o 14:00 jest wolne"),
+        ("też wtedy?", "2027-01-04", 10, "4 stycznia o 10:00 jest wolne"),
+    ],
+)
+def test_other_car_in_the_same_term_is_checked_at_once(monkeypatch, cars, says, day, hour, answer):
+    agent = swap_agent(cars)
+
+    replies = talk(
+        monkeypatch,
+        agent,
+        FIRST_CAR,
+        (f"A gdyby to był Nissan Qashqai, {says}", tool_call_chunk("search_cars")),
+    )
+
+    assert answer in replies[1]
+    assert checked_terms(agent)[1] == {"car_id": cars[1].id, "day": day, "hour": hour}
+
+
+def test_same_term_taken_for_the_other_car_gives_its_free_hours(monkeypatch, cars):
+    agent = swap_agent(cars)
+    taken = slot_start(date(2027, 1, 4), 10)
+    agent._booking._drives.drives = [Drive(99, cars[1].id, "Inne", taken, "Ola", "500000000")]
+
+    replies = talk(
+        monkeypatch,
+        agent,
+        FIRST_CAR,
+        ("A Nissan Qashqai w tym samym terminie?", tool_call_chunk("search_cars")),
+    )
+
+    assert "O 10:00 termin jest już zajęty. Najbliższe wolne godziny są" in replies[1]
+
+
+def test_free_term_of_the_previous_car_is_not_said_about_the_next(monkeypatch, cars):
+    agent = swap_agent(cars)
+    question = "Który dzień Państwu pasuje?"
+
+    replies = talk(
+        monkeypatch,
+        agent,
+        FIRST_CAR,
+        (
+            "A gdyby to był Nissan Qashqai?",
+            tool_call_chunk("search_cars"),
+            "To dobry wybór. W poniedziałek 4 stycznia o 10:00 jest wolne.",
+        ),
+        ("A Kia Sportage?", "Kia Sportage w poniedziałek o 10:00 jest wolna."),
+        ("A Nissan Qashqai?", "Ten termin też jest wolny."),
+    )
+
+    assert replies[1].endswith(f"To dobry wybór. {question}")
+    assert replies[2] == "Kia Sportage w poniedziałek o 10:00 jest wolna."
+    assert replies[3] == question
+    assert len(checked_terms(agent)) == 1
+
+
+def test_model_checking_the_old_car_does_not_promise_the_new_one(cars):
+    chat = llm.ChatContext.empty()
+    chat.add_message(role="user", content="Kia Sportage w poniedziałek o 10")
+    chat.add_message(role="assistant", content="Kia Sportage jest wolna.")
+    chat.add_message(role="user", content="A Nissan Qashqai?")
+    call = {"call_id": "1", "name": "find_drive_times"}
+    chat.items.append(llm.FunctionCall(**call, arguments=json.dumps({"car_id": cars[0].id})))
+    known = {car.id: car for car in cars[:2]}
+
+    assert set(talked_about(chat, known)) == {cars[1].id}
+    # Auto z oferty, którego danych rozmowa jeszcze nie zna.
+    assert not talked_about(chat, {cars[0].id: cars[0]})
+
+
+def test_several_found_cars_have_no_checked_term():
+    chat = llm.ChatContext.empty()
+    chat.add_message(role="user", content="A jakieś inne?")
+    chat.items.append(
+        llm.FunctionCall(call_id="1", name="find_drive_times", arguments='{"car_id": 1}')
+    )
+    output = json.dumps({"auta": [{"id": 2}, {"id": 3}]})
+    chat.items.append(
+        llm.FunctionCallOutput(call_id="2", name="search_cars", output=output, is_error=False)
+    )
+
+    assert not talked_about(chat, {})
+
+
+def test_drive_without_a_request_for_today_is_not_checked(monkeypatch, cars):
+    agent = one_car_agent(cars)
+
+    replies = talk(
+        monkeypatch,
+        agent,
+        ("Szukam dzisiaj Kii.", tool_call_chunk("search_cars", brands=["Kia"]), "Omawiam."),
+    )
+
+    assert replies[0].endswith("Omawiam.")
+    assert checked_terms(agent) == []
+
+
+@pytest.mark.parametrize(
+    "says",
+    [
+        "Czy dam radę jeszcze dzisiaj przejechać się Kią Sportage?",
+        "Kia Sportage, jazda dziś o piętnastej.",
+    ],
+)
+def test_drive_today_gets_the_nearest_free_hours(monkeypatch, cars, says):
+    agent = one_car_agent(cars)
+
+    (reply,) = talk(monkeypatch, agent, (says, tool_call_chunk("search_cars", brands=["Kia"])))
+
+    # Jutro jest niedziela.
+    assert "Jazdę można umówić najwcześniej na poniedziałek 4 stycznia. Wolne jest wtedy o" in reply
+    assert "jutro" not in reply
+
+
+@pytest.mark.parametrize(
+    ("says", "day"),
+    [
+        ("Pojutrze mam wolne, przejechałbym się Kią Sportage.", "2027-01-04"),
+        ("Przejechałabym się Kią w poniedziałek.", "2027-01-04"),
+        ("Kiedy w poniedziałek mogę obejrzeć w ruchu Kię Sportage?", "2027-01-04"),
+        ("Kia Sportage, wtorek.", "2027-01-05"),
+        ("Dzisiaj chciałbym umówić jazdę Kią na wtorek.", "2027-01-05"),
+        ("Czy dziś da się poprowadzić Kię?", "2027-01-02"),
+        ("Chcę dzisiaj wypróbować Kię.", "2027-01-02"),
+        ("Usiądę dziś za kierownicą Kii?", "2027-01-02"),
+    ],
+)
+def test_one_car_and_one_day_are_enough_to_check_the_calendar(monkeypatch, cars, says, day):
+    agent = one_car_agent(cars)
+
+    talk(monkeypatch, agent, (says, tool_call_chunk("search_cars", brands=["Kia"])))
+
+    assert [term["day"] for term in checked_terms(agent)] == [day]
+
+
+@pytest.mark.parametrize(
+    "says",
+    [
+        "Kia przejechała 90 tysięcy? Dzisiaj pytam.",
+        "Kia Sportage. Czy w poniedziałek jest otwarte?",
+        "Do której pracujecie w poniedziałek? Kia mnie ciekawi.",
+        "Kia Sportage, kupię ją w poniedziałek.",
+        "Czy Kię Sportage mogę odebrać we wtorek?",
+        "Czy dostawa Kii będzie we wtorek?",
+        "Kto w poniedziałek ogląda Kię?",
+    ],
+)
+def test_other_matter_with_a_day_does_not_start_booking(monkeypatch, cars, says):
+    agent = one_car_agent(cars)
+    search = tool_call_chunk("search_cars", brands=["Kia"])
+
+    (reply,) = talk(monkeypatch, agent, (says, search, "Omawiam."))
+
+    assert reply.endswith("Omawiam.")
+    assert checked_terms(agent) == []
 
 
 def test_agreement_before_the_data_repeats_the_data_question(monkeypatch, cars):

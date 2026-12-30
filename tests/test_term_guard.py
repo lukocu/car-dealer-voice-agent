@@ -1,9 +1,11 @@
 import asyncio
+from dataclasses import replace
 from datetime import date, datetime
 
 import pytest
 
 from app.calendar_rules import TIMEZONE
+from app.cars import Car
 from voice_agent.booking import TERM_QUESTION
 from voice_agent.contact import AFTER_REFUSAL, CONSENT, NEW_OFFER, OFFER, SAVED_TEXT, TIME_UNKNOWN
 from voice_agent.term_guard import (
@@ -21,8 +23,16 @@ NOW = datetime(2027, 1, 2, 10, tzinfo=TIMEZONE)
 MONDAY = date(2027, 1, 4)
 
 
+@pytest.fixture
+def cars(sample_cars):
+    return [Car(**car) for car in sample_cars]
+
+
 def known(*client_says, free=None, agreed=(), asked_hours=()):
-    return known_terms(NOW, client_says, free or {}, agreed, asked_hours)
+    """Rozmowa o jednym aucie z id 1."""
+    free = {(1, day): hours for day, hours in (free or {}).items()}
+    agreed = {(1, *term) for term in agreed}
+    return known_terms(NOW, client_says, free, agreed, asked_hours, current=[1])
 
 
 @pytest.mark.parametrize(
@@ -85,8 +95,49 @@ def test_only_free_hours_of_that_day_pass():
     assert not is_allowed("W poniedziałek 4 stycznia wolne jest o 14:00.", terms)
     assert not is_allowed("W poniedziałek o 14:00 jest wolne.", terms)
     assert is_allowed(
-        "Jazda jest zapisana na 10:00.", known_terms(NOW, (), {}, {(MONDAY, 10)}, (), True)
+        "Jazda jest zapisana na 10:00.", known_terms(NOW, (), {}, {(1, MONDAY, 10)}, (), True)
     )
+
+
+def test_free_term_belongs_to_one_car(cars):
+    kia, nissan = cars[0], cars[1]
+
+    def terms(current, free, **more):
+        return known_terms(NOW, (), free, (), (), cars=cars[:2], current=current, **more)
+
+    only_kia = terms([kia.id], {(kia.id, MONDAY): [10]})
+    both = terms([nissan.id], {(kia.id, MONDAY): [10], (nissan.id, MONDAY): [10, 11]})
+    term = "w poniedziałek o 10:00"
+    assert is_allowed(f"Wolne jest {term}.", only_kia)
+    assert is_allowed(f"{kia.name} jest do dyspozycji {term}, wolne.", only_kia)
+    assert not is_allowed(f"{nissan.name}: {term} jest wolne.", only_kia)
+    assert not is_allowed(f"{kia.name} i {nissan.name} {term} są wolne.", only_kia)
+    assert is_allowed(f"{kia.name} i {nissan.name} {term} są wolne.", both)
+    assert not is_allowed(f"{kia.name}: w poniedziałek o 11:00 jest wolne.", both)
+    assert not is_allowed(f"Fiat Freemont: {term} jest wolne.", both)
+    assert not is_allowed("Ten termin też jest wolny.", replace(only_kia, current=[nissan.id]))
+    assert is_allowed("Salon jest otwarty od 9:00 do 17:00.", terms([], {}))
+    assert is_allowed("Niestety w poniedziałek nie ma wolnych godzin.", terms([nissan.id], {}))
+
+
+def test_name_shared_by_two_cars_needs_the_term_free_for_both(cars):
+    twins = [cars[0], replace(cars[0], id=99)]
+    says = f"{cars[0].name} w poniedziałek o 10:00 jest wolna."
+
+    def allowed(*ids):
+        free = {(id, MONDAY): [10] for id in ids}
+        return is_allowed(says, known_terms(NOW, (), free, (), (), cars=twins, current=[99]))
+
+    assert not allowed(99)
+    assert allowed(cars[0].id, 99)
+
+
+def test_saved_drive_may_be_said_during_talk_about_another_car(cars):
+    saved = {(cars[0].id, MONDAY, 10)}
+    terms = known_terms(NOW, (), {}, saved, (), True, cars=cars[:2], current=[cars[1].id])
+
+    assert is_allowed("Do zobaczenia w poniedziałek o 10:00.", terms)
+    assert not is_allowed("W poniedziałek o 10:00 jest wolne.", terms)
 
 
 @pytest.mark.parametrize(

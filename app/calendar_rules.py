@@ -117,6 +117,14 @@ def opening_hours(day: date) -> range:
     return SATURDAY_HOURS if day.weekday() == SATURDAY else WEEKDAY_HOURS
 
 
+def next_open_day(now: datetime) -> date:
+    """Pierwszy dzień od jutra, w którym salon jest otwarty."""
+    day = bookable_range(now)[0]
+    while not opening_hours(day):
+        day += timedelta(days=1)
+    return day
+
+
 def slot_start(day: date, hour: int) -> datetime:
     return datetime.combine(day, time(hour), TIMEZONE)
 
