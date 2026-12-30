@@ -86,6 +86,7 @@ from voice_agent.contact import (
     wants_contact,
 )
 from voice_agent.contact import CONSENT as CONTACT_CONSENT
+from voice_agent.heard_amounts import amount_question, whole_amounts
 from voice_agent.price_guard import (
     find_offer_names,
     guard_prices,
@@ -194,6 +195,7 @@ NO_DISCOUNT = "Nie mogę zmienić ceny auta."
 NO_INFORMATION = "Nie mam takiej informacji."
 CONTACT_REQUEST = "kontakt"
 REPEATED = "powtórzenie"
+UNCLEAR_AMOUNT = "niejasna kwota"
 GAVE_UP = "rezygnacja"
 CHOSEN_HOUR = "wybrana godzina"
 NOTHING_SAVED = f"Rozumiem, niczego nie zapisuję. {AFTER_REFUSAL}"
@@ -453,10 +455,15 @@ def without_unheard_note(chat_ctx: llm.ChatContext) -> llm.ChatContext:
 
 
 def without_outages(chat_ctx: llm.ChatContext) -> llm.ChatContext:
-    """Rozmowa bez „Chwileczkę” i zdań o awarii, bo zgoda dotyczy tego, co było wcześniej."""
+    """Rozmowa bez „Chwileczkę” i zdań o awarii, bo zgoda dotyczy tego, co było wcześniej.
+
+    Kwoty klienta rozbite przez zapis mowy są tu już całe, więc czyta je tak samo model i program.
+    """
     items: list[llm.ChatItem] = []
+    asked = ""
     for item in chat_ctx.items:
         if item.type == "message" and item.role == "assistant":
+            asked = item.text_content or ""
             heard = item.text_content or ""
             outage = OUTAGE.search(heard)
             text = heard[: outage.start()] if outage else heard
@@ -464,6 +471,10 @@ def without_outages(chat_ctx: llm.ChatContext) -> llm.ChatContext:
             if text != heard.strip():
                 if not text:
                     continue
+                item = item.model_copy(update={"content": [text]})
+        elif item.type == "message" and item.role == "user":
+            heard = item.text_content or ""
+            if (text := whole_amounts(heard, asked)) != heard:
                 item = item.model_copy(update={"content": [text]})
         items.append(item)
     chat_ctx = chat_ctx.copy()
@@ -805,6 +816,9 @@ class DealerAgent(Agent):
             return
         if repeated := self._repeat_data(said):
             yield self._say_ready(ReadyAnswer(REPEATED, repeated))
+            return
+        if unclear := self._ask_for_amount(said):
+            yield self._say_ready(ReadyAnswer(UNCLEAR_AMOUNT, unclear))
             return
         contact.notice_refusal(said)
         # „Nie, wolę porozmawiać z pracownikiem” to nowa sprawa, a nie koniec rozmowy.
@@ -1273,6 +1287,11 @@ class DealerAgent(Agent):
 
     def _repeat_data(self, said: Sequence[Said]) -> str | None:
         return self._booking.repeated(said) or self._contact.repeated(said)
+
+    def _ask_for_amount(self, said: Sequence[Said]) -> str | None:
+        if not said or not said[-1].by_client:
+            return None
+        return amount_question(said[-1].text, self._last_heard())
 
     def _only_gives_up(self, said: Sequence[Said], gave_up: bool) -> bool:
         """Czy klient tylko rezygnuje z jazdy, której jeszcze nie zapisaliśmy."""
