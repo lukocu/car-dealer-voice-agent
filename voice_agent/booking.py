@@ -26,7 +26,7 @@ from app.drives import (
     PhoneLimitReached,
     SlotUnavailable,
 )
-from voice_agent.calendar_text import day_name, day_text, fold, hours_text, term_text
+from voice_agent.calendar_text import PartOfDay, day_name, day_text, fold, hours_text, term_text
 from voice_agent.client_data import ask_for_missing
 from voice_agent.consent import HINT, SAY, Answer, Consent, Said, asks_term_again, hint
 from voice_agent.contact import is_refusal
@@ -48,7 +48,7 @@ CONSENT = Consent(
         "rezerwowac zarezerwowac zarezerwuj zarezerwujcie umow umowcie umowic "
         "wpisz wpiszcie wpisac".split()
     ),
-    about=frozenset("jazde jazda jazdy termin dzien godzina rezerwacje auto zapis".split()),
+    about=frozenset("jazde jazda jazdy termin dzien godzina godzine rezerwacje auto zapis".split()),
     summary_question="Czy wszystko się zgadza?",
 )
 
@@ -163,6 +163,8 @@ class Booking:
         self.last_term: tuple[int, date, int | None] | None = None
         # O te godziny pytał klient, więc agent może o nich wspomnieć, ale nie jako o wolnych.
         self.asked_hours: set[int] = set()
+        # Pora dnia, o którą prosi klient. Ustawia ją agent, a propozycje godzin jej pilnują.
+        self.part_of_day: PartOfDay | None = None
 
     @property
     def can_say_saved(self) -> bool:
@@ -236,12 +238,15 @@ class Booking:
                         "wolne godziny albo chce inną, podaj najwyżej trzy z listy i zapytaj, "
                         "która pasuje."
                     ) | {ALL_HOURS: all_hours(wanted, free)}
-                proposed = propose_hours(free)
+                proposed = propose_hours(self._in_part(free) or free)
                 # Klient ma wiedzieć, że może wybrać także inną godzinę.
                 example = "na przykład " if len(proposed) < len(free) else ""
+                start = f"{sentence(day_text(wanted))} jest wolne"
+                if missing := self._nothing_in_part(free):
+                    start = f"{sentence(day_text(wanted))} {missing}. Wolne jest"
                 return {
-                    SAY: f"{sentence(day_text(wanted))} jest wolne {example}o "
-                    f"{hours_text(proposed)}. Która godzina Państwu pasuje?",
+                    SAY: f"{start} {example}o {hours_text(proposed)}. "
+                    "Która godzina Państwu pasuje?",
                     ALL_HOURS: all_hours(wanted, free),
                 }
             if hour in free:
@@ -275,15 +280,26 @@ class Booking:
             day, free = other, free_hours(other, car.id, self._taken, now)
             self.free[car.id, day] = frozenset(free)
         self.last_term = (car.id, day, None)
-        proposed = propose_hours(free)
+        proposed = propose_hours(self._in_part(free) or free)
+        missing = self._nothing_in_part(free)
+        missing = f"{sentence(missing)}. " if missing else ""
         example = "na przykład " if len(proposed) < len(free) else ""
         only = "tylko " if len(free) == 1 else ""
         question = "Czy pasuje?" if len(free) == 1 else "Która godzina Państwu pasuje?"
         return {
-            SAY: f"Najbliższy wolny dzień to {day_name(day)}. Wolne jest {only}{example}o "
+            SAY: f"Najbliższy wolny dzień to {day_name(day)}. {missing}Wolne jest {only}{example}o "
             f"{hours_text(proposed)}. {question}",
             ALL_HOURS: all_hours(day, free),
         }
+
+    def _in_part(self, free: Sequence[int]) -> list[int]:
+        """Wolne godziny z pory dnia, o którą prosił klient. Bez takiej prośby wszystkie."""
+        part = self.part_of_day
+        return [hour for hour in free if part is None or hour in part.hours]
+
+    def _nothing_in_part(self, free: Sequence[int]) -> str:
+        part = self.part_of_day
+        return "" if part is None or self._in_part(free) else f"{part.value} nie ma wolnych godzin"
 
     def term_of_other_car(self, car: Car) -> tuple[date, int | None] | None:
         """Ostatni termin innego auta. Po podsumowaniu zmianę auta prowadzi `swap_car`."""
@@ -490,6 +506,7 @@ class Booking:
         now = self._clock()
         if hour is not None:
             self.asked_hours.add(hour)
+        offered = free
         if free:
             closed = hour not in opening_hours(day)
             why = "salon nie prowadzi jazd" if closed else "termin jest już zajęty"
@@ -506,15 +523,16 @@ class Booking:
                 return {SAY: f"{reason} {NO_FREE_HOURS}"}
             day, free = other, free_hours(other, car.id, self._taken, now)
             self.free[car.id, day] = frozenset(free)
+            offered = (self._in_part(free) if hour is None else ()) or free
             if is_too_soon and day == first_open and named != TOMORROW:
                 # Ten dzień padł już w zdaniu wyżej.
-                hours = hours_text(propose_hours(free, hour))
+                hours = hours_text(propose_hours(offered, hour))
                 fits = "Czy pasuje?" if len(free) == 1 else "Czy któraś pasuje?"
                 return {
                     SAY: f"{reason} Wolne jest wtedy o {hours}. {fits}",
                     ALL_HOURS: all_hours(day, free),
                 }
-        proposed = f"{day_text(day)} o {hours_text(propose_hours(free, hour))}"
+        proposed = f"{day_text(day)} o {hours_text(propose_hours(offered, hour))}"
         if len(free) == 1:
             nearest = f"Najbliższa wolna godzina jest {proposed}. Czy pasuje?"
         else:

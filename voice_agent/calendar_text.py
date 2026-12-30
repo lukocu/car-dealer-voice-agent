@@ -397,6 +397,60 @@ WANTS = re.compile(
 OR = re.compile(r"(?<!\w)(?:albo|lub|czy|ewentualnie)(?!\w)")
 
 
+class PartOfDay(Enum):
+    """Pora dnia, o którą prosi klient, słowami do zdania „W piątek … nie ma wolnych godzin”."""
+
+    MORNING = "przed południem"
+    AFTERNOON = "po południu"
+    LATE = "późnym popołudniem"
+
+    @property
+    def hours(self) -> range:
+        return PART_HOURS[self]
+
+
+PART_HOURS = {
+    PartOfDay.MORNING: range(0, 12),
+    PartOfDay.AFTERNOON: range(13, 24),
+    # Salon zamyka się przed wieczorem, więc najbliżej są ostatnie godziny.
+    PartOfDay.LATE: range(15, 24),
+}
+PARTS = {
+    PartOfDay.MORNING: re.compile(
+        r"(?<!\w)(?:rano|z rana|poran\w*|przed poludniem|do poludnia|przedpoludni\w*)(?!\w)"
+    ),
+    PartOfDay.AFTERNOON: re.compile(r"(?<!\w)(?:po poludniu|popoludni\w*)(?!\w)"),
+    PartOfDay.LATE: re.compile(
+        r"(?<!\w)(?:wieczor\w*|po pracy|po robocie|poznym popoludniem|pozno po poludniu)(?!\w)"
+    ),
+}
+ANY_PART = re.compile(
+    r"(?<!\w)(?:obojetn\w*|wszystko jedno|dowoln\w*|kiedykolwiek|bez roznicy|"
+    r"inn\w+ (?:godzin\w*|por\w*)|(?:cala|calej|caly) (?:dzien|dobe))(?!\w)"
+)
+# „Rano pracuję”, „nie rano” i „oddzwońcie po południu” nie są prośbą o tę porę jazdy.
+NOT_A_WISH = re.compile(
+    r"(?<!\w)(?:nie|(?<!po )prac\w*|zajet\w*|(?:za|od|prze)?dzwon\w*|kontakt\w*)(?!\w)"
+)
+PART_CLAUSE = re.compile(r"[,.;:?!]|(?<!\w)(?:ale|tylko|wiec)(?!\w)")
+
+
+def read_part_of_day(texts: Sequence[str]) -> PartOfDay | None:
+    """Ostatnia pora dnia, o którą prosił klient. Dwie różne naraz znaczą, że pasuje każda."""
+    for text in reversed(texts):
+        folded = fold(text)
+        wishes = [one for one in PART_CLAUSE.split(folded) if not NOT_A_WISH.search(one)]
+        named = {part for part, words in PARTS.items() for one in wishes if words.search(one)}
+        if PartOfDay.LATE in named:
+            named.discard(PartOfDay.AFTERNOON)
+        if named or ANY_PART.search(folded):
+            return named.pop() if len(named) == 1 else None
+        if any(words.search(folded) for words in PARTS.values()):
+            # Klient mówi, że ta pora odpada, więc wcześniejsza prośba już nie obowiązuje.
+            return None
+    return None
+
+
 class Unclear(Enum):
     """Dlaczego termin klienta wymaga pytania."""
 

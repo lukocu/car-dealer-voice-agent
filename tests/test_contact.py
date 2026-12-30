@@ -77,6 +77,9 @@ def test_summary_and_clear_yes_save_one_request(desk, contacts):
         "Tak, dane się zgadzają.",
         "Tak, można przekazać dalej.",
         "Tak, to już mój numer.",
+        "Tak, z tym numerem.",
+        "Tak, z tymi danymi proszę przekazać.",
+        "Tak, na to imię.",
     ],
 )
 def test_clear_consent(text):
@@ -97,6 +100,10 @@ def test_clear_consent(text):
         "Idźmy dalej",
         "Tak, chcę jeszcze zapytać",
         "Tak, będę po południu",
+        "Tak, z tym numerem?",
+        "Tak, z numerem żony",
+        "Tak, w tym terminie",
+        "Tak, tym autem",
     ],
 )
 def test_not_a_clear_consent(text):

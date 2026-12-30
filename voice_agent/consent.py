@@ -55,9 +55,13 @@ APPROVES = frozenset(
     "zgadzaja pasuje pasuja odpowiada porzadku".split()
 )
 THIS_NUMBER = re.compile(
-    r"(?<!\w)(?:(?:pod )?(?:ten|tym)|to (?:juz |teraz )?(?:jest )?moj) "
-    r"(?:numer\w*|telefon\w*)(?!\w)"
+    r"(?<!\w)(?:(?:(?:pod|z|na) )?(?:ten|tym)|to (?:juz |teraz )?(?:jest )?moj) "
+    r"(?:numer\w*|telefon\w*)(?!\w)|"
+    # „Tak, z tymi danymi”, „Tak, na to imię”. Samo „z” zostaje nieznane: „z numerem żony”.
+    r"(?<!\w)(?:z tymi danymi|(?:na|pod) (?:to|tym) imie(?:niem)?)(?!\w)"
 )
+# „Tak, w tym terminie” znaczy to samo co „Tak, ten termin”, a on pasuje tylko do zgody na jazdę.
+THIS_TERM = re.compile(r"(?<!\w)(?:[wz] tym termin(?:ie|em)|tym autem)(?!\w)")
 # Reszta słów, które mogą stać przy zgodzie. Każde inne wymaga jeszcze jednego „tak”.
 WITH_YES = (
     frozenset(
@@ -200,7 +204,7 @@ class Consent:
         """Tylko wyraźna zgoda. Pytanie, zastrzeżenie albo nieznane słowo to za mało."""
         folded = fold(text)
         if "?" not in text:
-            folded = THIS_NUMBER.sub(" ", folded)
+            folded = THIS_TERM.sub(" termin ", THIS_NUMBER.sub(" ", folded))
         words = set(re.findall(r"\w+", folded))
         yes = YES | self.orders
         if words & DATA_WORDS and ("?" in text or not words & APPROVES):

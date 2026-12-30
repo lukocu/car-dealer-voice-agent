@@ -55,6 +55,7 @@ from voice_agent.calendar_text import (
     find_same_term,
     fold,
     read_client_term,
+    read_part_of_day,
 )
 from voice_agent.client_data import has_whole_phone, no_such_colour, read_colours
 from voice_agent.client_questions import (
@@ -1400,6 +1401,7 @@ class DealerAgent(Agent):
     ) -> dict[str, Any]:
         if self._ending:
             raise StopResponse
+        self._booking.part_of_day = read_part_of_day(self._so_far()[1])
         this_round = self._press_round
         work = asyncio.ensure_future(asyncio.to_thread(step, *arguments))
         self._steps.add(work)
