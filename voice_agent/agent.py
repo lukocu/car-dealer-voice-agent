@@ -1192,7 +1192,9 @@ class DealerAgent(Agent):
         verdict = self._check_term(day, hour)
         if verdict.question:
             return await self._run(self._booking.ask_term, verdict.question)
-        return await self._run(self._booking.find_times, car, verdict.day, verdict.hour)
+        return await self._run(
+            self._booking.find_times, car, verdict.day, verdict.hour, self._last_heard()
+        )
 
     @function_tool
     async def check_drive(
@@ -1218,7 +1220,9 @@ class DealerAgent(Agent):
         if verdict.hour is None:
             # Klient nie podał godziny, więc zamiast podsumowania słyszy wolne godziny.
             self._booking.set_aside()
-            return await self._run(self._booking.find_times, car, verdict.day, None)
+            return await self._run(
+                self._booking.find_times, car, verdict.day, None, self._last_heard()
+            )
         data = (car, verdict.day, verdict.hour, name, phone)
         if self._booking.is_agreed(data, self._said()):
             # Model pomylił narzędzie. Drugie podsumowanie pytałoby o zgodę, która już padła.
@@ -1495,6 +1499,11 @@ class DealerAgent(Agent):
 
     def _said(self) -> list[Said]:
         return to_said(self.chat_ctx)
+
+    def _last_heard(self) -> str:
+        """Ostatnia prawdziwa wypowiedź asystenta. „Już sprawdzam” nią nie jest."""
+        spoken = (one.text for one in reversed(self._said()) if not one.by_client)
+        return next((text for text in spoken if text.strip() not in ("", FILLER)), "")
 
     def _so_far(self) -> tuple[int, list[str]]:
         """Długość rozmowy i wypowiedzi klienta."""

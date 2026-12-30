@@ -218,8 +218,8 @@ class Booking:
         self.set_aside()
         return {SAY: question}
 
-    def find_times(self, car: Car, day: str, hour: int | None) -> dict[str, Any]:
-        """Wolne godziny auta w podanym dniu."""
+    def find_times(self, car: Car, day: str, hour: int | None, heard: str = "") -> dict[str, Any]:
+        """Wolne godziny auta w podanym dniu. `heard` to ostatnia wypowiedź asystenta."""
         self._waiting_for_day = False
         try:
             wanted = parse_day(self.with_right_year(day))
@@ -244,11 +244,15 @@ class Booking:
                 start = f"{sentence(day_text(wanted))} jest wolne"
                 if missing := self._nothing_in_part(free):
                     start = f"{sentence(day_text(wanted))} {missing}. Wolne jest"
-                return {
-                    SAY: f"{start} {example}o {hours_text(proposed)}. "
-                    "Która godzina Państwu pasuje?",
-                    ALL_HOURS: all_hours(wanted, free),
-                }
+                said = f"{start} {example}o {hours_text(proposed)}. Która godzina Państwu pasuje?"
+                if said in heard:
+                    # Drugi raz to samo zdanie nie pomoże klientowi, którego nie zrozumieliśmy.
+                    examples = " albo ".join(f"„godzina {one}:00”" for one in proposed[:2])
+                    said = (
+                        f"Proszę jeszcze podać godzinę jazdy {day_text(wanted)}. "
+                        f"Wystarczy powiedzieć na przykład {examples}."
+                    )
+                return {SAY: said, ALL_HOURS: all_hours(wanted, free)}
             if hour in free:
                 if self._contact_known:
                     return hint(

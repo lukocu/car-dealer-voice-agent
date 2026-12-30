@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta
 from enum import Enum
 
 from app.calendar_rules import DAYS_AHEAD, TIMEZONE, bookable_range, next_open_day
+from voice_agent.bare_number import read_bare_number
 from voice_agent.booking import CONSENT, TERM_QUESTION
 from voice_agent.calendar_text import (
     SAME_TERM,
@@ -206,6 +207,10 @@ class ClientTerm:
 
     def say(self, text: str, today: date) -> None:
         """Wypowiedź klienta."""
+        lacks_hour = self.hour is None and (self.day or self.proposal.day) is not None
+        # Zaraz po „o 15:00 jest wolne” samo „13” też zmienia godzinę.
+        heard_hour = self.proposal.is_last and bool(self.proposal.hours)
+        text = read_bare_number(text, self.heard, lacks_hour or heard_hour)
         folded = fold(text)
         self.latest = f"{self.latest} ; {folded}"
         day, hour = read_day_and_hour(text, today)
