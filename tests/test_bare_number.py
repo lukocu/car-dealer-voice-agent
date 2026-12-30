@@ -8,6 +8,7 @@ from app.calendar_rules import TIMEZONE
 from app.cars import Car
 from tests.test_agent import booking_agent, talk, tool_call_chunk
 from voice_agent.consent import Said
+from voice_agent.price_guard import spoken_amounts
 from voice_agent.term_gate import check_term
 
 NOW = datetime(2026, 12, 30, 12, tzinfo=TIMEZONE)
@@ -180,3 +181,28 @@ def test_filler_is_not_the_last_thing_heard(monkeypatch, cars):
     monkeypatch.setattr(agent, "_said", lambda: said)
 
     assert agent._last_heard() == HOURS
+
+
+@pytest.mark.parametrize("heard", [HOURS, DAY])
+@pytest.mark.parametrize(
+    "text",
+    [
+        *("37000", "37 000.", "37. 000.", "Do 37. 000 zł.", "Pokaż auta do 37. 000."),
+        *("37. Tysięcy.", "15. Tysięcy.", "12. 000.", "Szukam auta do 15. Tysięcy."),
+    ],
+)
+def test_amount_is_neither_the_hour_nor_the_day(text, heard):
+    verdict = term(text, heard)
+
+    assert (verdict.day, verdict.hour, verdict.question) == ("2027-01-12", None, None)
+
+
+def test_amount_does_not_change_the_chosen_hour():
+    chosen = "We wtorek 12 stycznia o 13:00 jest wolne. " + DATA
+
+    assert term("A coś do 15. Tysięcy?", chosen, FIRST[:-1] + " o trzynastej.").hour == 13
+
+
+@pytest.mark.parametrize("text", ["37000", "37 000", "Do 37. 000.", "37, 000 zł", "37. Tysięcy."])
+def test_split_amount_is_the_whole_budget(text):
+    assert spoken_amounts(text) == {37000}

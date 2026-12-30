@@ -25,6 +25,8 @@ CLOSING = (
     r"tez|poprosze|prosze|rano|po poludniu|wieczorem|o)(?!\w)))[.,]*"
 )
 ALONE = re.compile(rf"(?:^|(?<=[.,?!;]))(?P<before>\s*{OPENING}){NUMBER}{CLOSING}")
+# Rozpoznawanie mowy dzieli też kwoty: „37. 000”, „15. Tysięcy”.
+SPLIT_AMOUNT = re.compile(r"(?<=\d)[.,]+\s*(?=(?:000(?!\d)|tys|zl))")
 AFTER_DIGIT = re.compile(r"\d[.,\s]*$")
 WITH_MINUTES = re.compile(
     rf"\s*{OPENING}(?P<hour>[01]?\d|2[0-3])[.,\s]+(?P<minutes>00|15|30|45)[.,?!\s]*"
@@ -40,6 +42,8 @@ def read_bare_number(text: str, heard: str, about_hour: bool = False) -> str:
     `about_hour` mówi, że brakuje tylko godziny albo że asystent właśnie jakąś podał.
     """
     folded = fold(text)
+    if SPLIT_AMOUNT.search(folded):
+        text = folded = SPLIT_AMOUNT.sub(" ", folded)
     question = LAST_QUESTION.search(fold(heard))
     asked = question[0] if question else fold(heard)
     asks_hour, asks_day = bool(ASKS_HOUR.search(asked)), bool(ASKS_DAY.search(asked))

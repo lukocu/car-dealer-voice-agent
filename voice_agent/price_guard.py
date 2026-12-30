@@ -205,9 +205,14 @@ def find_amounts(text: str) -> list[Amount]:
     return amounts
 
 
+# Rozpoznawanie mowy dzieli kwoty klienta: „37. 000”, „37. Tysięcy”.
+SPLIT_BY_HEARING = re.compile(r"(?<=\d)[.,]+\s+(?=\d{3}(?!\d)|tys)", re.I)
+
+
 def spoken_amounts(text: str) -> set[int]:
     """Kwoty z wypowiedzi klienta, np. jego budżet."""
-    return {int(value) for amount in find_amounts(text) for value in amount.values}
+    whole = SPLIT_BY_HEARING.sub(" ", text)
+    return {int(value) for amount in find_amounts(whole) for value in amount.values}
 
 
 # --- Sprawdzenie zdania ---
