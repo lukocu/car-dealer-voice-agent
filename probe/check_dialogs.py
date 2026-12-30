@@ -1046,7 +1046,7 @@ def same_colours(used: Sequence[str], says: str) -> bool:
 
 def needs_no_check(wanted: dict[str, Any], listed: Terms, reply: str) -> bool:
     """Czy agent mógł nie sprawdzać terminu: ma już listę godzin albo dzień jest za daleko."""
-    if "name" in wanted:
+    if "name" in wanted or "day" not in wanted:
         return False
     day = date.fromisoformat(wanted["day"])
     if day > bookable_range(NOW)[1]:

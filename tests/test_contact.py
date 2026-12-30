@@ -69,7 +69,15 @@ def test_summary_and_clear_yes_save_one_request(desk, contacts):
 
 @pytest.mark.parametrize(
     "text",
-    ["Tak", "Przekaż.", "Tak, o kontakt.", "Zgadza się, dziękuję", "Tak, dane się zgadzają."],
+    [
+        "Tak",
+        "Przekaż.",
+        "Tak, o kontakt.",
+        "Zgadza się, dziękuję",
+        "Tak, dane się zgadzają.",
+        "Tak, można przekazać dalej.",
+        "Tak, to już mój numer.",
+    ],
 )
 def test_clear_consent(text):
     assert CONSENT.is_yes(text)
@@ -77,7 +85,19 @@ def test_clear_consent(text):
 
 @pytest.mark.parametrize(
     "text",
-    ["Mhm", "Dobrze", "Tak, zapisz jazdę", "Tak, jutro", "Nie", "Tak, Kowalska", "O kontakt"],
+    [
+        "Mhm",
+        "Dobrze",
+        "Tak, zapisz jazdę",
+        "Tak, jutro",
+        "Nie",
+        "Tak, Kowalska",
+        "O kontakt",
+        "Dalej",
+        "Idźmy dalej",
+        "Tak, chcę jeszcze zapytać",
+        "Tak, będę po południu",
+    ],
 )
 def test_not_a_clear_consent(text):
     assert not CONSENT.is_yes(text)

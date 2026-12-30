@@ -6,14 +6,13 @@ import pytest
 
 from app.cars import Offer
 from probe import term_trial
+from probe.term_dialogs import TRIAL_DIALOGS, is_free
 from probe.term_trial import (
     LEAST_CORRECT,
     NAMES,
     REPEATS,
-    TRIAL_DIALOGS,
     TRIAL_LIMIT_USD,
     check_trial,
-    is_free,
     judge,
     limit_for,
     repeated,
@@ -108,7 +107,9 @@ def test_resumed_trial_does_not_get_new_money(tmp_path):
 def test_changed_agent_has_its_own_results(monkeypatch, tmp_path):
     for name in ("probe", "voice_agent"):
         (tmp_path / name).mkdir()
-    (tmp_path / "probe/term_trial.py").write_text("rozmowy", encoding="utf-8")
+    (tmp_path / "probe/term_trial.py").write_text("próba", encoding="utf-8")
+    dialogs = tmp_path / "probe/term_dialogs.py"
+    dialogs.write_text("rozmowy", encoding="utf-8")
     agent = tmp_path / "voice_agent/agent.py"
     agent.write_text("a\n", encoding="utf-8", newline="\n")
     monkeypatch.setattr(term_trial, "PROJECT_ROOT", tmp_path)
@@ -116,4 +117,7 @@ def test_changed_agent_has_its_own_results(monkeypatch, tmp_path):
     agent.write_bytes(b"a\r\n")
     assert term_trial.results_file() == before
     agent.write_bytes(b"b\n")
+    assert term_trial.results_file() != before
+    agent.write_bytes(b"a\n")
+    dialogs.write_text("inne rozmowy", encoding="utf-8")
     assert term_trial.results_file() != before

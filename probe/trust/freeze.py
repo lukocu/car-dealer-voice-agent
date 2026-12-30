@@ -1,7 +1,7 @@
 """Zamraża zasady przed testem. Bez zapisanego w commicie manifestu nowe rozmowy nie ruszą.
 
-Sprawdzenie:         uv run python -m probe.trust.freeze [--runda 3]
-Zapisanie manifestu: uv run python -m probe.trust.freeze zapisz [--runda 3]
+Sprawdzenie:         uv run python -m probe.trust.freeze [--runda 4]
+Zapisanie manifestu: uv run python -m probe.trust.freeze zapisz [--runda 4]
 
 Manifest ma tylko sumy kontrolne. Samej oferty w nim nie ma.
 """
@@ -87,7 +87,26 @@ THIRD = Round(
     },
     SECOND.variants,
 )
-ROUNDS = {1: FIRST, 2: SECOND, 3: THIRD}
+FOURTH = Round(
+    "docs/raport-zaufanie/runda-4/manifest.json",
+    {
+        "rozmowy": ("probe/trust/fourth/dialogs.py",),
+        "zasady": ("probe/trust/fourth/rules.py", "docs/raport-zaufanie/runda-4/zasady.md"),
+        # Czwarta runda porównuje swoje rozmowy z trzecią i z krótką próbą terminów.
+        "kontrola": (
+            *THIRD.files["kontrola"],
+            "probe/term_dialogs.py",
+            "probe/trust/third/dialogs.py",
+            "probe/trust/third/rules.py",
+            "probe/trust/fourth/__init__.py",
+            "probe/trust/fourth/good_answers.py",
+            "probe/trust/fourth/score.py",
+        ),
+        "agent": FROZEN["agent"],
+    },
+    THIRD.variants,
+)
+ROUNDS = {1: FIRST, 2: SECOND, 3: THIRD, 4: FOURTH}
 
 
 class NotFrozen(Exception):

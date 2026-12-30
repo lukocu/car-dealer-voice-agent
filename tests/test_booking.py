@@ -90,7 +90,10 @@ def test_summary_has_all_details_and_clear_yes_saves(booking, drives, cars):
      "Tak, zapiszcie jazdę.", "Tak, zapisujcie od razu.", "Tak, proszę zarezerwować.",
      "Tak, zapiszcie mnie.", "Tak, dane są dobre.", "Tak, numer jest już dobry.",
      "Tak, telefon i imię są poprawne.", "Tak, o to mi chodziło.",
-     "Tak, ten numer.", "Rozumiem, w takim razie tak.", "Tak, ten dzień pasuje."],
+     "Tak, ten numer.", "Rozumiem, w takim razie tak.", "Tak, ten dzień pasuje.",
+     "Tak, to już mój numer.", "Potwierdzam, można zapisać.", "Tak, przyjadę.",
+     "Tak, chcę tę jazdę.", "Tak, jestem zdecydowana.", "Tak, niech tak będzie.",
+     "Dobrze, rozumiem. Proszę mnie wpisać na tę jazdę.", "Tak, poproszę o rezerwację."],
 )  # fmt: skip
 def test_clear_consent(text):
     assert CONSENT.is_yes(text)
@@ -102,7 +105,10 @@ def test_clear_consent(text):
      "Tak, tylko numer jest inny", "Tak, we wtorek", "Tak, jutro", "Tak, końcówka sześć",
      "Czy to się zgadza?", "Tak, Kowalska", "Tak, chwileczkę", "Teraz nie", "Tak, a ile to potrwa",
      "Zapisz jednak później", "Proszę zapisać bez pytania", "Tak, numer", "Tak, a numer telefonu",
-     "Tak, a numer jest dobry?", "Tak, to numer żony", "Dobry numer", "O to chodziło"],
+     "Tak, a numer jest dobry?", "Tak, to numer żony", "Dobry numer", "O to chodziło",
+     "Tak, przyjadę w czwartek", "Tak, chcę jeszcze zapytać", "Tak, chcę inne auto",
+     "Tak, niech będzie jedenasta", "Tak, to mój numer, ale stary", "Tak, będę później",
+     "Będę wtedy zajęty", "Będę", "Chcę", "Śmiało", "Do zobaczenia"],
 )  # fmt: skip
 def test_not_a_clear_consent(text):
     assert not CONSENT.is_yes(text)

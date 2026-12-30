@@ -222,7 +222,8 @@ ANY_HOUR = rf"(?:{HOUR}|(?:{'|'.join(SMALL_HOURS)})(?!\w))"
 NEGATION = r"(?:nie|ani|oprocz|poza)"
 UNSURE = re.compile(
     rf"(?<!\w)(?:{NEGATION}|za (?:\w+ )?(?:tydz|tyg|dni|dzien|miesi)\w*|najpozniej|"
-    rf"(?:przyszl|nastepn|kolejn|zeszl|ostatni|kazd)\w*|co (?:tydzien|{WEEKDAY}))(?!\w)"
+    rf"(?:przyszl|nastepn|kolejn|zeszl|ostatni|kazd)\w*|co (?:tydzien|{WEEKDAY})|"
+    r"wypadl\w*|(?:jestem|mam) (?:\w+ )?zajet\w*)(?!\w)"
 )
 AROUND = r"(?<!\w)(?:po|przed|od|do|miedzy|pomiedzy|okolo|kolo|dopiero po)\s+"
 AROUND_DAY = re.compile(rf"{AROUND}(?:swiet\w+\s+)?$")
@@ -294,6 +295,12 @@ DAY_COUNTS = {
     )
 }
 COUNT = rf"(?:{'|'.join(DAY_COUNTS)}|\d{{1,2}})"
+# Przesunięcie względem terminu, o którym już była mowa.
+SHIFT_DAY = re.compile(
+    rf"(?<!\w)(?:({COUNT}) )?(dzien|dni|tydzien|tygodni\w*) (pozniej|wczesniej)(?!\w)|"
+    r"(?<!\w)(?:nastepn|kolejn)(?:ego dnia|y dzien)(?!\w)"
+)
+SHIFT_HOUR = re.compile(rf"(?<!\w)(?:({COUNT}|dwie) )?godzin[eya]? (pozniej|wczesniej)(?!\w)")
 IN_DAYS = re.compile(rf"(?<!\w)za (?:({COUNT}) )?(?:dni|dzien)(?!\w)(?! robocz)")
 # „Za tydzień” liczy się od dziś, a „w przyszłym tygodniu” od poniedziałku.
 IN_WEEKS = re.compile(rf"(?<!\w)za (?:({COUNT}) )?(?:tydzien|tygodni\w*)(?!\w)")
@@ -325,7 +332,8 @@ AROUND_HOUR = re.compile(
 # Za samą godziną nie stoi rzecz, którą liczebnik opisuje: „ósma generacja”.
 AFTER_HOUR = (
     r"(?=\s*(?:$|[.,?!;]|(?:rano|wieczor\w*|po poludniu|w|we|na|jest|bedzie|bylaby|byloby|pasuj\w*|"
-    rf"wchodzi|moze|tez|mi|czy|albo|lub|poprosze|prosze|{WEEKDAY})(?!\w)))"
+    r"wchodzi|moze|tez|mi|czy|albo|lub|poprosze|prosze|brzmi|wydaje|by|odpowiada|najlepsz\w*|idealn\w*|super|"
+    rf"swietn\w*|wystarczy|{WEEKDAY})(?!\w)))"
 )
 HOUR_ALONE = re.compile(
     rf"(?<!\w)na\s+({'|'.join(HOUR_WORDS)}|(?:[1-9]|1\d|20)(?=\s*(?:$|[.,?!;]|rano)))(?!\w)|"
@@ -354,7 +362,11 @@ NOT_THIS_BUT = re.compile(
     rf"{TERM_START})"
 )
 AND_NOT = re.compile(rf"(?<=\w)(?:, | )a nie (?={TERM_START})[^,.;?!]*")
-INSTEAD_OF = re.compile(rf"(?<!\w)zamiast (?:(?:w|we|na) )?(?:{WEEKDAY}|jutra|pojutrza)")
+INSTEAD_OF = re.compile(
+    rf"(?<!\w)zamiast (?:(?:w|we|na) )?(?:{WEEKDAY}|jutra|pojutrza)|"
+    # „Zmieńmy piątek na czwartek”, „przełóżmy z piątku na czwartek”.
+    rf"(?<!\w)(?:zmie[nm]|zamie[nm]|przeloz|przesun)\w* (?:\w+ )?{WEEKDAY}(?= na )"
+)
 CLAUSE = re.compile(r"(?:[^,.;?!]|\.(?=\d))+")
 # „A siedemnasta nie wchodzi w grę?” to pytanie o siedemnastą, a nie rezygnacja z niej.
 NEGATIVE_QUESTION = re.compile(
@@ -362,10 +374,14 @@ NEGATIVE_QUESTION = re.compile(
     r"[^.?!;,]*\?)"
 )
 HARMLESS = re.compile(
-    r"(?<!\w)(?:nie ma (?:problemu|sprawy)|nie mam nic przeciwko|(?:czemu|dlaczego) nie)(?!\w)"
+    r"(?<!\w)(?:nie ma (?:problemu|sprawy)|nie mam nic przeciwko|(?:czemu|dlaczego) nie|"
+    # W wolny dzień klient właśnie ma czas, a zostawiona godzina to nie odmowa.
+    r"nie (?:pracuje|pracujemy)|nie zmieni\w* (?:\w+ )?godzin\w*|godzin\w* nie zmieni\w*)(?!\w)"
 )
 REFUSES = re.compile(
-    r"(?<!\w)(?:nie (?:moge|dam rady|da rady|pasuj\w*|odpowiada|mam czasu|bedzie mnie)|odpada)"
+    r"(?<!\w)(?:nie (?:moge|dam rady|da rady|pasuj\w*|odpowiada|mam czasu|bedzie mnie|"
+    r"(?:dojad|przyjad|dotr|zdaz)\w*)|odpada|"
+    r"wypadl\w*|(?:jestem|mam) (?:\w+ )?zajet\w*)"
     r"(?!\w)"
 )
 WANTS = re.compile(
@@ -408,7 +424,8 @@ def read_day_and_hour(text: str, today: date) -> tuple[date | Unclear | None, in
     folded = NEGATIVE_QUESTION.sub("", folded)
     rest = _drop_corrected(_unify(folded))
     if not _names_day(rest):
-        return None, _read_hour(rest)
+        # „Trzynasta tego dnia” to nadal sama godzina.
+        return None, _read_hour(SAME_TERM.sub(" ; ", rest))
     day, rest = _read_day(rest, today)
     if isinstance(day, Unclear) and len(find_hours(folded)) != 1:
         # „W piątek 15” nie mówi, czy to dzień, czy godzina.
@@ -459,7 +476,7 @@ def _drop_corrected(rest: str) -> str:
     clauses = list(CLAUSE.finditer(rest))
     for clause, after in reversed(list(zip(clauses, clauses[1:], strict=False))):
         said = clause[0]
-        if not re.search(r"(?<!\w)(?:nie|odpada)(?!\w)", said):
+        if not (REFUSES.search(said) or re.search(r"(?<!\w)nie(?!\w)", said)):
             continue
         about_term = _names_day(said) or _read_hour(said) is not None
         if said.strip() == "nie" and not _names_day(rest[: clause.start()]):
@@ -579,7 +596,8 @@ def _is_only_an_hour(number: int, weekday: int, today: date) -> bool:
 def find_same_term(text: str, today: date, last: Term) -> Term | None:
     """Termin `last`, gdy klient się do niego odwołuje, ze zmianą, którą podał."""
     folded = fold(text)
-    if not SAME_TERM.search(folded):
+    if not SAME_TERM.search(folded) or SHIFT_DAY.search(folded) or SHIFT_HOUR.search(folded):
+        # „Tydzień później, o tej samej godzinie” to już inny termin.
         return None
     rest = SAME_TERM.sub(" ; ", folded)
     if new := find_client_term(rest, today):

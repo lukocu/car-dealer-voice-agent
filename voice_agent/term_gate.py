@@ -13,8 +13,9 @@ from enum import Enum
 from app.calendar_rules import DAYS_AHEAD, TIMEZONE, bookable_range, next_open_day
 from voice_agent.booking import CONSENT, TERM_QUESTION
 from voice_agent.calendar_text import (
-    COUNT,
     SAME_TERM,
+    SHIFT_DAY,
+    SHIFT_HOUR,
     Unclear,
     count_word,
     day_text,
@@ -31,13 +32,13 @@ from voice_agent.prompt import FILLER
 
 # Klient prosi o jazdę: „umówmy”, „przejechałbym się”. „Umowa” i „przejechał 90 tysięcy” to nie to.
 ASKS_FOR_DRIVE = re.compile(
-    r"(?<!\w)(?:jazd|przejech(?!al)|przejechal(?:a|i|y)?by|przejazd|przetest|umow(?!a|e|y)|umaw|"
-    r"rezerw|zarezerw|termin|w ruchu(?!\w)|poprowadzi|wyprobowa|za kierownic)"
+    r"(?<!\w)(?:jazd|przejech(?!al)|przejechal(?:a|i|y)?by|przeja[zd]|pojezdz|rundk|przetest|umow(?!a|e|y)|umaw|"
+    r"rezerw|zarezerw|termin|w ruchu(?!\w)|poprowadzi|wyprob|za kierownic)"
 )
 # Przy jednym aucie sam dzień wystarczy za prośbę o jazdę, chyba że klient mówi o czymś takim.
 NOT_ABOUT_DRIVE = re.compile(
     r"(?<!\w)(?:kupi|kupn|kupow|zakup|odbi[oe]r|odebra|dostaw|dostarcz|przywiez|dowiez|"
-    r"otwar|otwier|czynn|zamyka|zamkni|pracuje|do ktorej|od ktorej|urodzin|imienin)"
+    r"otwar|otwier|czynn|zamyka|zamkni|(?<!nie )pracuje|do ktorej|od ktorej|urodzin|imienin)"
 )
 # „W grudniu miał przegląd?” to pytanie o auto.
 ABOUT_CAR = re.compile(r"(?<!\w)(?:przeglad|rocznik|rejestr|gwaranc|ubezpiecz|sprowadz|serwis)")
@@ -73,11 +74,6 @@ COUNTED_DAY = re.compile(
 CLOCK_HOUR = re.compile(r"(?<!\w)(?:o|na|godzin\w*) \d{1,2}(?::\d\d)?(?!\w)")
 # „Po niedzieli” to nie niedziela.
 BESIDE_DAY = re.compile(r"(?<!\w)(?:po|przed|od|do|oprocz|poza|nie w|nie we) (?=\w)")
-SHIFT_DAY = re.compile(
-    rf"(?<!\w)(?:({COUNT}) )?(dzien|dni|tydzien|tygodni\w*) (pozniej|wczesniej)(?!\w)|"
-    r"(?<!\w)(?:nastepn|kolejn)(?:ego dnia|y dzien)(?!\w)"
-)
-SHIFT_HOUR = re.compile(rf"(?<!\w)(?:({COUNT}|dwie) )?godzin[eya]? (pozniej|wczesniej)(?!\w)")
 REFUSES = re.compile(r"(?<!\w)(?:nie|inn\w*|wol[ea]\w*|zmien\w*|zmian\w*|odpada|zamiast)(?!\w)")
 FITS = re.compile(
     r"(?<!\w)(?:pasuj\w*|odpowiada|moze byc|swietnie|super|zgoda|biore|poprosze|bierzemy)(?!\w)"
@@ -234,16 +230,21 @@ class ClientTerm:
         self.hour, self.has_fresh_hour = hour, hour is not None
         self.unclear_hour = None
 
+    def _moved_hour(self, shift: re.Match[str]) -> int:
+        hours = 2 if shift[1] == "dwie" else count_word(shift[1])
+        return (self.hour or 0) + (-hours if shift[2] == "wczesniej" else hours)
+
     def _take_answer(self, folded: str, hour: int | Unclear | None) -> bool:
         """Zgoda, wybór z propozycji albo przesunięcie. Czy wypowiedź dotyczyła terminu."""
         offered = self.proposal
-        if self.day and SAME_TERM.search(folded):
+        shift_day, shift_hour = SHIFT_DAY.search(folded), SHIFT_HOUR.search(folded)
+        if self.day and SAME_TERM.search(folded) and not (shift_day or shift_hour):
             self._take_day(self.day)
             if hour is None:
                 self._take_hour(self.hour)
             return True
         base = offered.day or self.day
-        if base and (shift := SHIFT_DAY.search(folded)):
+        if base and (shift := shift_day):
             days = count_word(shift[1]) * (7 if (shift[2] or "").startswith("ty") else 1)
             moved_by = timedelta(days=-days if shift[3] == "wczesniej" else days)
             possible = {day + moved_by for day in (offered.day, self.day) if day}
@@ -254,10 +255,11 @@ class ClientTerm:
                 self.unclear_day, self.has_fresh_unclear = Unclear.DAY, True
             else:
                 self._take_day(possible.pop())
+                if shift_hour and self.hour is not None:
+                    self._take_hour(self._moved_hour(shift_hour))
             return True
-        if (shift := SHIFT_HOUR.search(folded)) and self.hour is not None:
-            hours = 2 if shift[1] == "dwie" else count_word(shift[1])
-            moved = self.hour + (-hours if shift[2] == "wczesniej" else hours)
+        if (shift := shift_hour) and self.hour is not None:
+            moved = self._moved_hour(shift)
             if base:
                 self._take_day(base)
             self._take_hour(moved)

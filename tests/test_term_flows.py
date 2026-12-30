@@ -13,12 +13,12 @@ from app.drives import Drive
 from probe.memory_drives import MemoryDrives
 from voice_agent.agent import DealerAgent
 from voice_agent.booking import Booking
-from voice_agent.calendar_text import term_text
+from voice_agent.calendar_text import fold, term_text
 from voice_agent.consent import Said
 from voice_agent.contact import MemoryContacts
 from voice_agent.metrics import SessionRecorder
 from voice_agent.prompt import FILLER
-from voice_agent.term_gate import Reason, check_term
+from voice_agent.term_gate import ASKS_FOR_DRIVE, Reason, check_term
 
 # Sobota. Klienci mówią o dniach od poniedziałku 4 stycznia.
 NOW = datetime(2027, 1, 2, 10, tzinfo=TIMEZONE)
@@ -379,6 +379,62 @@ def test_answers_are_read_without_an_extra_question(before, heard, says, asked, 
     verdict = check_term(said, str(january(asked[0])), asked[1], NOW)
 
     assert (verdict.question, verdict.day, verdict.hour) == (None, str(january(right[0])), right[1])
+
+
+@pytest.mark.parametrize(
+    ("says", "right"),
+    [
+        ("Albo tydzień później, o tej samej godzinie?", (15, 13)),
+        ("Dzień wcześniej i o godzinę później.", (7, 14)),
+        ("Ten sam dzień, ale dwie godziny wcześniej.", (8, 11)),
+        ("Lepiej czternasta tego samego dnia.", (8, 14)),
+        ("W środę trzynastego nie pracuję, przyjadę o dziewiątej.", (13, 9)),
+        ("Zmieńmy piątek na czwartek, godzina zostaje.", (7, 13)),
+        ("Godziny nie zmieniajmy, ale dzień na czwartek.", (7, 13)),
+        ("W piątek mam już zajęte, może w czwartek o dziesiątej?", (7, 10)),
+        ("Wypadło mi coś w piątek, przełóżmy na poniedziałek jedenastego o dziewiątej.", (11, 9)),
+        ("Dziesiąta wydaje się w porządku.", (8, 10)),
+        ("Dziesiąta by mi odpowiadała.", (8, 10)),
+    ],
+)
+def test_client_changes_the_term_and_the_old_one_never_stays(says, right):
+    free = "W piątek 8 stycznia o 13:00 jest wolne. Na jakie imię zapisać jazdę?"
+    first = [Said(True, "Jazda Golfem w piątek ósmego o trzynastej."), Said(False, free)]
+    said = [*first, Said(True, says)]
+
+    # Model raz podaje dobry termin, a raz zostaje przy starym.
+    for asked in (right, (8, 13)):
+        verdict = check_term(said, str(january(asked[0])), asked[1], NOW)
+        assert verdict.question is None
+        assert (verdict.day, verdict.hour) == (str(january(right[0])), right[1])
+
+
+@pytest.mark.parametrize("says", ["przejażdżka", "chcę pojeździć", "zróbmy rundkę", "wypróbuję"])
+def test_other_words_for_a_test_drive_are_known(says):
+    assert ASKS_FOR_DRIVE.search(fold(says))
+
+
+def test_refused_day_is_not_taken_as_the_term():
+    free = "W piątek 8 stycznia o 13:00 jest wolne. Na jakie imię zapisać jazdę?"
+    first = [Said(True, "Jazda Golfem w piątek ósmego o trzynastej."), Said(False, free)]
+    said = [*first, Said(True, "W piątek nie dojadę, pasuje mi sobota o dziesiątej.")]
+
+    assert check_term(said, str(january(8)), 13, NOW).question
+
+
+@pytest.mark.parametrize(
+    "says",
+    [
+        "Chcę pojeździć Golfem w piątek ósmego o trzynastej.",
+        "Zróbmy rundkę Golfem w piątek ósmego o trzynastej.",
+        "Wypróbuję Golfa w piątek ósmego o trzynastej.",
+        "W piątek ósmego nie pracuję, przejadę się Golfem o trzynastej.",
+    ],
+)
+def test_other_words_for_a_test_drive_keep_the_term(says):
+    verdict = check_term([Said(True, says)], str(january(9)), 10, NOW)
+
+    assert (verdict.day, verdict.hour) == (str(january(8)), 13)
 
 
 def test_day_with_two_meanings_is_asked_about():

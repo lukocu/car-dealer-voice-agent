@@ -96,6 +96,10 @@ def test_guessed_hour_is_still_an_error(term, listed, reply):
     assert not needs_no_check(term, listed, reply)
 
 
+def test_nearest_term_must_come_from_the_calendar():
+    assert not needs_no_check({"car": "Audi A3"}, LISTED, DATA_QUESTION)
+
+
 def test_too_late_day_can_only_be_refused():
     late = {"car": "Audi A3", "day": "2027-01-20"}
 

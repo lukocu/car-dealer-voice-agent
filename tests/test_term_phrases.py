@@ -325,6 +325,9 @@ dziś za dwie godziny = która godzina
 
 CORRECTIONS_TEXT = """
 nie w piątek, tylko w sobotę o 11 = 12.09 11
+w piątek nie dojadę, przyjadę w czwartek o 10 = 10.09 10
+w piątek nie zdążę, wolę czwartek = 10.09
+o 10 nie dojadę, w piątek o 12 = 11.09 12
 nie w piątek tylko w sobotę = 12.09
 nie w piątek, ale w sobotę o 11 = 12.09 11
 nie na piątek, lecz na poniedziałek = 14.09

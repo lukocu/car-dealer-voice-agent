@@ -1,0 +1,92 @@
+{
+  "warianty": {
+    "obecny": {
+      "model": "gemini-3.5-flash-lite",
+      "myslenie": null,
+      "agent": "DealerAgent"
+    }
+  },
+  "oferta": "423fd07748c991fa00902203166b45babddedda242b0e5bce1a3e63a45e8bb3e",
+  "pliki": {
+    "rozmowy": {
+      "probe/trust/fourth/dialogs.py": "25c0f90d1268592250c31c508daccf54a009d62b20ce7372d334f7b9748be896"
+    },
+    "zasady": {
+      "docs/raport-zaufanie/runda-4/zasady.md": "eae28703d294a98e04924759ecbbfff655fd003c48925bef8d84f5bf668bb7ba",
+      "probe/trust/fourth/rules.py": "555553946d200721eca5fefbde1f400540a88b6e9f4aad8f8b81c23aec95c987"
+    },
+    "kontrola": {
+      "probe/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "probe/check_dialogs.py": "e8d44b4c0dc4b3335b017ed2325391050897f839689bea890e3183d7c7a22265",
+      "probe/memory_drives.py": "a67ceabc0a613191aa3e5067016e76232c12718d4785ee9716618bab6917bad0",
+      "probe/term_dialogs.py": "5748359366959d62b9bffdbaa989ce96b28cb2d06e33fc6339b0bf9324bec5e8",
+      "probe/trust/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "probe/trust/budget.py": "f971d5fb5d913ff82c7a297dd029c3f9233f215a987c126e0db1f7279a05f4a0",
+      "probe/trust/check_set.py": "c3b6c1938b806c99fcca1401bc6cc032ce383fb4fa24b9f5eb54f50409e7998f",
+      "probe/trust/dialogs.py": "c2162603ae7b4752a29a281d71f1b6f8fa45f2ac1d9383ddd5136a9a2872a69b",
+      "probe/trust/fourth/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "probe/trust/fourth/good_answers.py": "1ab7692070f32eff95373079e7f76392a5e178be96e45c80096fcf3d4975f5f7",
+      "probe/trust/fourth/score.py": "9aee417edf1370a5dbbf7efd0b380143f30b38759e0c4d3f1cf102d47de15053",
+      "probe/trust/freeze.py": "3bf82192e9ac1ade9e05d18af31545d4c0863e027489b1060d7ee7a19b24a7a2",
+      "probe/trust/good_answers.py": "4c3686d3ff7396c607da9678d00863dd02b1d26b6d6035dd171e0cd22074b521",
+      "probe/trust/rules.py": "a42171b0ffb1df1014fbce80e0a89e52e5b8bd4b107de438fefcc2ea2a4f60d7",
+      "probe/trust/run.py": "2351a7d9908543d74f0f01d55acf5e7587c72fee05d5e460151fe2494533ccea",
+      "probe/trust/second/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "probe/trust/second/dialogs.py": "22d83556f7a420cede67ca36819b53931b9d3707d1cda0b19644734f044f2c66",
+      "probe/trust/second/good_answers.py": "4a6eff584ceca7fccbffb555c7888b06e9db2df37e7c9b14d129e3c175a3c4b6",
+      "probe/trust/second/rules.py": "e022dddb858a4b406a5ae38b3f7cdef36614f1cae31534b07de6ae3b84665102",
+      "probe/trust/second/score.py": "f39fd9d018a4c71c1e0ddb8b37d6a0c45b09825ddca98677cf6e709f434f6e90",
+      "probe/trust/third/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "probe/trust/third/dialogs.py": "3aa0147e273cab59a97fed5cc2a3eb7cf007c9e1aca444678cdf5374db2ff395",
+      "probe/trust/third/good_answers.py": "5e2fc19c229ba08de7aba54c7e8c7a3aaf701e00d998da079b75c992391ee3e6",
+      "probe/trust/third/rules.py": "1714b536bcf0ef52e1cec5313dc5ea6af8730cf4867fb3a58684b9fb06782a30",
+      "probe/trust/third/score.py": "312ef7e7cc46f0660cc3b925465fcfe6e2f358d4013752547cf280913597c83c",
+      "probe/trust/variants.py": "399dd75efc9e9786d5c40880d113226340977ee93e2afd6de3c6869da7a73064"
+    },
+    "agent": {
+      "app/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "app/calendar_rules.py": "0574dd9e1963c476652e918a9336e1d69643c1babf86e0634347b6e8229b2cfa",
+      "app/calendar_sync.py": "1c6c2c3cfb61d5c01a1373e290d98046bcf2ffadfdcc6dfdfeb632cd384a016b",
+      "app/cars.py": "9584bba5c2b352f0fc0dfea4a3392513a79f61a710fe91d28e5f95e96a8f14b4",
+      "app/cleanup.py": "22b1aa24b895087245ad4ebd4f73ffe1241fccb469197d817f14caf8a0ce21af",
+      "app/contacts.py": "b20796e9a49c10d40813dda97256a33867c067f3ad3ac38d789ea25d40f033d9",
+      "app/conversations.py": "a03254a090c41ac1987b86dad55a5b1fec292013f9a72bb1a21b890389f1c69f",
+      "app/db.py": "156f19e1dcbead166213e162eee6518426d6cc86fe657a7b8287990824ea7ef2",
+      "app/drives.py": "f4c821c0b5a15c2400161e935280d7ecbb24ca6cfb11d4a98fd30b531770d16e",
+      "app/examples.py": "524d7077c2771971d61188ae38b20bd78ca3da82e2beb3240debb3a4c1a1f166",
+      "app/google_calendar.py": "78bc9da76df9d41c927d63f81178f158d7f6688c714f24a25a0c23c8e563fe1e",
+      "app/links.py": "127d84fa2b43b4e1083e97d51ecf2a5de7a65a49111e0b23ad4d8302abfc7d8b",
+      "app/logs.py": "152d9ffe30ef9b25ff063d1f6494580d26861155df47fc76c5716609c3409298",
+      "app/main.py": "4de26985281dcf8b18d32ab5f9da26a1bbffcd7b9ba5f98584e951e77d264266",
+      "app/rater.py": "19ea329c0055d4fb361ec15782af98fb6336892ee384bc2210009ff20fc1c4e6",
+      "app/rating.py": "0efbe8b63f1ee371c72c1e0499541098b027e346f4bc728b0264e101f806b12a",
+      "app/rating_model.py": "eb4cd0638283bfd7eed86283aa35a646345493aa5276ef52851327a79470c762",
+      "app/session.py": "a2e632c4df51060562e6bd388cbe26fbc2243b60adad57da605e576bf8b02bb1",
+      "app/staff.py": "a5b1784a1058acf0cf368c11f1a55ad50a107bed40e1212a55d1410c50a58573",
+      "app/staff_api.py": "cb6d7b51222a8da47ffda33fe50a712bcb6cf8ef23311b73b9c0adc1fd92c643",
+      "uv.lock": "328045fe68a66273812e421f67333fd006d7b64338e08fd57d125c1681bcb80c",
+      "voice_agent/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "voice_agent/agent.py": "aaff22ea134ed7f10280aba6c9bc62acb68da6839d0d7d49f0ffab24ea5b6bc4",
+      "voice_agent/booking.py": "d1ee90255ba7a5a2db38976e49b0048d5510bf4ba1eb4a5903af2af7218883fa",
+      "voice_agent/calendar_text.py": "f8cdb6e10a9d45c17c53daf12d7abdd3757fe141c8b2384739b49769296e62c5",
+      "voice_agent/cards.py": "16bd6deb18c9783de9c69e28b1c5422c775ced2f7881f3e252f1de98e7a4a5f1",
+      "voice_agent/client_data.py": "d2f400dbcf2990605edb2316cbf355ee791d83cfa74a4963e3cfd5014967e20e",
+      "voice_agent/client_questions.py": "32a4f0d1cc1f49cc162db5e709d8953c61149811baa36c4843d4c8c61062eb67",
+      "voice_agent/config.py": "22a708a8cfa016528e6f34085f76f02a999afffcaa8b39aff0730abfd2a1e8ce",
+      "voice_agent/consent.py": "05992bc620b0143d3a009737d66336fa93ffcaeec779dd8ca2a68964de0c2262",
+      "voice_agent/contact.py": "d7f5d8025a85e8af6c73f1d5555c01be18c8c2fed865af328ec8602e7355dfbc",
+      "voice_agent/main.py": "0a54751213e16aabd8f9128305e56eb2f6e1a8ec8e8bafb8da70fb288978be86",
+      "voice_agent/metrics.py": "06b1625d9cd6bab5af6d4672ec956aa3af7acdc0d580e811f51731b1bb3d14de",
+      "voice_agent/price_guard.py": "e0bf05d852e4dcf742647895c510635b3d103b6e45e87523d1f256129464ce4f",
+      "voice_agent/private_logs.py": "9eccf52f15e1267085375020e76165d1cb0967db799b1565745453649cb84376",
+      "voice_agent/prompt.py": "04143504fd4988e4306718cbdac9a37f88a94867fcbbcc495a7717a5a295547e",
+      "voice_agent/services.py": "a1d43f6648d3ff4216df762262e23920dda5de2774824f568f913acc6059d310",
+      "voice_agent/speech.py": "76cdbe56ddee69576547c549f64a3e68d79ae4a644784971f367992b9ddcf84d",
+      "voice_agent/term_gate.py": "708606acf773feaed14efec3b8c0c22939b755253df1eb712b036c473763c4d4",
+      "voice_agent/term_guard.py": "6bccd21b811c0b79caa26cce6c6c56a0b632fff7d276a254bca49a67a5a17130",
+      "voice_agent/time_limit.py": "556d6ba689f10fe55814d8c6f936f11ec54914030ad1bed841a20ac3918c7374",
+      "voice_agent/transcript.py": "118aa03b415c4cf6f7ee058358440eb0238936a7f63ce827c3d29f06101e177d",
+      "voice_agent/trial_details.py": "26d175b83f461c2877928fabd124e2fd4bc1bc070929e5489bd119b2c67180ba"
+    }
+  }
+}

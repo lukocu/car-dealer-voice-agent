@@ -18,7 +18,9 @@ CONSENT = Consent(
     orders=frozenset(
         "przekazac przekaz przekazcie przekazuj przekazujcie zapisac zapisz zapiszcie".split()
     ),
-    about=frozenset(("prosbe", "prosba", "sprawe", "o", "kontakt", "pracownikowi")),
+    about=frozenset(
+        ("prosbe", "prosba", "sprawe", "o", "kontakt", "pracownikowi", "dalej", "zapis")
+    ),
 )
 OFFER = "Czy przekazać pracownikowi salonu prośbę o kontakt?"
 DATA_QUESTION = "Na jakie imię i jaki numer telefonu przekazać prośbę?"

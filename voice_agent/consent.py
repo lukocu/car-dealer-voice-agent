@@ -54,14 +54,19 @@ APPROVES = frozenset(
     "dobry dobre dobra dobrze poprawny poprawne prawidlowy prawidlowe wlasciwy wlasciwe zgadza "
     "zgadzaja pasuje pasuja odpowiada porzadku".split()
 )
-THIS_NUMBER = re.compile(r"(?<!\w)(?:pod )?(?:ten|tym) (?:numer\w*|telefon\w*)(?!\w)")
+THIS_NUMBER = re.compile(
+    r"(?<!\w)(?:(?:pod )?(?:ten|tym)|to (?:juz |teraz )?(?:jest )?moj) "
+    r"(?:numer\w*|telefon\w*)(?!\w)"
+)
 # Reszta słów, które mogą stać przy zgodzie. Każde inne wymaga jeszcze jednego „tak”.
 WITH_YES = (
     frozenset(
         "no a i to jest sa sie jak najbardziej wszystko wszystkie dane prosze poprosze bardzo "
         "dziekuje dziekujemy dzieki super swietnie ok okej okay okey mhm aha eee yyy hmm juz mozna "
         "moze byc pewnie w te ten ta taki takie ja mi mnie nas teraz od razu pan pani wlasnie tego "
-        "o chodzilo rozumiem takim tym razie wtedy mam czas wolne gra na".split()
+        "o chodzilo rozumiem takim tym razie wtedy mam czas wolne gra na bede przyjade chce niech "
+        "bedzie smialo moje potwierdzic zatwierdzic do zobaczenia jestem zdecydowany "
+        "zdecydowana".split()
     )
     | APPROVES
 )
