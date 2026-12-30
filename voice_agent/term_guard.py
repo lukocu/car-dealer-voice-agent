@@ -32,6 +32,7 @@ from voice_agent.calendar_text import (
     fold,
     read_hour,
 )
+from voice_agent.consent import plain
 from voice_agent.contact import NEW_OFFER, OFFER
 from voice_agent.price_guard import named_cars
 
@@ -252,8 +253,12 @@ async def guard_terms(
 ) -> AsyncIterator[ChatChunk | str | FlushSentinel]:
     """Zamiast nieprawdziwego zdania pada pytanie, najwyżej raz w odpowiedzi."""
     asked = False
+    said_instead: set[str] = set()
     async for chunk in chunks:
         replacement = None
+        if isinstance(chunk, str) and plain(chunk) in said_instead:
+            # Model zadał to samo pytanie, które przed chwilą podstawił program.
+            continue
         if isinstance(chunk, str):
             if INTERNAL.search(chunk):
                 # Gdy dane czekają na zgodę, „tak” może dotyczyć tylko pytania o nią.
@@ -272,6 +277,8 @@ async def guard_terms(
         on_blocked()
         if not asked:
             asked = True
+            sentences = [plain(one) for one in re.findall(r"[^.!?]+[.!?]*", replacement)]
+            said_instead = {plain(replacement), *sentences} - {""}
             yield replacement + (" " if chunk[-1].isspace() else "")
 
 

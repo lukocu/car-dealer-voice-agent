@@ -378,6 +378,13 @@ class ContactDesk:
         unheard = pending and CONSENT.is_unheard(pending.data, said, pending.said_before)
         return pending.summary if unheard else None
 
+    def repeated(self, said: Sequence[Said]) -> str | None:
+        """Dane jeszcze raz, gdy klient o nie prosi. Podsumowanie układa program, a nie model."""
+        pending = self._pending
+        if pending and not self._rejected and CONSENT.is_repeat_wanted(said):
+            return pending.summary
+        return None
+
     def notice_refusal(self, said: Sequence[Said]) -> None:
         """Po „nie” dane znikają z ekranu, nawet gdy model AI nie użyje żadnego narzędzia."""
         pending = self._pending

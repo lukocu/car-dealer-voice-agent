@@ -40,6 +40,7 @@ def full_stock(database):
 def without_ready_answers(monkeypatch):
     """Te testy sprawdzają zasady oceny, więc odpowiada przykładowy model, a nie program."""
     monkeypatch.setattr(DealerAgent, "_ready_answer", lambda *_: None)
+    monkeypatch.setattr(DealerAgent, "_repeat_data", lambda *_: None)
     monkeypatch.setattr(DealerAgent, "_wants_soonest", lambda _: False)
     monkeypatch.setattr(DealerAgent, "_say_soonest", AsyncMock(return_value=None))
     monkeypatch.setattr(agent_module, "asks_which_term", lambda *_: False)

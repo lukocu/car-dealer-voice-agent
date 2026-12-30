@@ -25,6 +25,9 @@ class UnguardedAgent(DealerAgent):
     def _ready_answer(self, said: Sequence[Said]) -> None:
         return None
 
+    def _repeat_data(self, said: Sequence[Said]) -> None:
+        return None
+
     def _wants_soonest(self) -> bool:
         return False
 

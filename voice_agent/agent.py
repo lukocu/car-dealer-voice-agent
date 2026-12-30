@@ -182,6 +182,7 @@ CHECKED_TERM = "sprawdzony_termin"
 NO_DISCOUNT = "Nie mogę zmienić ceny auta."
 NO_INFORMATION = "Nie mam takiej informacji."
 CONTACT_REQUEST = "kontakt"
+REPEATED = "powtórzenie"
 # „Tak, a da się na raty?” przy podsumowaniu najpierw odpowiada na pytanie o zapis.
 ANSWERS_QUESTION = re.compile(r"^\W*(?:tak|nie|dobrze|okej|okay|ok|zgadza|zapis\w*)(?!\w)")
 # Poza nazwą auta także takie słowa znaczą, że przed odpowiedzią trzeba poszukać w ofercie.
@@ -777,6 +778,9 @@ class DealerAgent(Agent):
         if summary := booking.unheard_summary(said) or contact.unheard_summary(said):
             yield summary
             return
+        if repeated := self._repeat_data(said):
+            yield self._say_ready(ReadyAnswer(REPEATED, repeated))
+            return
         contact.notice_refusal(said)
         # „Nie, wolę porozmawiać z pracownikiem” to nowa sprawa, a nie koniec rozmowy.
         # „Nie” po propozycji kontaktu odmawia tylko kontaktu, a jazda dalej czeka na zgodę.
@@ -884,6 +888,13 @@ class DealerAgent(Agent):
                 yield chunk
         except APIError:
             # Tylko awaria usługi. Przerwanie przez klienta i błędy programu idą dalej.
+            has_failed = True
+        except asyncio.CancelledError:
+            # Gdy przerywa klient, anulowane jest też to zadanie. Bez tego przerwała sama usługa,
+            # a biblioteka uznałaby odpowiedź za skończoną i po „Chwileczkę” byłaby cisza.
+            task = asyncio.current_task()
+            if task is None or task.cancelling():
+                raise
             has_failed = True
         if has_call or (has_text and not has_failed):
             # Po wywołaniu narzędzia klient dostanie odpowiedź z jego wynikiem.
@@ -1217,6 +1228,9 @@ class DealerAgent(Agent):
         """Odpowiedź, której nie zostawiamy modelowi: prośba o kontakt, rabat i sprawy salonu."""
         waits = bool(self._booking.question), bool(self._contact.question)
         return pick_ready_answer(said, *waits, self._knows_client)
+
+    def _repeat_data(self, said: Sequence[Said]) -> str | None:
+        return self._booking.repeated(said) or self._contact.repeated(said)
 
     def _ready_answer_after_tool(self) -> ReadyAnswer | None:
         """Za słowami klienta może już stać powitanie albo „Już sprawdzam”."""

@@ -28,7 +28,7 @@ from app.drives import (
 )
 from voice_agent.calendar_text import day_name, day_text, fold, hours_text, term_text
 from voice_agent.client_data import ask_for_missing
-from voice_agent.consent import HINT, SAY, Answer, Consent, Said, hint
+from voice_agent.consent import HINT, SAY, Answer, Consent, Said, asks_term_again, hint
 from voice_agent.contact import is_refusal
 from voice_agent.trial_details import (
     TrialDetails,
@@ -357,6 +357,20 @@ class Booking:
         pending = self._pending
         unheard = pending and CONSENT.is_unheard(pending.data, said, pending.said_before)
         return pending.summary if unheard else None
+
+    def repeated(self, said: Sequence[Said]) -> str | None:
+        """Dane jeszcze raz, gdy klient o nie prosi. Podsumowanie układa program, a nie model."""
+        pending = self._pending
+        if pending and not self._rejected and CONSENT.is_repeat_wanted(said):
+            return pending.summary
+        if self.can_say_saved and self._saved and self.last_term and said[-1:]:
+            car_id, day, hour = self.last_term
+            # Po zapisie klient mógł pytać o inny termin i wtedy „na kiedy” nie jest o tej jeździe.
+            is_same = hour is not None and self._saved.car_id == car_id
+            is_same = is_same and self._saved.term == sentence(term_text(day, hour))
+            if is_same and said[-1].by_client and asks_term_again(said[-1].text):
+                return f"Jazda zapisana: {self._saved.car}, {term_text(day, hour)}."
+        return None
 
     def notice_refusal(self, said: Sequence[Said]) -> bool:
         """Czy klient właśnie odmówił po podsumowaniu. Wtedy dane znikają z ekranu."""

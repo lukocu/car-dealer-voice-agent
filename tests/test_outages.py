@@ -137,7 +137,9 @@ def test_every_failure_is_recorded_without_the_words_of_the_client(talk):
     errors = [row for row in talk.rows if row["type"] == "error"]
     assert errors == [{"type": "error", "source": "ScriptedLLM"}] * (RETRIES + 1)
     assert {"type": "no_reply"} in talk.rows
-    assert "601" not in talk.path.read_text(encoding="utf-8")
+    # Zmierzony czas ma losowe cyfry, więc mógłby przypadkiem zawierać „601”.
+    kept = [value for row in talk.rows for value in row.values() if not isinstance(value, float)]
+    assert not any(word in str(kept) for word in ("601", "234", "045", "Anna", "Jazda"))
 
 
 def test_five_failures_in_a_row_do_not_close_the_conversation(talk):
@@ -277,17 +279,41 @@ def test_sentence_about_the_failure_is_left_out_of_the_conversation(text, left):
     assert chat_ctx.messages()[0].text_content == text
 
 
-@pytest.mark.parametrize("error", [ValueError("błąd programu"), asyncio.CancelledError()])
-def test_other_errors_and_interruptions_pass_through(talk, error):
+def test_error_of_the_program_passes_through(talk):
     async def reply():
         yield "Mamy "
-        raise error
+        raise ValueError("błąd programu")
 
     async def listen():
         heard = []
-        with pytest.raises(type(error)):
+        with pytest.raises(ValueError):
             async for chunk in talk.agent._never_silent(reply()):
                 heard.append(chunk)
         return heard
 
     assert asyncio.run(listen()) == ["Mamy "]
+
+
+@pytest.mark.parametrize("starts", [["Mamy "], []])
+def test_interruption_by_the_client_adds_no_sentence(talk, starts):
+    heard = []
+
+    async def reply():
+        for text in starts:
+            yield text
+        await asyncio.sleep(60)
+
+    async def listen():
+        async for chunk in talk.agent._never_silent(reply()):
+            heard.append(chunk)
+
+    async def interrupt():
+        listening = asyncio.create_task(listen())
+        await asyncio.sleep(0.05)
+        listening.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await listening
+
+    asyncio.run(interrupt())
+    assert heard == starts
+    assert talk.agent._outages == 0

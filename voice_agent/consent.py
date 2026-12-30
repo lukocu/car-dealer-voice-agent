@@ -71,6 +71,41 @@ WITH_YES = (
     | APPROVES
 )
 
+# Klient nie dosłyszał danych. „Nie” dotyczy słuchu, a nie samych danych.
+NOT_CAUGHT = re.compile(r"(?<!\w)nie (?:do|u)?(?:slysz|zrozumi|rozumi|zapamieta|pamieta)\w*(?!\w)")
+TERM_AGAIN = re.compile(
+    r"(?<!\w)(?:na kiedy|kiedy to|o ktorej|na ktora|(?:jaki|jaka|ktory|ktora) (?:to )?"
+    r"(?:(?:byl|jest|mam|mamy|macie|panstwo maja) )?(?:termin|dzien|godzin)\w*)(?!\w)"
+)
+PERSON_AGAIN = re.compile(
+    r"(?<!\w)(?:jaki|ktory|jakie) (?:(?:to|macie|panstwo|maja|mam) ){0,2}"
+    r"(?:numer|telefon|imie)(?!\w)"
+)
+SAY_AGAIN = re.compile(
+    r"(?<!\w)(?:powtorz(?:cie|yc|y|enie)?|jeszcze raz|przypomn(?:iec|ij|ijcie|i))(?!\w)"
+)
+TERM_WORDS = re.compile(r"(?<!\w)(?:termin|dzien|dnia|godzin)\w*")
+# „Mam powtórzyć numer?” i „Mogę podać jeszcze raz” to propozycje klienta, a nie prośby.
+OFFERS_DATA = re.compile(
+    r"(?<!\w)(?:mam|mamy|moge|mozemy) (?:\w+ ){0,2}?(?:podac|powtorzyc|powiedziec|przypomniec)"
+)
+# „Na kiedy można?” to pytanie o wolny termin, ale „Można powtórzyć?” już o te same dane.
+POSSIBLE = re.compile(r"(?<!\w)(?:moze|moga|moge|mozna|mozecie|mogl\w*)(?!\w)")
+ASKS_TO_SAY = re.compile(r"(?<!\w)(?:powtorz|przypomn|powiedziec|podac|przeczyta|prosic)")
+# Każde inne słowo znaczy, że klient pyta o coś jeszcze, np. o przebieg albo wolny termin.
+WITH_AGAIN = frozenset(
+    "przepraszam prosze poprosze prosic czy moze moga moge mozna mozecie moglby moglaby "
+    "moglibyscie panstwo panstwa panstwu pan pani a i no to ten ta te tym byl bylo byla byc "
+    "jest sa mam mamy macie "
+    "maja ma jeszcze raz mi nam o w u na za tak dobrze ok okej wszystko calosc dane wszystkie "
+    "podsumowanie termin terminu dzien dnia godzine godzina godziny numer numeru telefon telefonu "
+    "imie jazda jazde jazdy zapisane zapisany zapisana zapisaliscie podalem podalam podany wpisany "
+    "wpisane powiedziec podac przeczytac powiedz powiedzcie przeczytaj przeczytajcie podajcie "
+    "koncu dokladnie wlasciwie teraz bo umowiona umowilismy kiedy ktora ktorej ktory jaki jaka "
+    "jakie powtorz powtorzcie powtorzyc powtorzy powtorzenie przypomniec przypomnij przypomnijcie "
+    "przypomni wiec dla mnie hmm eee yyy".split()
+)
+
 
 @dataclass(frozen=True)
 class Said:
@@ -120,6 +155,22 @@ def asks_to_wait(text: str) -> bool:
     if rest == folded or is_change(rest) or ABOUT_DATA.search(rest):
         return False
     return bool(LOOKS.search(rest)) or set(re.findall(r"\w+", rest)) <= WITH_YES
+
+
+def asks_again(text: str) -> bool:
+    """Prośba o powtórzenie danych, np. „Na kiedy to było?”, ale nie „Na kiedy jest wolne?”."""
+    folded = NOT_CAUGHT.sub(" ", fold(text))
+    if OFFERS_DATA.search(folded) or not set(re.findall(r"\w+", folded)) <= WITH_AGAIN:
+        return False
+    if POSSIBLE.search(folded) and not ASKS_TO_SAY.search(folded):
+        return False
+    return any(asks.search(folded) for asks in (TERM_AGAIN, PERSON_AGAIN, SAY_AGAIN))
+
+
+def asks_term_again(text: str) -> bool:
+    folded = fold(text)
+    about_term = TERM_AGAIN.search(folded) or TERM_WORDS.search(folded)
+    return bool(about_term) and asks_again(text)
 
 
 def is_from(word: str, data: Sequence[str]) -> bool:
@@ -195,6 +246,17 @@ class Consent:
         questions_to_save = (plain(self.question), plain(self.summary_question or self.question))
         just_asked = plain(last.text).endswith(questions_to_save)
         return Answer.YES if just_asked and self.is_short_yes(answer) else Answer.UNCLEAR
+
+    def is_repeat_wanted(self, said: Sequence[Said]) -> bool:
+        """Czy klient prosi o powtórzenie danych, które czekają na jego zgodę."""
+        if not said or not said[-1].by_client or not asks_again(said[-1].text):
+            return False
+        folded = fold(said[-1].text)
+        if TERM_AGAIN.search(folded) or PERSON_AGAIN.search(folded):
+            return True
+        # Samo „Proszę powtórzyć” dotyczy ostatniego zdania, a ono mogło być o czymś innym.
+        questions = (plain(self.question), plain(self.summary_question or self.question))
+        return len(said) > 1 and plain(said[-2].text).endswith(questions)
 
     def is_unheard(self, data: str, said: Sequence[Said], since: int) -> bool:
         """Czy klient przerwał podsumowanie słowem „tak” lub „dobrze”, więc trzeba je powtórzyć.
