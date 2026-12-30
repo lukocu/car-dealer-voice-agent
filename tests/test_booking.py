@@ -13,7 +13,14 @@ from app.drives import (
     SlotUnavailable,
 )
 from probe.memory_drives import MemoryDrives
-from voice_agent.booking import ALL_HOURS, CONSENT, Booking, claims_saved
+from voice_agent.booking import (
+    ALL_HOURS,
+    CONSENT,
+    DATA_QUESTION,
+    Booking,
+    agrees_without_data,
+    claims_saved,
+)
 from voice_agent.client_data import ASK_PHONE, ASK_PHONE_AGAIN
 from voice_agent.consent import HINT, SAY, Said
 
@@ -80,7 +87,7 @@ def test_summary_has_all_details_and_clear_yes_saves(booking, drives, cars):
     ["Tak", "Tak, zgadza się.", "Potwierdzam!", "No tak, jak najbardziej", "Dokładnie, dziękuję",
      "Tak, proszę zapisać.", "Tak, teraz się zgadza.", "Tak, dane się zgadzają.",
      "Tak, zapisujcie tę jazdę.", "Tak, taki termin pasuje.", "Proszę zapisać ten termin.",
-     "Tak, zapiszcie jazdę."],
+     "Tak, zapiszcie jazdę.", "Tak, zapisujcie od razu."],
 )  # fmt: skip
 def test_clear_consent(text):
     assert CONSENT.is_yes(text)
@@ -280,6 +287,59 @@ def test_known_client_is_not_asked_for_contact_again(booking, cars):
     booking.check(cars[0], **DETAILS, said_before=0)
 
     assert "check_drive" in booking.find_times(cars[1], "2027-01-04", 12)[HINT]
+
+
+def test_changed_day_keeps_the_known_hour_and_client(booking, cars):
+    booking.check(cars[0], **DETAILS, said_before=0)
+
+    answer = booking.find_times(cars[0], "2027-01-08", None)
+
+    assert SAY not in answer
+    assert "check_drive z dniem 2027-01-08" in answer[HINT]
+    assert "godzina 10, imię Anna, numer 601234045" in answer[HINT]
+    assert "9:00" in answer["wszystkie_wolne_godziny"]
+
+
+def test_known_hour_that_is_taken_on_the_new_day_is_asked_again(booking, drives, cars):
+    booking.check(cars[0], **DETAILS, said_before=0)
+    drives.save(*(cars[0].id, date(2027, 1, 8), 10), *("Jan", "500000000", NOW))
+
+    assert "Która godzina" in booking.find_times(cars[0], "2027-01-08", None)[SAY]
+
+
+def test_swapped_car_keeps_the_term_only_while_the_drive_waits_for_consent(booking, cars):
+    assert booking.swap_car(cars[1]) is None
+    summary = booking.check(cars[0], **DETAILS, said_before=0)[SAY]
+
+    assert booking.swap_car(cars[0]) is None
+    swap = booking.swap_car(cars[1])
+    assert f"car_id {cars[1].id}, dniem 2027-01-04" in swap
+    assert "godzina 10, imię Anna, numer 601234045" in swap
+
+    booking.save([agent(summary), client("Tak")])
+    assert booking.swap_car(cars[1]) is None
+
+
+@pytest.mark.parametrize("answer", ["Tak, zapisujcie od razu.", "Tak.", "Dobrze.", "Zapiszcie."])
+def test_agreement_without_data_is_not_an_answer_to_the_data_question(answer):
+    question = agent(f"W piątek o 10:00 jest wolne. {DATA_QUESTION}")
+
+    assert agrees_without_data([client("Jazda"), question, client(answer)])
+
+
+@pytest.mark.parametrize(
+    ("question", "answer"),
+    [
+        (DATA_QUESTION, "Tak, Anna, 601 234 045."),
+        (DATA_QUESTION, "Tak, ale o jedenastej."),
+        (DATA_QUESTION, "Nie, dziękuję."),
+        (DATA_QUESTION, "Dobrze?"),
+        (CONSENT.question, "Tak, zapisujcie od razu."),
+    ],
+)
+def test_other_answers_to_questions_are_left_to_the_model(question, answer):
+    assert not agrees_without_data([agent(question), client(answer)])
+    assert not agrees_without_data([client(answer)])
 
 
 @pytest.mark.parametrize(

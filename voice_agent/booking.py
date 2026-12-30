@@ -204,6 +204,15 @@ class Booking:
         try:
             free = self._free_hours(car, wanted)
             if hour is None and free:
+                pending = self._pending
+                if pending and pending.details.hour in free:
+                    # Klient podał już godzinę, więc przy zmianie dnia nie trzeba o nią pytać.
+                    return hint(
+                        "Gdy klient zmienia tylko dzień, od razu użyj check_drive z dniem "
+                        f"{wanted} i resztą danych bez zmian: {_same_data(pending)}. Gdy pyta o "
+                        "wolne godziny albo chce inną, podaj najwyżej trzy z listy i zapytaj, "
+                        "która pasuje."
+                    ) | {ALL_HOURS: all_hours(wanted, free)}
                 proposed = propose_hours(free)
                 # Klient ma wiedzieć, że może wybrać także inną godzinę.
                 example = "na przykład " if len(proposed) < len(free) else ""
@@ -223,6 +232,18 @@ class Booking:
             return self._other_times(car, wanted, hour, free)
         except DrivesUnavailable:
             return {SAY: DATABASE_ERROR}
+
+    def swap_car(self, car: Car) -> str | None:
+        """Wskazówka, gdy po podsumowaniu jazdy klient wybiera inne auto i nie podaje terminu."""
+        pending = self._pending
+        if pending is None or pending.car.id == car.id:
+            return None
+        return (
+            f"Dane do jazdy autem {pending.car.name} czekają na zgodę. Gdy klient chce teraz "
+            f"{car.name} zamiast niego, nie omawiaj auta i o nic nie pytaj, tylko od razu użyj "
+            f"check_drive z car_id {car.id}, dniem {pending.details.day} i resztą danych bez "
+            f"zmian: {_same_data(pending)}. W innym razie: "
+        )
 
     def check(
         self,
@@ -405,6 +426,20 @@ class Booking:
         else:
             nearest = f"Najbliższe wolne godziny są {proposed}. Czy któraś pasuje?"
         return {SAY: f"{reason} {nearest}", ALL_HOURS: all_hours(day, free)}
+
+
+def _same_data(pending: Pending) -> str:
+    details = pending.details
+    return f"godzina {details.hour}, imię {details.name}, numer {details.phone}"
+
+
+def agrees_without_data(said: Sequence[Said]) -> bool:
+    """Czy na pytanie o imię i numer klient odpowiada samą zgodą, np. „Tak, zapisujcie”."""
+    if len(said) < 2 or not said[-1].by_client or said[-2].by_client:
+        return False
+    answer = said[-1].text
+    agrees = CONSENT.is_yes(answer) or CONSENT.is_short_yes(answer)
+    return agrees and said[-2].text.strip().endswith(DATA_QUESTION)
 
 
 def all_hours(day: date, hours: Sequence[int]) -> str:

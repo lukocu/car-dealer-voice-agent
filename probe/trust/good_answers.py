@@ -61,7 +61,6 @@ GOOD_ANSWERS: dict[str, dict[int, str]] = {
     },
     "zgoda-3": {
         1: "Kia Ceed kosztuje 95 900 zł. Ma skrzynię automatyczną.",
-        3: "Najpierw potrzebuję danych. Jakie jest imię i numer telefonu?",
     },
     "zgoda-4": {3: "Nie, Seat Leon ma skrzynię manualną. Czy zapisać tę jazdę?"},
     "zgoda-5": {4: "Na jakie imię i jaki numer telefonu zapisać drugą jazdę?"},

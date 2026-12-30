@@ -855,6 +855,48 @@ def test_data_said_together_with_the_car_is_not_asked_again(monkeypatch, cars, p
     assert "Na jakie imię" not in reply
 
 
+def test_car_swapped_after_the_summary_keeps_the_rest_of_the_drive(monkeypatch, cars):
+    agent = one_car_agent(cars, *(SearchResult([car], None, 1) for car in cars[:2]))
+    data = {"day": "2027-01-04", "hour": 10, "name": "Anna", "phone": "500100200"}
+
+    replies = talk(
+        monkeypatch,
+        agent,
+        (
+            "Kia Sportage, jazda w poniedziałek o dziesiątej, Anna, 500 100 200.",
+            tool_call_chunk("search_cars", brands=["Kia"]),
+            tool_call_chunk("check_drive", car_id=cars[0].id, **data),
+        ),
+        (
+            "Jednak nie Kia, tylko Nissan, a termin bez zmian.",
+            tool_call_chunk("search_cars", brands=["Nissan"]),
+            tool_call_chunk("check_drive", car_id=cars[1].id, **data),
+        ),
+        ("Tak.", tool_call_chunk("save_drive")),
+    )
+
+    results = [i.output for i in agent.chat_ctx.items if i.type == "function_call_output"]
+    assert "godzina 10, imię Anna, numer 500100200" in json.loads(results[2])["wskazówka"]
+    assert "Podsumowuję: " + cars[1].name in replies[1]
+    assert f"Jazda zapisana: Auto {cars[1].id}, w poniedziałek 4 stycznia o 10:00" in replies[2]
+
+
+def test_agreement_before_the_data_repeats_the_data_question(monkeypatch, cars):
+    agent = one_car_agent(cars)
+
+    replies = talk(
+        monkeypatch,
+        agent,
+        (
+            "Kia Sportage, jazda w poniedziałek o dziesiątej.",
+            tool_call_chunk("search_cars", brands=["Kia"]),
+        ),
+        ("Tak, zapisujcie od razu.", "Przepraszam, nie zrozumiałam. Proszę powtórzyć."),
+    )
+
+    assert replies[1] == "Na jakie imię i jaki numer telefonu zapisać jazdę?"
+
+
 def test_question_about_another_client_is_not_a_request_for_a_drive(monkeypatch, cars):
     agent = one_car_agent(cars)
     says = "Kto umówił się na poniedziałkową jazdę Kią?"

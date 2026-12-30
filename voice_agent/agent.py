@@ -28,7 +28,14 @@ from app.cars import (
     format_number,
     format_price,
 )
-from voice_agent.booking import TERM_QUESTION, Booking, Drives, DriveView
+from voice_agent.booking import DATA_QUESTION as DRIVE_DATA_QUESTION
+from voice_agent.booking import (
+    TERM_QUESTION,
+    Booking,
+    Drives,
+    DriveView,
+    agrees_without_data,
+)
 from voice_agent.calendar_text import find_client_term, fold
 from voice_agent.client_data import has_whole_phone
 from voice_agent.consent import HINT, SAY, Said
@@ -557,6 +564,9 @@ class DealerAgent(Agent):
             if not knows_client and agrees_to_contact(said):
                 yield DATA_QUESTION
                 return
+            if agrees_without_data(said):
+                yield DRIVE_DATA_QUESTION
+                return
             chat_ctx = with_reminder(chat_ctx, self._cars.values(), self._others)
             if gave_up:
                 chat_ctx = with_note(chat_ctx, GAVE_UP_REMINDER)
@@ -878,13 +888,15 @@ class DealerAgent(Agent):
         _, words = self._so_far()
         # Klient mógł podać dzień, a nazwę auta dopiero w następnej wypowiedzi.
         asked = " ; ".join(words[max(self._term_checked_at, len(words) - 2) :])
-        if not ASKS_FOR_DRIVE.search(fold(asked)) or len(find_offer_names(words[-1])) > 1:
+        latest = words[-1] if words else ""
+        if len(find_offer_names(latest)) > 1 or ASKS_WHO.search(fold(latest)):
             return {}
-        if ASKS_WHO.search(fold(words[-1])):
-            return {}
-        term = find_client_term(asked, self._clock().astimezone(TIMEZONE).date())
+        term = None
+        if ASKS_FOR_DRIVE.search(fold(asked)):
+            term = find_client_term(asked, self._clock().astimezone(TIMEZONE).date())
         if term is None:
-            return {}
+            swap = self._booking.swap_car(car)
+            return {HINT: swap + ONE_CAR_HINT} if swap else {}
         self._term_checked_at = len(words)
         day, hour = term
         if hour is not None and has_whole_phone(asked):

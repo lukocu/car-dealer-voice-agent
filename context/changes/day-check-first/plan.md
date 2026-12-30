@@ -326,30 +326,30 @@ Baza danych się nie zmienia. Pierwsza runda zostaje w obecnych plikach, a druga
 
 #### Automated
 
-- [x] 2.1 Testy zgody na kontakt obejmują „tak”, odmowę, nową sprawę i dane podane od razu
-- [x] 2.2 Testy pustych i wymyślonych danych potwierdzają, że nic nie trafia do podsumowania ani zapisu
-- [x] 2.3 Testy odpowiedzi o dwóch i trzech autach potwierdzają, że każde pada dokładnie raz
-- [x] 2.4 Pełna kontrola projektu przechodzi: `ruff format --check`, `ruff check`, `pytest`
+- [x] 2.1 Testy zgody na kontakt obejmują „tak”, odmowę, nową sprawę i dane podane od razu — 3816ce6
+- [x] 2.2 Testy pustych i wymyślonych danych potwierdzają, że nic nie trafia do podsumowania ani zapisu — 3816ce6
+- [x] 2.3 Testy odpowiedzi o dwóch i trzech autach potwierdzają, że każde pada dokładnie raz — 3816ce6
+- [x] 2.4 Pełna kontrola projektu przechodzi: `ruff format --check`, `ruff check`, `pytest` — 3816ce6
 
 #### Manual
 
-- [x] 2.5 Użytkownik akceptuje przykładowe odpowiedzi o kontakcie i dwóch autach
+- [x] 2.5 Użytkownik akceptuje przykładowe odpowiedzi o kontakcie i dwóch autach — 3816ce6
 
 ### Phase 3: Nowe zasady i świeże rozmowy
 
 #### Automated
 
-- [x] 3.1 Testy kontroli przepuszczają pięć dobrych odpowiedzi i zatrzymują ich złe odpowiedniki
-- [x] 3.2 Darmowe sprawdzenie potwierdza, że wszystkie 45 świeżych rozmów da się przejść bez błędu
-- [x] 3.3 Testy progów obejmują wynik tuż poniżej i dokładnie na granicy, ogółem i w terminach
-- [x] 3.4 Wynik pierwszego testu liczony ponownie z surowych rozmów jest identyczny z zapisanym
-- [x] 3.5 Pełna kontrola projektu przechodzi: `ruff format --check`, `ruff check`, `pytest`
+- [x] 3.1 Testy kontroli przepuszczają pięć dobrych odpowiedzi i zatrzymują ich złe odpowiedniki — 3816ce6
+- [x] 3.2 Darmowe sprawdzenie potwierdza, że wszystkie 45 świeżych rozmów da się przejść bez błędu — 3816ce6
+- [x] 3.3 Testy progów obejmują wynik tuż poniżej i dokładnie na granicy, ogółem i w terminach — 3816ce6
+- [x] 3.4 Wynik pierwszego testu liczony ponownie z surowych rozmów jest identyczny z zapisanym — 3816ce6
+- [x] 3.5 Pełna kontrola projektu przechodzi: `ruff format --check`, `ruff check`, `pytest` — 3816ce6
 
 #### Manual
 
-- [x] 3.6 Użytkownik zgadza się na płatną próbę na znanych rozmowach
-- [x] 3.7 Próba nie pokazuje groźnych błędów ani powrotu 13 znanych błędów
-- [ ] 3.8 Użytkownik akceptuje nowe zasady i zgadza się na commit zamrażający
+- [x] 3.6 Użytkownik zgadza się na płatną próbę na znanych rozmowach — 3816ce6
+- [x] 3.7 Próba nie pokazuje groźnych błędów ani powrotu 13 znanych błędów — 3816ce6
+- [x] 3.8 Użytkownik akceptuje nowe zasady i zgadza się na commit zamrażający
 
 ### Phase 4: Płatny test i raport
 
@@ -362,6 +362,6 @@ Baza danych się nie zmienia. Pierwsza runda zostaje w obecnych plikach, a druga
 
 #### Manual
 
-- [ ] 4.5 Użytkownik zgadza się na płatny test z podanym kosztem
+- [x] 4.5 Użytkownik zgadza się na płatny test z podanym kosztem
 - [ ] 4.6 Wszystkie błędne rozmowy są przeczytane i opisane w podsumowaniu
 - [ ] 4.7 Użytkownik potwierdza, że nowy werdykt i zastrzeżenie są zrozumiałe

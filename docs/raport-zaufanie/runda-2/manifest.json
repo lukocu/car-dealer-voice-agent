@@ -1,0 +1,79 @@
+{
+  "warianty": {
+    "obecny": {
+      "model": "gemini-3.5-flash-lite",
+      "myslenie": null,
+      "agent": "DealerAgent"
+    }
+  },
+  "oferta": "423fd07748c991fa00902203166b45babddedda242b0e5bce1a3e63a45e8bb3e",
+  "pliki": {
+    "rozmowy": {
+      "probe/trust/second/dialogs.py": "22d83556f7a420cede67ca36819b53931b9d3707d1cda0b19644734f044f2c66"
+    },
+    "zasady": {
+      "docs/raport-zaufanie/runda-2/zasady.md": "ffa8522a602fa91ab096c6f8828b27569846a524ab8da88c2254082be817f86a",
+      "probe/trust/second/rules.py": "e022dddb858a4b406a5ae38b3f7cdef36614f1cae31534b07de6ae3b84665102"
+    },
+    "kontrola": {
+      "probe/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "probe/check_dialogs.py": "cae7c3266c7f2b044d14990e0ce17ef0a780d305ee12110eb482137aa81f6135",
+      "probe/memory_drives.py": "a67ceabc0a613191aa3e5067016e76232c12718d4785ee9716618bab6917bad0",
+      "probe/trust/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "probe/trust/budget.py": "f971d5fb5d913ff82c7a297dd029c3f9233f215a987c126e0db1f7279a05f4a0",
+      "probe/trust/check_set.py": "e66c3b21c3c96095aca46d3a45e2231c877b314866cd073c4944aaef0e612e25",
+      "probe/trust/dialogs.py": "c2162603ae7b4752a29a281d71f1b6f8fa45f2ac1d9383ddd5136a9a2872a69b",
+      "probe/trust/freeze.py": "8fd6c63c39b43e006e54f866fd8ad7f912b52b3e4ab572da1f4f0fa4de53d377",
+      "probe/trust/good_answers.py": "4c3686d3ff7396c607da9678d00863dd02b1d26b6d6035dd171e0cd22074b521",
+      "probe/trust/rules.py": "a42171b0ffb1df1014fbce80e0a89e52e5b8bd4b107de438fefcc2ea2a4f60d7",
+      "probe/trust/run.py": "68771e317a20d4615208ae03b9030f6c53c6333886c06e771706307659cc87cb",
+      "probe/trust/second/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "probe/trust/second/good_answers.py": "4a6eff584ceca7fccbffb555c7888b06e9db2df37e7c9b14d129e3c175a3c4b6",
+      "probe/trust/second/score.py": "f39fd9d018a4c71c1e0ddb8b37d6a0c45b09825ddca98677cf6e709f434f6e90",
+      "probe/trust/variants.py": "399dd75efc9e9786d5c40880d113226340977ee93e2afd6de3c6869da7a73064"
+    },
+    "agent": {
+      "app/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "app/calendar_rules.py": "836f81fe155f8273d1adc024bad93c14dc752f27bf149c28b3390ad47de7eb7e",
+      "app/calendar_sync.py": "1c6c2c3cfb61d5c01a1373e290d98046bcf2ffadfdcc6dfdfeb632cd384a016b",
+      "app/cars.py": "9584bba5c2b352f0fc0dfea4a3392513a79f61a710fe91d28e5f95e96a8f14b4",
+      "app/cleanup.py": "22b1aa24b895087245ad4ebd4f73ffe1241fccb469197d817f14caf8a0ce21af",
+      "app/contacts.py": "b20796e9a49c10d40813dda97256a33867c067f3ad3ac38d789ea25d40f033d9",
+      "app/conversations.py": "a03254a090c41ac1987b86dad55a5b1fec292013f9a72bb1a21b890389f1c69f",
+      "app/db.py": "156f19e1dcbead166213e162eee6518426d6cc86fe657a7b8287990824ea7ef2",
+      "app/drives.py": "f4c821c0b5a15c2400161e935280d7ecbb24ca6cfb11d4a98fd30b531770d16e",
+      "app/examples.py": "524d7077c2771971d61188ae38b20bd78ca3da82e2beb3240debb3a4c1a1f166",
+      "app/google_calendar.py": "78bc9da76df9d41c927d63f81178f158d7f6688c714f24a25a0c23c8e563fe1e",
+      "app/links.py": "127d84fa2b43b4e1083e97d51ecf2a5de7a65a49111e0b23ad4d8302abfc7d8b",
+      "app/logs.py": "152d9ffe30ef9b25ff063d1f6494580d26861155df47fc76c5716609c3409298",
+      "app/main.py": "4de26985281dcf8b18d32ab5f9da26a1bbffcd7b9ba5f98584e951e77d264266",
+      "app/rater.py": "19ea329c0055d4fb361ec15782af98fb6336892ee384bc2210009ff20fc1c4e6",
+      "app/rating.py": "0efbe8b63f1ee371c72c1e0499541098b027e346f4bc728b0264e101f806b12a",
+      "app/rating_model.py": "eb4cd0638283bfd7eed86283aa35a646345493aa5276ef52851327a79470c762",
+      "app/session.py": "a2e632c4df51060562e6bd388cbe26fbc2243b60adad57da605e576bf8b02bb1",
+      "app/staff.py": "a5b1784a1058acf0cf368c11f1a55ad50a107bed40e1212a55d1410c50a58573",
+      "app/staff_api.py": "cb6d7b51222a8da47ffda33fe50a712bcb6cf8ef23311b73b9c0adc1fd92c643",
+      "uv.lock": "328045fe68a66273812e421f67333fd006d7b64338e08fd57d125c1681bcb80c",
+      "voice_agent/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "voice_agent/agent.py": "e2e56c601b534b30dd7c685f7f80573439673ee08ae6dbc619b53a673d5e790e",
+      "voice_agent/booking.py": "65271277c6ef028f8461643a4d4da361e266c478fc3515818d1cf0f577e5ed4b",
+      "voice_agent/calendar_text.py": "4465ae2072681fa67775fac5cb946fa968a2f371112633a820f5e36f91ef94c2",
+      "voice_agent/cards.py": "16bd6deb18c9783de9c69e28b1c5422c775ced2f7881f3e252f1de98e7a4a5f1",
+      "voice_agent/client_data.py": "d2f400dbcf2990605edb2316cbf355ee791d83cfa74a4963e3cfd5014967e20e",
+      "voice_agent/config.py": "22a708a8cfa016528e6f34085f76f02a999afffcaa8b39aff0730abfd2a1e8ce",
+      "voice_agent/consent.py": "c65b15d400f55f91f69557aa88ae63aaaab5ff305009630fbf975158a8e74f35",
+      "voice_agent/contact.py": "e3ebdc7f9986caa47d403eb15060dae93adc95e0154013a80e169c24dbf968b3",
+      "voice_agent/main.py": "cd82d65edd5907706d8604133bd47a08c068c7521e0c34772d609f227f6ec86c",
+      "voice_agent/metrics.py": "3b24475236050ac845bf429d273b5aa6a8c10ddeacd528616695a6c980bd2e52",
+      "voice_agent/price_guard.py": "92b85f32c865daa1c52bf5b27aa4c8c6967f511aafc6e51a01355b5b91ce0348",
+      "voice_agent/private_logs.py": "9eccf52f15e1267085375020e76165d1cb0967db799b1565745453649cb84376",
+      "voice_agent/prompt.py": "225cc9521cfdd3067c414b2133590414dca51c46d75496e3a3cf3450ef70b375",
+      "voice_agent/services.py": "711125066714c4667d030353a504951fbf859fbe05a90900ffd43a829639d1e8",
+      "voice_agent/speech.py": "76cdbe56ddee69576547c549f64a3e68d79ae4a644784971f367992b9ddcf84d",
+      "voice_agent/term_guard.py": "bbd009b42d523ba70721126c3b5cb72ad278b9343289259b8235330685490177",
+      "voice_agent/time_limit.py": "556d6ba689f10fe55814d8c6f936f11ec54914030ad1bed841a20ac3918c7374",
+      "voice_agent/transcript.py": "118aa03b415c4cf6f7ee058358440eb0238936a7f63ce827c3d29f06101e177d",
+      "voice_agent/trial_details.py": "26d175b83f461c2877928fabd124e2fd4bc1bc070929e5489bd119b2c67180ba"
+    }
+  }
+}
