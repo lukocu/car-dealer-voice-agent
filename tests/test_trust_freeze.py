@@ -14,8 +14,10 @@ from app.cars import Car
 from probe.check_dialogs import DIALOGS
 from probe.trust import run
 from probe.trust.dialogs import TRUST_DIALOGS
+from probe.trust.fifth.dialogs import FIFTH_DIALOGS
 from probe.trust.fourth.dialogs import FOURTH_DIALOGS
 from probe.trust.freeze import (
+    FIFTH,
     FIRST,
     FOURTH,
     MANIFEST,
@@ -253,23 +255,23 @@ def test_only_the_third_test_plays_its_dialogs_after_freezing(stock, monkeypatch
             run.results_file(name, (*SECOND_DIALOGS, THIRD_DIALOGS[0]), stock)
 
 
-def test_only_the_fourth_test_plays_its_dialogs_after_freezing(stock, monkeypatch):
-    plan = run.PLANS["test-4"]
-    assert (plan.dialogs, plan.repeats, plan.limit) == (FOURTH_DIALOGS, 5, 10)
+def test_only_the_newest_test_plays_its_dialogs_after_freezing(stock, monkeypatch):
+    plan = run.PLANS["test-5"]
+    assert (plan.dialogs, plan.repeats, plan.limit) == (FIFTH_DIALOGS, 5, 10)
     assert [one.name for one in plan.variants] == ["obecny"]
-    fresh = {dialog.name for dialog in FOURTH_DIALOGS}
-    others = [one for name, one in run.PLANS.items() if name != "test-4"]
+    fresh = {dialog.name for dialog in FIFTH_DIALOGS}
+    others = [one for name, one in run.PLANS.items() if name != "test-5"]
     assert not any(dialog.name in fresh for one in others for dialog in one.dialogs)
 
     def refuse(_, one):
         raise NotFrozen(one.manifest)
 
     monkeypatch.setattr(run, "require_frozen", refuse)
-    with pytest.raises(NotFrozen, match="runda-4"):
-        run.results_file("test-4", FOURTH_DIALOGS, stock)
-    for name in ("test-4", "test-3", "znane", "proba"):
-        with pytest.raises(NotFrozen, match="runda-4"):
-            run.results_file(name, (*THIRD_DIALOGS, FOURTH_DIALOGS[0]), stock)
+    with pytest.raises(NotFrozen, match="runda-5"):
+        run.results_file("test-5", FIFTH_DIALOGS, stock)
+    for name in ("test-5", "test-4", "znane", "proba"):
+        with pytest.raises(NotFrozen, match="runda-5"):
+            run.results_file(name, (*FOURTH_DIALOGS, FIFTH_DIALOGS[0]), stock)
 
 
 def test_test_without_frozen_rules_does_not_open_the_model(stock, monkeypatch):
@@ -282,13 +284,13 @@ def test_test_without_frozen_rules_does_not_open_the_model(stock, monkeypatch):
     monkeypatch.setattr(run, "read_stock", lambda _: stock)
     monkeypatch.setattr(run, "build_llm", lambda *_: pytest.fail("płatny model"))
     with pytest.raises(NotFrozen):
-        asyncio.run(run.play_all("test-4"))
+        asyncio.run(run.play_all("test-5"))
 
 
-def test_newest_manifest_covers_everything_the_fourth_test_uses(stock):
+def test_newest_manifest_covers_everything_the_newest_test_uses(stock):
     """Każdy plik projektu, który wczytuje test lub jego wynik, musi być zamrożony."""
     code = (
-        "import sys, probe.trust.run, probe.trust.check_set, probe.trust.fourth.score\n"
+        "import sys, probe.trust.run, probe.trust.check_set, probe.trust.fifth.score\n"
         "print(*(one.__file__ for one in list(sys.modules.values())"
         " if getattr(one, '__file__', None)), sep='\\n')"
     )
@@ -302,15 +304,15 @@ def test_newest_manifest_covers_everything_the_fourth_test_uses(stock):
         for path in used
         if any(path.is_relative_to(folder) for folder in folders)
     }
-    frozen = {name for names in frozen_files(PROJECT_ROOT, FOURTH).values() for name in names}
+    frozen = {name for names in frozen_files(PROJECT_ROOT, FIFTH).values() for name in names}
 
     assert own
     assert own - frozen == set()
-    assert list(make_manifest(stock, one=FOURTH)["warianty"]) == ["obecny"]
+    assert list(make_manifest(stock, one=FIFTH)["warianty"]) == ["obecny"]
 
 
 @pytest.mark.parametrize(
-    ("one", "folder"), [(SECOND, "second"), (THIRD, "third"), (FOURTH, "fourth")]
+    ("one", "folder"), [(SECOND, "second"), (THIRD, "third"), (FOURTH, "fourth"), (FIFTH, "fifth")]
 )
 def test_change_in_a_new_set_stops_only_its_own_test(copy, stock, one, folder):
     for names in frozen_files(PROJECT_ROOT, one).values():

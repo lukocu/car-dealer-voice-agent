@@ -46,7 +46,7 @@ CONSENT = Consent(
     orders=frozenset(
         "zapisac zapisz zapiszcie zapisujemy zapisuj zapisujcie rezerwuj rezerwujcie rezerwujemy "
         "rezerwowac zarezerwowac zarezerwuj zarezerwujcie umow umowcie umowic "
-        "wpisz wpiszcie wpisac".split()
+        "wpisz wpiszcie wpisac zapisanie zarezerwowanie".split()
     ),
     about=frozenset("jazde jazda jazdy termin dzien godzina godzine rezerwacje auto zapis".split()),
     summary_question="Czy wszystko się zgadza?",

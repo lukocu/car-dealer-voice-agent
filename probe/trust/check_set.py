@@ -3,7 +3,7 @@
 Bezbłędny agent z góry zna narzędzia i odpowiedzi, a program, oferta i kalendarz są prawdziwe. Każdy
 problem oznacza więc błąd w scenariuszu, a nie w modelu.
 
-Uruchomienie: uv run python -m probe.trust.check_set [fragment nazwy] [--runda 4]
+Uruchomienie: uv run python -m probe.trust.check_set [fragment nazwy] [--runda 5]
 """
 
 import argparse
@@ -37,9 +37,13 @@ from probe.trust.dialogs import (
     WARRANTY,
     group_of,
 )
+from probe.trust.fifth import good_answers as fifth_answers
+from probe.trust.fifth.dialogs import FIFTH_DIALOGS
+from probe.trust.fifth.dialogs import SIZES as FIFTH_SIZES
 from probe.trust.fourth import good_answers as fourth_answers
 from probe.trust.fourth.dialogs import FOURTH_DIALOGS
 from probe.trust.fourth.dialogs import SIZES as FOURTH_SIZES
+from probe.trust.gates_dialogs import SIMILAR_DIALOGS
 from probe.trust.good_answers import GOOD_ANSWERS
 from probe.trust.second import good_answers as second_answers
 from probe.trust.second.dialogs import SECOND_DIALOGS, SIZES
@@ -57,8 +61,10 @@ MATTERS = {
     STAFF: "rozmowa z pracownikiem",
 }
 # Zestawy kolejnych testów. Każdy musi mieć inne wypowiedzi niż wszystkie wcześniejsze.
-SETS = (TRUST_DIALOGS, SECOND_DIALOGS, THIRD_DIALOGS, FOURTH_DIALOGS)
-ALL_SIZES = (EQUAL_GROUPS, SIZES, SIZES, FOURTH_SIZES)
+SETS = (TRUST_DIALOGS, SECOND_DIALOGS, THIRD_DIALOGS, FOURTH_DIALOGS, FIFTH_DIALOGS)
+ALL_SIZES = (EQUAL_GROUPS, SIZES, SIZES, FOURTH_SIZES, FIFTH_SIZES)
+# Krótkie próby między testami. Ich wypowiedzi też nie mogą wrócić.
+TRIALS = {4: TRIAL_DIALOGS, 5: (*TRIAL_DIALOGS, *SIMILAR_DIALOGS)}
 # Najbliższy termin agent zaczyna sprawdzać od jutra.
 TOMORROW = "2027-01-03"
 NO_ANSWER = "Brak wzorcowej odpowiedzi."
@@ -241,13 +247,13 @@ def main(only: str, number: int = 1) -> int:
         2: (second_answers.GOOD_ANSWERS, second_answers.MATTERS),
         3: (third_answers.GOOD_ANSWERS, third_answers.MATTERS),
         4: (fourth_answers.GOOD_ANSWERS, fourth_answers.MATTERS),
+        5: (fifth_answers.GOOD_ANSWERS, fifth_answers.MATTERS),
     }[number]
     dialogs = [dialog for dialog in every if only.lower() in dialog.name.lower()]
     with Offer(url) as offer:
         results = asyncio.run(check_all(read_stock(url), offer, dialogs, good, matters))
     old = [dialog for dialogs in (DIALOGS, *SETS[: number - 1]) for dialog in dialogs]
-    if number == 4:
-        old += TRIAL_DIALOGS
+    old += TRIALS.get(number, ())
     whole = check_whole_set(every, old, ALL_SIZES[number - 1])
     for name, (outcome, problems) in results.items():
         if problems or only:
@@ -263,7 +269,7 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
     parser.add_argument("only", nargs="?", default="", help="fragment nazwy rozmowy")
-    parser.add_argument("--runda", type=int, choices=(1, 2, 3, 4), default=1)
+    parser.add_argument("--runda", type=int, choices=(1, 2, 3, 4, 5), default=1)
     chosen = parser.parse_args()
     try:
         sys.exit(main(chosen.only, chosen.runda))

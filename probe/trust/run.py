@@ -6,6 +6,7 @@ uv run python -m probe.trust.run znane    obecny agent na rozmowach z trzeciego 
 uv run python -m probe.trust.run test-2   drugi test, tylko po zamrożeniu
 uv run python -m probe.trust.run test-3   trzeci test, tylko po zamrożeniu
 uv run python -m probe.trust.run test-4   czwarty test, tylko po zamrożeniu
+uv run python -m probe.trust.run test-5   piąty test, tylko po zamrożeniu
 
 Każde polecenie kosztuje. Wyniki i licznik wydatków są w `probe-results/trust/`, poza repozytorium.
 """
@@ -44,8 +45,10 @@ from probe.trust.budget import (
     read_rows,
 )
 from probe.trust.dialogs import TRUST_DIALOGS
+from probe.trust.fifth.dialogs import FIFTH_DIALOGS
 from probe.trust.fourth.dialogs import FOURTH_DIALOGS
 from probe.trust.freeze import (
+    FIFTH,
     FIRST,
     FOURTH,
     SECOND,
@@ -104,6 +107,7 @@ PLANS = {
     "test-2": Plan(SECOND_DIALOGS, REPEATS, SECOND.variants),
     "test-3": Plan(THIRD_DIALOGS, REPEATS, THIRD.variants),
     "test-4": Plan(FOURTH_DIALOGS, REPEATS, FOURTH.variants),
+    "test-5": Plan(FIFTH_DIALOGS, REPEATS, FIFTH.variants),
 }
 
 
@@ -237,7 +241,12 @@ def results_file(name: str, dialogs: Sequence[Dialog], stock: Sequence[Car]) -> 
         version = digest(json.dumps(make_manifest(stock, one=THIRD), sort_keys=True).encode())
         return RESULTS_DIR / f"{name}-{version[:12]}.jsonl"
     # O zamrożeniu decyduje najnowsza rozmowa z całego planu.
-    newest = ((FOURTH_DIALOGS, FOURTH), (THIRD_DIALOGS, THIRD), (SECOND_DIALOGS, SECOND))
+    newest = (
+        (FIFTH_DIALOGS, FIFTH),
+        (FOURTH_DIALOGS, FOURTH),
+        (THIRD_DIALOGS, THIRD),
+        (SECOND_DIALOGS, SECOND),
+    )
     one = next((one for own, one in newest if any(x in own for x in dialogs)), FIRST)
     return RESULTS_DIR / f"{name}-{require_frozen(stock, one=one)[:12]}.jsonl"
 

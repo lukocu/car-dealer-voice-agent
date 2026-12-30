@@ -395,6 +395,7 @@ WANTS = re.compile(
     r"rezerw|zarezerw|jazd|przeja|przeje)"
 )
 OR = re.compile(r"(?<!\w)(?:albo|lub|czy|ewentualnie)(?!\w)")
+CHOICE = re.compile(r"[,.;?!](?!\d)|(?<!\w)(?:albo|lub|czy|ewentualnie|i|oraz|a)(?!\w)")
 
 
 class PartOfDay(Enum):
@@ -417,7 +418,8 @@ PART_HOURS = {
 }
 PARTS = {
     PartOfDay.MORNING: re.compile(
-        r"(?<!\w)(?:rano|z rana|poran\w*|przed poludniem|do poludnia|przedpoludni\w*)(?!\w)"
+        r"(?<!\w)(?:rano|z(?: samego)? rana|(?:wczesnym|bladym) (?:rankiem|switem)|poran\w*|"
+        r"przed poludniem|do poludnia|przedpoludni\w*)(?!\w)"
     ),
     PartOfDay.AFTERNOON: re.compile(r"(?<!\w)(?:po poludniu|popoludni\w*)(?!\w)"),
     PartOfDay.LATE: re.compile(
@@ -491,6 +493,13 @@ def read_day_and_hour(text: str, today: date) -> tuple[date | Unclear | None, in
         # „W piątek 15” nie mówi, czy to dzień, czy godzina.
         return day, None
     return day, _read_hour(rest)
+
+
+def read_named_days(text: str, today: date) -> set[date]:
+    """Dni do wyboru, np. ósmy i jedenasty z „w piątek ósmego lub w poniedziałek jedenastego”."""
+    parts = CHOICE.split(fold(text))
+    days = (read_day_and_hour(part, today)[0] for part in parts)
+    return {day for day in days if isinstance(day, date)}
 
 
 def _unify(rest: str) -> str:

@@ -17,10 +17,12 @@ MATTER_LENGTH = range(3, 121)
 CONSENT = Consent(
     question="Czy przekazać tę prośbę?",
     orders=frozenset(
-        "przekazac przekaz przekazcie przekazuj przekazujcie zapisac zapisz zapiszcie".split()
+        "przekazac przekaz przekazcie przekazuj przekazujcie przekazanie "
+        "zapisac zapisz zapiszcie zapisanie".split()
     ),
     about=frozenset(
         ("prosbe", "prosba", "sprawe", "o", "kontakt", "pracownikowi", "dalej", "zapis")
+        + ("kierownikowi", "sprzedawcy", "doradcy")
     ),
 )
 OFFER = "Czy przekazać pracownikowi salonu prośbę o kontakt?"

@@ -9,7 +9,18 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 
-from voice_agent.calendar_text import DAY_WORDS, HOUR_WORDS, find_weekdays, fold
+from voice_agent.calendar_text import (
+    DATE,
+    DAY_WORDS,
+    HOUR,
+    HOUR_WORDS,
+    NOT_HOUR,
+    WEEKDAY,
+    find_hours,
+    find_weekdays,
+    fold,
+    read_hour,
+)
 from voice_agent.speech import HUNDREDS, ONES, ONES_OF, TENS, TENS_OF
 
 SAY = "powiedz_dokładnie"
@@ -28,7 +39,11 @@ CHANGE = re.compile(
 )
 # Prośba o chwilę. Podsumowanie nadal czeka na zgodę.
 WAITS = re.compile(r"(?<!\w)(?:(?:po|za)?czeka\w*|moment\w*|chwil\w*)(?!\w)")
-LOOKS = re.compile(r"(?<!\w)(?:sprawdz|zerkn|spojrz|zajrz|zobacz|popatrz|pomysl|zastanow)\w*(?!\w)")
+LOOKS = re.compile(
+    r"(?<!\w)(?:sprawdz|zerkn|spojrz|zajrz|zobacz|popatrz|pomysl|zastanow|"
+    # „Chwileczkę, zapytam żonę”.
+    r"zapytam|spytam|dopytam|zapytac|spytac|skonsult|naradz|porozmawia|uzgodn)\w*(?!\w)"
+)
 # Pytanie, co będzie po zapisie, np. „A jak coś mi wypadnie?”. Niczego jeszcze nie zmienia.
 CHANGES_PLAN = r"(?:odwola\w*|zrezygn\w*|zmieni\w*|przeloz\w*|przesun\w*|anulow\w*)"
 ABOUT_LATER = re.compile(
@@ -70,10 +85,17 @@ WITH_YES = (
         "moze byc pewnie w te ten ta taki takie ja mi mnie nas teraz od razu pan pani wlasnie tego "
         "o chodzilo rozumiem takim tym razie wtedy mam czas wolne gra na bede przyjade chce niech "
         "bedzie smialo moje potwierdzic zatwierdzic do zobaczenia jestem zdecydowany "
-        "zdecydowana".split()
+        "zdecydowana we chodzi zdaze zdazymy".split()
     )
     | APPROVES
 )
+# „Żona się zgadza”, ale nie „jak żona się zgadza”.
+FAMILY_AGREES = re.compile(
+    r"(?<!\w)(?<!jak )(?:zona|maz|partner(?:ka)?) (?:tez )?(?:sie )?zgadza"
+    r"(?: sie)?(?!\w)"
+)
+SPOKEN_HOUR = re.compile(rf"(?<!\w)(?:o|na) ({HOUR}){NOT_HOUR}")
+SPOKEN_WEEKDAY = re.compile(rf"(?<!\w){WEEKDAY}")
 
 # Klient nie dosłyszał danych. „Nie” dotyczy słuchu, a nie samych danych.
 NOT_CAUGHT = re.compile(r"(?<!\w)nie (?:do|u)?(?:slysz|zrozumi|rozumi|zapamieta|pamieta)\w*(?!\w)")
@@ -107,7 +129,7 @@ WITH_AGAIN = frozenset(
     "wpisane powiedziec podac przeczytac powiedz powiedzcie przeczytaj przeczytajcie podajcie "
     "koncu dokladnie wlasciwie teraz bo umowiona umowilismy kiedy ktora ktorej ktory jaki jaka "
     "jakie powtorz powtorzcie powtorzyc powtorzy powtorzenie przypomniec przypomnij przypomnijcie "
-    "przypomni wiec dla mnie hmm eee yyy".split()
+    "przypomni zaraz wiec dla mnie hmm eee yyy".split()
 )
 
 
@@ -184,6 +206,31 @@ def is_from(word: str, data: Sequence[str]) -> bool:
     )
 
 
+def without_same_term(text: str, data: str) -> str:
+    """„Tak, czwartek o dziesiątej” bez terminu, gdy jest taki sam jak w podsumowaniu.
+
+    Inny dzień lub godzina zostaje w zdaniu, więc nadal jest poprawką.
+    """
+    folded, summary = fold(text), fold(data)
+    weekdays, hours, dates = find_weekdays(summary), find_hours(summary), _dates(summary)
+    if "?" in text or len(weekdays) != 1 or len(hours) != 1 or len(dates) != 1:
+        return text
+
+    def drop(match: re.Match[str], is_same: bool) -> str:
+        return " " if is_same else match[0]
+
+    folded = DATE.sub(lambda one: drop(one, _dates(one[0]) == dates), folded)
+    folded = SPOKEN_HOUR.sub(lambda one: drop(one, {read_hour(one[1])} == hours), folded)
+    return SPOKEN_WEEKDAY.sub(lambda one: drop(one, find_weekdays(one[0]) == weekdays), folded)
+
+
+def _dates(folded: str) -> set[tuple[int, str]]:
+    return {
+        (DAY_WORDS.get(one["day"]) or int(one["day"]), one["month"])
+        for one in DATE.finditer(folded)
+    }
+
+
 def plain(text: str) -> str:
     return " ".join(re.findall(r"\w+", fold(text)))
 
@@ -205,6 +252,7 @@ class Consent:
         folded = fold(text)
         if "?" not in text:
             folded = THIS_TERM.sub(" termin ", THIS_NUMBER.sub(" ", folded))
+            folded = FAMILY_AGREES.sub(" zgadza ", folded)
         words = set(re.findall(r"\w+", folded))
         yes = YES | self.orders
         if words & DATA_WORDS and ("?" in text or not words & APPROVES):
@@ -235,6 +283,7 @@ class Consent:
             return Answer.NOT_HEARD
         after = said[heard[-1] + 1 :]
         after = [one for one in after if not (one.by_client and asks_to_wait(one.text))]
+        after = [self._same_term_dropped(one, data) for one in after]
         says = [one.text for one in after if one.by_client]
         if any(is_change(text) and not asks_about_later(text) for text in says):
             return Answer.CHANGE
@@ -250,6 +299,11 @@ class Consent:
         questions_to_save = (plain(self.question), plain(self.summary_question or self.question))
         just_asked = plain(last.text).endswith(questions_to_save)
         return Answer.YES if just_asked and self.is_short_yes(answer) else Answer.UNCLEAR
+
+    def _same_term_dropped(self, one: Said, data: str) -> Said:
+        rest = without_same_term(one.text, data) if one.by_client else one.text
+        agrees = self.is_yes(rest, data) or self.is_short_yes(rest)
+        return Said(one.by_client, rest) if rest != one.text and agrees else one
 
     def is_repeat_wanted(self, said: Sequence[Said]) -> bool:
         """Czy klient prosi o powtórzenie danych, które czekają na jego zgodę."""

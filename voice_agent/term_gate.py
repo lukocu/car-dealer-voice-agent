@@ -26,6 +26,7 @@ from voice_agent.calendar_text import (
     hours_text,
     read_client_term,
     read_day_and_hour,
+    read_named_days,
 )
 from voice_agent.client_data import has_whole_phone
 from voice_agent.consent import Said
@@ -101,6 +102,9 @@ COUNTED_DAY = re.compile(
 CLOCK_HOUR = re.compile(r"(?<!\w)(?:o|na|godzin\w*) \d{1,2}(?::\d\d)?(?!\w)")
 # „Po niedzieli” to nie niedziela.
 BESIDE_DAY = re.compile(r"(?<!\w)(?:po|przed|od|do|oprocz|poza|nie w|nie we) (?=\w)")
+NOT_CHOSEN = re.compile(
+    r"(?<!\w)(?:(?:po|przed|od|do|oprocz|poza|zamiast) (?=\w)|(?:nie|odpada|wykluczon\w*)(?!\w))"
+)
 REFUSES = re.compile(r"(?<!\w)(?:nie|inn\w*|wol[ea]\w*|zmien\w*|zmian\w*|odpada|zamiast)(?!\w)")
 FITS = re.compile(
     r"(?<!\w)(?:pasuj\w*|odpowiada|moze byc|swietnie|super|zgoda|biore|poprosze|bierzemy)(?!\w)"
@@ -177,6 +181,8 @@ class ClientTerm:
     mentioned: set[date] = field(default_factory=set)
     # „Dzień później”, gdy klient chciał niedzielę, a usłyszał o poniedziałku: możliwe są oba dni.
     either: set[date] = field(default_factory=set)
+    # Dni, między którymi klient się waha. Sam dzień tygodnia wskazuje potem jeden z nich.
+    choices: set[date] = field(default_factory=set)
     latest: str = ""
     heard: str = ""
     proposal: Proposal = Proposal()
@@ -211,6 +217,8 @@ class ClientTerm:
             self._take_day(day)
         elif isinstance(day, Unclear):
             self.unclear_day, self.has_fresh_unclear = day, True
+            if day is Unclear.SEVERAL_DAYS:
+                self.choices = read_named_days(text, today)
         elif not self._take_answer(folded, hour) and not (self.day or about_term):
             return
         if isinstance(hour, Unclear):
@@ -225,6 +233,11 @@ class ClientTerm:
     def _heard_weekday(self, folded: str, today: date) -> date | None:
         """„Tę niedzielę” po rozmowie o niedzieli dziesiątego to ta sama niedziela."""
         weekdays = set(find_weekdays(folded))
+        chosen = {day for day in self.choices if day.weekday() in weekdays}
+        if len(weekdays) == len(chosen) == 1 and not (
+            COUNTED_DAY.search(CLOCK_HOUR.sub(" ", folded)) or NOT_CHOSEN.search(folded)
+        ):
+            return chosen.pop()
         if len(weekdays) != 1 or COUNTED_DAY.search(folded) or BESIDE_DAY.search(folded):
             return None
         heard = find_dates(fold(self.heard), today)
@@ -249,6 +262,8 @@ class ClientTerm:
 
     def _take_day(self, day: date) -> None:
         self.either = set()
+        if day not in self.choices:
+            self.choices = set()
         self.day, self.has_fresh_day = day, True
         self.unclear_day, self.has_fresh_unclear = None, False
         self.proposal = Proposal()

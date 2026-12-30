@@ -39,6 +39,8 @@ def booking_for(part, *taken):
         (["Popołudnie by mi pasowało."], AFTERNOON),
         (["Jutro rano, jeśli można."], MORNING),
         (["Najlepiej do południa."], MORNING),
+        (["We wtorek z samego rana."], MORNING),
+        (["Bladym świtem."], MORNING),
         (["W piątek przed południem."], MORNING),
         (["Wieczorem."], LATE),
         (["Mogę dopiero po pracy."], LATE),
