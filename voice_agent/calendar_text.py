@@ -2,8 +2,10 @@
 
 import re
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date, timedelta
+
+from app.calendar_rules import next_holiday
 
 MONTHS = (
     *("stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca"),
@@ -147,3 +149,118 @@ def find_weekdays(folded: str) -> list[int]:
         for match in re.finditer(rf"(?<!\w){stem}", folded)
     ]
     return [number for _, number in sorted(found)]
+
+
+# --- Jeden pewny termin z wypowiedzi klienta ---
+
+HOLIDAY_NAMES = {
+    r"(?<=w )nowy rok": "Nowy Rok",
+    r"(?:trzech|3) kroli": "Trzech Króli",
+    r"swiet\w+ pracy": "Święto Pracy",
+    r"swiet\w+ konstytucji": "Święto Konstytucji",
+    r"wniebowzieci\w+": "Wniebowzięcie",
+    r"wszystkich swietych": "Wszystkich Świętych",
+    r"swiet\w+ niepodleglosci": "Święto Niepodległości",
+    r"wigili\w+": "Wigilia",
+    r"boz\w+ narodzeni\w+": "Boże Narodzenie",
+    r"wielkanocn\w+ poniedzial\w+|(?:poniedzial\w+ wielkanocn|lan\w+ poniedzial)\w+": (
+        "Poniedziałek Wielkanocny"
+    ),
+    r"wielkanoc\w*": "Wielkanoc",
+    r"zielon\w+ swiat\w+": "Zielone Świątki",
+    r"boz\w+ cial\w+": "Boże Ciało",
+}
+WEEKDAY = rf"(?:{'|'.join(WEEKDAY_STEMS)})\w*"
+BIG_DAYS, SMALL_DAYS = (
+    "|".join(sorted(words, key=len, reverse=True))
+    for words in (
+        [word for word, number in DAY_WORDS.items() if number > 10],
+        [word for word, number in DAY_WORDS.items() if number <= 10],
+    )
+)
+# „Drugiego” bywa autem, więc mały numer jest dniem tylko w oczywistym miejscu.
+DAY_ALONE = re.compile(
+    rf"(?<!\w)(?:(?P<big>{BIG_DAYS})(?!\w)|(?:na|dnia|{WEEKDAY}),? (?P<small>{SMALL_DAYS})"
+    r"(?=\s*(?:$|[.,?!;]|o\s|na\s|godz)))"
+)
+# Po takich słowach dzień nie jest pewny, więc rozmowę prowadzi model AI.
+SMALL_HOURS = {fold(ordinal(number, "ej")): number + 12 for number in range(1, 7)}
+ANY_HOUR = rf"(?:{HOUR}|(?:{'|'.join(SMALL_HOURS)})(?!\w))"
+UNSURE = re.compile(
+    r"(?<!\w)(?:nie|ani|oprocz|poza|za (?:\w+ )?(?:tydz|tyg|dni|dzien|miesi)\w*|"
+    r"(?:przyszl|nastepn|kolejn|zeszl|ostatni|kazd)\w*|co (?:tydzien|" + WEEKDAY + r")|"
+    r"wpol|pol do|kwadrans\w*|minut\w*)(?!\w)"
+)
+AROUND = r"(?<!\w)(?:po|przed|od|do|miedzy|pomiedzy|okolo|kolo|dopiero po)\s+"
+AROUND_HOUR = re.compile(rf"{AROUND}{ANY_HOUR}{NOT_HOUR}")
+AROUND_DAY = re.compile(rf"{AROUND}(?:swiet\w+\s+)?$")
+# Zapis, którego nie czytamy: „szesnasty stycznia”, „15.01”, „w piątek 15”.
+UNREAD_DAY = re.compile(
+    r"(?<!\w)(?:(?:pierwsz|czwart|piat|szost|siodm|osm|\w+nast|\w*dziesiat|dwudziest|trzydziest)y|"
+    rf"drugi|trzeci|{'|'.join(MONTH_NUMBERS)})(?!\w)|"
+    rf"(?<![\d.])\d{{1,2}}[./](?:0[1-9]|1[0-2])(?!\d)|(?<!\w){WEEKDAY},? \d"
+)
+HOUR_ALONE = re.compile(
+    rf"(?<!\w)na\s+({'|'.join(HOUR_WORDS)}|(?:[7-9]|1\d|20)(?=\s*(?:$|[.,?!;]|rano)))(?!\w)"
+)
+SMALL_HOUR = re.compile(rf"(?<!\w)(?:o|na|godzin\w*)\s+({'|'.join(SMALL_HOURS)})(?!\w)")
+
+
+def find_client_term(text: str, today: date) -> tuple[date, int | None] | None:
+    """Jedyny dzień, o którym mówi klient, i pełna godzina. Nic, gdy coś jest niejasne."""
+    # „W środku” to nie środa.
+    rest = re.sub(r"(?<!\w)srod(?:k|ow)\w*", ";", fold(text))
+    if UNSURE.search(rest):
+        return None
+    days: set[date | None] = set()
+
+    def take(pattern: re.Pattern[str], read: Callable[[re.Match[str]], date | None]) -> None:
+        """Czyta dni i usuwa je ze zdania, żeby nie pomylić ich z godziną."""
+        nonlocal rest
+        for match in pattern.finditer(rest):
+            is_around = AROUND_DAY.search(rest[: match.start()])
+            days.add(None if is_around else read(match))
+        rest = pattern.sub(" ; ", rest)
+
+    for name, holiday in HOLIDAY_NAMES.items():
+        take(
+            re.compile(rf"(?<!\w)(?:{name})(?!\w)"), lambda _, day=holiday: next_holiday(day, today)
+        )
+    for pattern in (DATE, ISO_DATE, RELATIVE):
+        take(pattern, lambda match: find_dates(match[0], today)[0])
+    weekdays = find_weekdays(rest)
+    if re.search(rf"{AROUND}{WEEKDAY}", rest):
+        return None
+
+    def alone(match: re.Match[str]) -> date | None:
+        return next_day(DAY_WORDS[match["big"] or match["small"]], today)
+
+    take(DAY_ALONE, alone)
+    if UNREAD_DAY.search(rest) or AROUND_HOUR.search(rest):
+        return None
+    if not days and len(set(weekdays)) == 1:
+        ahead = (weekdays[0] - today.weekday()) % 7
+        # „W sobotę” powiedziane w sobotę może znaczyć dziś albo za tydzień.
+        days.add(today + timedelta(days=ahead) if ahead else None)
+    day = days.pop() if len(days) == 1 else None
+    if day is None or day < today or any(number != day.weekday() for number in weekdays):
+        return None
+
+    hours = find_hours(rest)
+    hours |= {read_hour(hour) for hour in HOUR_ALONE.findall(rest)}
+    hours |= {(SMALL_HOURS[word], 0) for word in SMALL_HOUR.findall(rest)}
+    if len(hours) > 1 or any(minutes for _, minutes in hours):
+        return None
+    if not hours:
+        return day, None
+    hour = next(iter(hours))[0]
+    # „O 3” przy jeździe próbnej to piętnasta.
+    return day, hour + 12 if 0 < hour < 7 else hour
+
+
+def next_day(number: int, today: date) -> date:
+    """Najbliższy przyszły dzień miesiąca o tym numerze."""
+    day = today + timedelta(days=1)
+    while day.day != number:
+        day += timedelta(days=1)
+    return day

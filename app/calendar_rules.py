@@ -16,11 +16,25 @@ WEEKDAY_HOURS = range(9, 17)
 SATURDAY_HOURS = range(9, 13)
 SATURDAY, SUNDAY = 5, 6
 
-FIXED_HOLIDAYS = frozenset(
-    {(1, 1), (1, 6), (5, 1), (5, 3), (8, 15), (11, 1), (11, 11), (12, 24), (12, 25), (12, 26)}
-)
-# Dni od Wielkanocy: ona sama, Poniedziałek Wielkanocny, Zielone Świątki i Boże Ciało.
-EASTER_OFFSETS = (0, 1, 49, 60)
+FIXED_HOLIDAYS = {
+    "Nowy Rok": (1, 1),
+    "Trzech Króli": (1, 6),
+    "Święto Pracy": (5, 1),
+    "Święto Konstytucji": (5, 3),
+    "Wniebowzięcie": (8, 15),
+    "Wszystkich Świętych": (11, 1),
+    "Święto Niepodległości": (11, 11),
+    "Wigilia": (12, 24),
+    "Boże Narodzenie": (12, 25),
+    "drugi dzień Bożego Narodzenia": (12, 26),
+}
+# Dni od Wielkanocy.
+EASTER_OFFSETS = {
+    "Wielkanoc": 0,
+    "Poniedziałek Wielkanocny": 1,
+    "Zielone Świątki": 49,
+    "Boże Ciało": 60,
+}
 
 
 class DayProblem(Enum):
@@ -60,9 +74,21 @@ def easter(year: int) -> date:
 
 
 def is_holiday(day: date) -> bool:
-    if (day.month, day.day) in FIXED_HOLIDAYS:
+    if (day.month, day.day) in FIXED_HOLIDAYS.values():
         return True
-    return (day - easter(day.year)).days in EASTER_OFFSETS
+    return (day - easter(day.year)).days in EASTER_OFFSETS.values()
+
+
+def next_holiday(name: str, today: date) -> date:
+    """Najbliższe takie święto po dzisiejszym dniu."""
+
+    def in_year(year: int) -> date:
+        if name in FIXED_HOLIDAYS:
+            return date(year, *FIXED_HOLIDAYS[name])
+        return easter(year) + timedelta(days=EASTER_OFFSETS[name])
+
+    this_year = in_year(today.year)
+    return this_year if this_year > today else in_year(today.year + 1)
 
 
 def bookable_range(now: datetime) -> tuple[date, date]:

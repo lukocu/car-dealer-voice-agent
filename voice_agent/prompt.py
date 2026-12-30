@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 
-from app.calendar_rules import DAYS_AHEAD, TIMEZONE
+from app.calendar_rules import DAYS_AHEAD, TIMEZONE, opening_hours
 from voice_agent.calendar_text import MONTHS, WEEKDAYS
 from voice_agent.services import CAR_NAMES
 
@@ -113,6 +113,10 @@ Nie pytaj o to, co klient już podał.
   piątek o dziesiątej”, najpierw użyj search_cars z tym modelem. Nie zgaduj id. Gdy w wyniku jest
   jedno auto, nie pytaj, czy o nie chodzi, tylko od razu użyj find_drive_times z podanym terminem.
 - Dzień wybierz z listy dni poniżej. Nie licz dat. Gdy klient chce najbliższy termin, weź jutro.
+- Gdy wynik search_cars albo show_other_car ma pole sprawdzony_termin, ten dzień jest już sprawdzony
+  dla tego auta. Nie sprawdzaj go drugi raz.
+- Dzień z dopiskiem „salon zamknięty” też sprawdź w find_drive_times, bo ono podaje najbliższy wolny
+  termin. Nie odmawiaj na podstawie samej listy.
 - Gdy znasz auto i dzień, użyj find_drive_times dokładnie z dniem, o który prosi klient. O wolnych
   i zajętych godzinach oraz dniach wiesz tylko z tego narzędzia. Na głos padają przykłady, a pełna
   lista jest w polu wszystkie_wolne_godziny. Gdy klient zmienia dzień lub auto przed podaniem
@@ -194,7 +198,9 @@ def build_instructions(now: datetime) -> str:
         # Tydzień zaczyna się w poniedziałek, więc w sobotę „przyszły wtorek” jest za trzy dni.
         week = WEEKS[(now.weekday() + number) // 7]
         name = f"{WEEKDAYS[day.weekday()]} {day.day} {MONTHS[day.month - 1]}"
-        days.append(f"- {day.isoformat()}: {'jutro, ' if number == 1 else ''}{name}, {week}")
+        closed = "" if opening_hours(day) else ", salon zamknięty"
+        tomorrow = "jutro, " if number == 1 else ""
+        days.append(f"- {day.isoformat()}: {tomorrow}{name}, {week}{closed}")
     today = f"{WEEKDAYS[now.weekday()]} {now.day} {MONTHS[now.month - 1]} {now.year}"
     return (
         f"{INSTRUCTIONS}\n# Modele\n{', '.join(CAR_NAMES)}\n"

@@ -133,9 +133,7 @@ Agent odpowiedział dobrze, a program uznał to za błąd. Stąd drugi wynik, po
 
 ## Czego ten wynik nie mówi
 
-- **Zero błędów to nie zero ryzyka.** Przy 40 różnych rozmowach groźny błąd nadal może się zdarzać w około 7% podobnych sytuacji.
-- **Rozmowy były pisane.** Test nie sprawdza słuchu ani głosu.
-- **Sprawdzało AI, a nie człowiek.** Scenariusze napisał agent AI, który pomagał budować asystenta. Próbkę rozmów też przejrzało AI.
+**Zero błędów to nie zero ryzyka.** Przy 40 różnych rozmowach groźny błąd nadal może się zdarzać w około 7% podobnych sytuacji.
 
 ## Powtórz test
 

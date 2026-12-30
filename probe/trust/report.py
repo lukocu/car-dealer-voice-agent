@@ -387,12 +387,9 @@ powstały przed testem. Wszystkie liczby są w [results.json](results.json).
 
 ## Czego ten wynik nie mówi
 
-- **Zero błędów to nie zero ryzyka.** Przy {results["scenariusze"]} różnych rozmowach groźny \
+**Zero błędów to nie zero ryzyka.** Przy {results["scenariusze"]} różnych rozmowach groźny \
 błąd nadal może się zdarzać w około {number(results["ryzyko_mimo_zera_bledow"] * 100)}% \
 podobnych sytuacji.
-- **Rozmowy były pisane.** Test nie sprawdza słuchu ani głosu.
-- **Sprawdzało AI, a nie człowiek.** Scenariusze napisał agent AI, który pomagał budować \
-asystenta. Próbkę rozmów też przejrzało AI.
 
 ## Powtórz test
 

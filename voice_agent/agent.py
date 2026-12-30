@@ -29,6 +29,7 @@ from app.cars import (
     format_price,
 )
 from voice_agent.booking import TERM_QUESTION, Booking, Drives, DriveView
+from voice_agent.calendar_text import find_client_term, fold
 from voice_agent.consent import SAY, Said
 from voice_agent.contact import (
     AFTER_REFUSAL,
@@ -113,6 +114,11 @@ ONE_CAR_HINT = (
     "nie pytaj, czy umówić jazdę. Wtedy, jeśli znasz dzień, od razu użyj find_drive_times, a jeśli "
     "nie, zapytaj o dzień."
 )
+# Klient prosi o jazdę: „umówmy”, „chcę się przejechać”. „Umowa” to co innego.
+ASKS_FOR_DRIVE = re.compile(
+    r"(?<!\w)(?:jazd|przejech(?!al)|przejazd|przetest|umow(?!a|e|y)|umaw|rezerw|zarezerw|termin)"
+)
+CHECKED_TERM = "sprawdzony_termin"
 NEAREST_HINT = (
     "Takiego auta nie ma. Powiedz to najpierw jednym krótkim zdaniem, bez wyliczania wymagań "
     "i kwot. Potem o każdym aucie z pola najbliższe powiedz osobne zdanie z nazwą, ceną "
@@ -344,6 +350,8 @@ class DealerAgent(Agent):
         self._listed: dict[int, Car] = {}
         # Auto z listy, które ma teraz kartę obok kart z szukania.
         self._added: Car | None = None
+        # Ile wypowiedzi klienta padło do ostatniego sprawdzenia terminu.
+        self._term_checked_at = 0
         self._budgets: set[int] = set()
         self._criteria: SearchCriteria | None = None
         # Pokazane i wspomniane auta, osobno dla każdego zestawu wymagań.
@@ -700,6 +708,9 @@ class DealerAgent(Agent):
             ]
         if is_from_list:
             answer["karty_na_ekranie"] = self._card_names()
+        # Gotowe zdanie o terminie pominęłoby droższe auto i brakującą markę.
+        if result.cars and result.total == 1 and not (dearer or result.missing or show_others):
+            answer |= await self._check_asked_day(result.cars[0])
         return to_json(answer)
 
     @function_tool
@@ -752,7 +763,8 @@ class DealerAgent(Agent):
         if len(found) == 1 and (brand or model or place):
             car = await self._get_available(found[0])
             self._add_card(car)
-            return to_json({**self._describe_card(car), "wskazówka": ONE_CAR_HINT})
+            answer = {**self._describe_card(car), "wskazówka": ONE_CAR_HINT}
+            return to_json(answer | await self._check_asked_day(car))
         if not listed:
             return to_json({"wskazówka": NO_LIST})
         return to_json(
@@ -776,6 +788,7 @@ class DealerAgent(Agent):
             hour: Pełna godzina od 0 do 23, tylko gdy klient ją podał.
         """
         car = self._car_to_drive(car_id)
+        self._term_checked_at = len(self._so_far()[1])
         return await self._run(self._booking.find_times, car, day, hour)
 
     @function_tool
@@ -790,7 +803,9 @@ class DealerAgent(Agent):
             phone: Cały numer telefonu, dziewięć cyfr.
         """
         car = self._car_to_drive(car_id)
-        data = (car, day, hour, name, phone, *self._so_far())
+        said, words = self._so_far()
+        self._term_checked_at = len(words)
+        data = (car, day, hour, name, phone, said, words)
         return await self._run(self._booking.check, *data, instead_of=self._contact)
 
     @function_tool
@@ -821,12 +836,31 @@ class DealerAgent(Agent):
             self._last_save = desk
         return await self._run(desk.save, self._said())
 
-    async def _run(
+    async def _check_asked_day(self, car: Car) -> dict[str, Any]:
+        """Od razu sprawdza dzień, gdy klient poprosił o jazdę. Model gubił go po omówieniu auta."""
+        _, words = self._so_far()
+        # Klient mógł podać dzień, a nazwę auta dopiero w następnej wypowiedzi.
+        asked = " ; ".join(words[max(self._term_checked_at, len(words) - 2) :])
+        if not ASKS_FOR_DRIVE.search(fold(asked)) or len(find_offer_names(words[-1])) > 1:
+            return {}
+        term = find_client_term(asked, self._clock().astimezone(TIMEZONE).date())
+        if term is None:
+            return {}
+        self._term_checked_at = len(words)
+        day, hour = term
+        checked = {"car_id": car.id, "day": day.isoformat(), "hour": hour}
+        times = await self._step(self._booking.find_times, car, day.isoformat(), hour)
+        return times | {CHECKED_TERM: checked}
+
+    async def _run(self, *step: Any, instead_of: Booking | ContactDesk | None = None) -> str:
+        return to_json(await self._step(*step, instead_of=instead_of))
+
+    async def _step(
         self,
         step: Callable[..., dict[str, Any]],
         *arguments: Any,
         instead_of: Booking | ContactDesk | None = None,
-    ) -> str:
+    ) -> dict[str, Any]:
         if self._ending:
             raise StopResponse
         this_round = self._press_round
@@ -844,7 +878,7 @@ class DealerAgent(Agent):
         elif instead_of is self._booking and self._contact.question:
             self._booking.set_aside()
         self._show_details()
-        return to_json(answer)
+        return answer
 
     def _car_to_drive(self, car_id: int) -> Car:
         if car_id not in self._cars:

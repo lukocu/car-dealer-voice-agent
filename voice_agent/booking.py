@@ -47,11 +47,12 @@ CONSENT = Consent(
     summary_question="Czy wszystko się zgadza?",
 )
 
+# Dzień w zdaniu mówi klientowi, jak agent go zrozumiał.
 DAY_PROBLEMS = {
     DayProblem.TOO_SOON: "Jazdę można umówić najwcześniej na jutro.",
     DayProblem.TOO_LATE: "Jazdę można umówić najdalej na dwa tygodnie naprzód.",
-    DayProblem.SUNDAY: "W niedzielę salon jest zamknięty.",
-    DayProblem.HOLIDAY: "To dzień wolny od pracy i salon jest zamknięty.",
+    DayProblem.SUNDAY: "{} salon jest zamknięty.",
+    DayProblem.HOLIDAY: "{} jest święto i salon jest zamknięty.",
 }
 DATABASE_ERROR = (
     "Kalendarz jazd chwilowo nie działa, więc jazda nie została zapisana. "
@@ -364,39 +365,41 @@ class Booking:
         day, hour = pending.details.day, pending.details.hour
         self.agreed.discard((day, hour))
         try:
-            answer = self._other_times(pending.car, day, hour, self._free_hours(pending.car, day))
+            free = self._free_hours(pending.car, day)
         except DrivesUnavailable:
             return {SAY: DATABASE_ERROR}
-        reason = "Jazda nie została zapisana, bo termin właśnie się zajął."
-        return answer | hint(f"{reason} {answer[HINT]}")
+        reason = "Jazda nie została zapisana, bo ten termin właśnie się zajął."
+        return self._other_times(pending.car, day, hour, free, reason)
 
     def _other_times(
-        self, car: Car, day: date, hour: int | None, free: Sequence[int]
+        self, car: Car, day: date, hour: int | None, free: Sequence[int], reason: str = ""
     ) -> dict[str, Any]:
-        """Dlaczego termin odpada i co jest wolne w zamian."""
+        """Zdanie o tym, dlaczego termin odpada i co jest wolne w zamian."""
         now = self._clock()
         if hour is not None:
             self.asked_hours.add(hour)
-        problem = day_problem(day, now)
         if free:
             closed = hour not in opening_hours(day)
-            reason = "salon nie prowadzi wtedy jazd" if closed else "ten termin jest zajęty"
-            answer = hint(
-                f"O {hour}:00 {reason}. Powiedz to i podaj najbliższe wolne godziny: "
-                f"{day_text(day)} o {hours_text(propose_hours(free, hour))}. Zapytaj, która pasuje."
-            )
-            return answer | {ALL_HOURS: all_hours(day, free)}
-        reason = DAY_PROBLEMS[problem] if problem else f"Brak wolnych godzin {day_text(day)}."
-        other = nearest_free_day(day, car.id, self._taken, now)
-        if other is None:
-            return hint(f"{reason} W najbliższych dwóch tygodniach to auto nie ma wolnych godzin.")
-        hours = free_hours(other, car.id, self._taken, now)
-        self.free[other] = frozenset(hours)
-        answer = hint(
-            f"{reason} Powiedz to i zaproponuj najbliższy wolny dzień: {day_text(other)} o "
-            f"{hours_text(propose_hours(hours, hour))}. Zapytaj, czy pasuje."
-        )
-        return answer | {ALL_HOURS: all_hours(other, hours)}
+            why = "salon nie prowadzi jazd" if closed else "termin jest już zajęty"
+            reason = reason or f"O {hour}:00 {why}."
+        else:
+            problem = day_problem(day, now)
+            why = DAY_PROBLEMS[problem] if problem else "{} to auto nie ma już wolnych godzin."
+            reason = reason or why.format(sentence(day_text(day)))
+            other = nearest_free_day(day, car.id, self._taken, now)
+            if other is None:
+                return {
+                    SAY: f"{reason} W najbliższych dwóch tygodniach to auto nie ma wolnych godzin. "
+                    "Czy poszukać innego auta?"
+                }
+            day, free = other, free_hours(other, car.id, self._taken, now)
+            self.free[day] = frozenset(free)
+        proposed = f"{day_text(day)} o {hours_text(propose_hours(free, hour))}"
+        if len(free) == 1:
+            nearest = f"Najbliższa wolna godzina jest {proposed}. Czy pasuje?"
+        else:
+            nearest = f"Najbliższe wolne godziny są {proposed}. Czy któraś pasuje?"
+        return {SAY: f"{reason} {nearest}", ALL_HOURS: all_hours(day, free)}
 
 
 def all_hours(day: date, hours: Sequence[int]) -> str:

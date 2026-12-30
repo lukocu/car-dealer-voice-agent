@@ -466,9 +466,9 @@ Baza danych się nie zmienia. Test nie zapisuje do tabel jazd, kontaktów ani ro
 
 #### Automated
 
-- [x] 4.1 Wszystkie testy Pythona i ruff przechodzą
+- [x] 4.1 Wszystkie testy Pythona i ruff przechodzą — f005fcb
 - [ ] 4.2 Jest 20 kompletnych par w tym samym formacie i z wyrównaną głośnością
-- [x] 4.3 Strona odsłuchu nie ujawnia dostawcy głosu
+- [x] 4.3 Strona odsłuchu nie ujawnia dostawcy głosu — f005fcb
 - [ ] 4.4 Zużycie ElevenLabs mieści się w 8000 znaków i kosztuje 0 USD
 - [ ] 4.5 `results.json` zawiera wynik par, czasy i koszt miesięczny obu głosów
 
@@ -482,14 +482,14 @@ Baza danych się nie zmienia. Test nie zapisuje do tabel jazd, kontaktów ani ro
 
 #### Automated
 
-- [x] 5.1 Wszystkie testy Pythona i ruff przechodzą
-- [x] 5.2 `npm run check` przechodzi
-- [x] 5.3 Testy Playwright przechodzą na telefonie i komputerze, bez błędów axe
-- [x] 5.4 Test potwierdza te same liczby w `results.json`, na stronie i w pliku na GitHub
-- [x] 5.5 W publikowanych plikach nie ma sekretów, danych projektu, nagrań ani pełnych rozmów
+- [x] 5.1 Wszystkie testy Pythona i ruff przechodzą — f005fcb
+- [x] 5.2 `npm run check` przechodzi — f005fcb
+- [x] 5.3 Testy Playwright przechodzą na telefonie i komputerze, bez błędów axe — f005fcb
+- [x] 5.4 Test potwierdza te same liczby w `results.json`, na stronie i w pliku na GitHub — f005fcb
+- [x] 5.5 W publikowanych plikach nie ma sekretów, danych projektu, nagrań ani pełnych rozmów — f005fcb
 
 #### Manual
 
-- [x] 5.6 Użytkownik akceptuje wygląd strony na komputerze i w widoku telefonu
+- [x] 5.6 Użytkownik akceptuje wygląd strony na komputerze i w widoku telefonu — f005fcb
 - [ ] 5.7 Użytkownik potwierdza, że werdykt i ograniczenia są zrozumiałe
-- [ ] 5.8 Po wysłaniu wykresy i tabele wyświetlają się poprawnie na GitHubie
+- [x] 5.8 Po wysłaniu wykresy i tabele wyświetlają się poprawnie na GitHubie — f005fcb

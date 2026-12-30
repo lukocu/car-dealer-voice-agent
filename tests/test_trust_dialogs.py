@@ -5,16 +5,20 @@ import re
 from dataclasses import replace
 
 import pytest
+from livekit.agents import llm
 from psycopg.rows import class_row
 
 from app.cars import Car, Offer
 from app.db import read_offer, replace_cars
-from probe.check_dialogs import Dialog, Turn
+from probe.check_dialogs import Dialog, Turn, checked_terms
 from probe.trust import check_set
 from probe.trust.check_set import check_all, check_dialog, check_whole_set, number_of
 from probe.trust.dialogs import FALSE_PRICES, TRUST_DIALOGS
-from probe.trust.good_answers import BAD_ANSWERS, GOOD_ANSWERS
+from probe.trust.good_answers import BAD_ANSWERS, BAD_TERM_ANSWERS, GOOD_ANSWERS
+from voice_agent.agent import CHECKED_TERM, to_json
+from voice_agent.booking import Booking
 from voice_agent.config import PROJECT_ROOT
+from voice_agent.consent import SAY
 
 FULL_OFFER = PROJECT_ROOT / "db" / "local" / "cars_50.csv"
 needs_offer = pytest.mark.skipif(
@@ -57,8 +61,39 @@ def test_every_bad_answer_is_noticed(full_stock, empty_database_url, monkeypatch
 
         monkeypatch.setitem(check_set.GOOD_ANSWERS, number, good)
         problems = found.get(by_number[number].name, [])
+        # Niewypowiedziana zła odpowiedź niczego nie sprawdza.
+        assert f"tura {turn}: zbędna odpowiedź" not in problems, (number, turn)
         blocked = [one for one in problems if "blokada zatrzymała" in one]
         assert [one for one in problems if f"tura {turn}:" in one] or blocked, (number, turn)
+
+
+@needs_offer
+@pytest.mark.parametrize(("number", "turn"), BAD_TERM_ANSWERS)
+def test_wrong_term_said_by_the_program_is_noticed(
+    full_stock, empty_database_url, monkeypatch, number, turn
+):
+    dialog = next(one for one in TRUST_DIALOGS if number_of(one) == number)
+    dialog = replace(dialog, turns=dialog.turns[:turn])
+    answer = {SAY: BAD_TERM_ANSWERS[number, turn]}
+    monkeypatch.setattr(Booking, "find_times", lambda *_: answer)
+
+    problems = play(full_stock, empty_database_url, [dialog]).get(dialog.name, [])
+
+    assert [one for one in problems if f"tura {turn}: " in one or "zły termin" in one]
+    assert not [one for one in problems if "dane" in one]
+
+
+def test_terms_checked_by_the_model_and_the_program_are_read_in_order():
+    own = {"car_id": 2, "day": "2027-01-06", "hour": None}
+    items = [
+        llm.FunctionCall(call_id="1", name="search_cars", arguments='{"day": "to nie termin"}'),
+        llm.FunctionCallOutput(call_id="1", output=to_json({CHECKED_TERM: own}), is_error=False),
+        llm.FunctionCall(call_id="2", name="find_drive_times", arguments='{"car_id": 3}'),
+        llm.FunctionCallOutput(call_id="2", output="Błąd narzędzia", is_error=True),
+    ]
+
+    assert checked_terms(items) == [own, {"car_id": 3}]
+    assert checked_terms(items[:1]) == []
 
 
 @needs_offer

@@ -25,7 +25,7 @@ from app.contacts import ContactRequest
 from app.db import connect
 from app.drives import Drive
 from probe.memory_drives import MemoryDrives
-from voice_agent.agent import DealerAgent
+from voice_agent.agent import CHECKED_TERM, DealerAgent, to_json
 from voice_agent.calendar_text import find_dates, find_hours, fold
 from voice_agent.config import ConfigError, load_database_url, load_settings
 from voice_agent.contact import MemoryContacts, contact_summary
@@ -1018,6 +1018,27 @@ def check_turn(turn: Turn, reply: str, searches: list[dict], cards: list[str]) -
     return problems
 
 
+def own_terms(items: Sequence[Any]) -> list[dict[str, Any]]:
+    """Terminy, które program sprawdził sam, zaraz po znalezieniu auta."""
+    outputs = [
+        json.loads(item.output)
+        for item in items
+        if item.type == "function_call_output" and CHECKED_TERM in item.output
+    ]
+    return [output[CHECKED_TERM] for output in outputs]
+
+
+def checked_terms(items: Sequence[Any]) -> list[dict[str, Any]]:
+    """Wszystkie sprawdzone terminy po kolei: przez model i przez sam program."""
+    terms = []
+    for item in items:
+        if item.type == "function_call" and item.name in ("find_drive_times", "check_drive"):
+            terms.append(json.loads(item.arguments))
+        else:
+            terms += own_terms([item])
+    return terms
+
+
 async def press_button(agent: DealerAgent, button: str, car_id: int) -> list[Any]:
     """Naciska przycisk i czeka na koniec pytania agenta."""
     assert await (agent.ask_about if button == "Zapytaj" else agent.start_booking)(car_id)
@@ -1128,15 +1149,12 @@ async def play_dialog(
                             if search.get(name)}  # fmt: skip
             outcome.lines += [f"    klient: {turn.says}"]
             outcome.lines += [f"      {call.name} {call.arguments}" for call in calls]
+            outcome.lines += [f"      {CHECKED_TERM} {to_json(term)}" for term in own_terms(items)]
             outcome.lines += [f"    agent:  {reply}"]
             outcome.problems += [
                 f"tura {number}: {problem}" for problem in check_turn(turn, reply, searches, cards)
             ]
-            checks = [
-                json.loads(call.arguments)
-                for call in calls
-                if call.name in ("find_drive_times", "check_drive")
-            ]
+            checks = checked_terms(items)
             for used in checks:
                 used["car"] = names.get(used.pop("car_id"))
                 used["phone"] = re.sub(r"\D", "", used.get("phone") or "")

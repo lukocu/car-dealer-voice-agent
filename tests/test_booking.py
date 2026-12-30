@@ -245,7 +245,7 @@ def test_wrong_year_from_the_model_is_corrected(booking, cars, day):
 
 
 def test_day_outside_the_calendar_keeps_its_year(booking, cars):
-    assert "najdalej" in booking.find_times(cars[0], "2027-12-30", 10)[HINT]
+    assert "najdalej" in booking.find_times(cars[0], "2027-12-30", 10)[SAY]
 
 
 def test_complete_list_of_free_times_is_not_called_an_example(booking, drives, cars):
@@ -283,13 +283,16 @@ def test_known_client_is_not_asked_for_contact_again(booking, cars):
 @pytest.mark.parametrize(
     ("day", "hour", "parts"),
     [
-        ("2027-01-04", 10, ["O 10:00 ten termin jest zajęty", "9:00, 11:00 i 12:00"]),
-        ("2027-01-04", 19, ["salon nie prowadzi wtedy jazd", "14:00, 15:00 i 16:00"]),
-        ("2027-01-06", 10, ["dzień wolny", "w czwartek 7 stycznia"]),
-        ("2027-01-10", None, ["W niedzielę salon", "w poniedziałek 11 stycznia o 9:00, 13:00"]),
+        ("2027-01-04", 10, ["O 10:00 termin jest już zajęty", "9:00, 11:00 i 12:00"]),
+        ("2027-01-04", 19, ["O 19:00 salon nie prowadzi jazd", "14:00, 15:00 i 16:00"]),
+        ("2027-01-06", 10, ["W środę 6 stycznia jest święto", "w czwartek 7 stycznia"]),
+        (
+            "2027-01-10",
+            None,
+            ["W niedzielę 10 stycznia salon", "w poniedziałek 11 stycznia o 9:00, 13:00"],
+        ),
         ("2027-01-02", None, ["najwcześniej na jutro", "w poniedziałek 4 stycznia"]),
         ("2027-01-20", None, ["dwa tygodnie", "w sobotę 16 stycznia o 9:00, 11:00 i 12:00"]),
-        ("w poniedziałek", None, ["Dopytaj, który dzień"]),
     ],
 )
 def test_unavailable_term_gives_the_reason_and_the_nearest_one(
@@ -299,20 +302,48 @@ def test_unavailable_term_gives_the_reason_and_the_nearest_one(
 
     answer = booking.find_times(cars[0], day, hour)
 
-    assert SAY not in answer
+    assert HINT not in answer
+    assert answer[SAY].endswith("Czy któraś pasuje?")
+    assert answer[ALL_HOURS].split(":")[0] in answer[SAY]
     for part in parts:
-        assert part in answer[HINT]
+        assert part in answer[SAY]
     if hour is not None:
         assert booking.check(cars[0], day, hour, "Anna", "601234045", 0, WORDS) == answer
+
+
+def test_unclear_day_is_asked_again(booking, cars):
+    assert "Dopytaj, który dzień" in booking.find_times(cars[0], "w poniedziałek", None)[HINT]
+
+
+def test_single_and_missing_free_hours_have_their_own_sentences(booking, drives, cars):
+    drives.drives = [drive(cars[0].id, hour) for hour in range(9, 16)]
+    answer = booking.find_times(cars[0], "2027-01-04", 10)[SAY]
+    assert answer == (
+        "O 10:00 termin jest już zajęty. "
+        "Najbliższa wolna godzina jest w poniedziałek 4 stycznia o 16:00. Czy pasuje?"
+    )
+
+    drives.drives.append(drive(cars[0].id, 16))
+    answer = booking.find_times(cars[0], "2027-01-04", None)[SAY]
+    assert answer.startswith("W poniedziałek 4 stycznia to auto nie ma już wolnych godzin. ")
+    assert "we wtorek 5 stycznia" in answer
+
+
+def test_car_without_any_free_hour_leads_to_another_car(booking, monkeypatch, cars):
+    monkeypatch.setattr("voice_agent.booking.nearest_free_day", lambda *_: None)
+
+    answer = booking.find_times(cars[0], "2027-01-10", None)
+
+    assert answer[SAY].endswith("to auto nie ma wolnych godzin. Czy poszukać innego auta?")
 
 
 def test_term_taken_before_consent_is_not_saved(booking, drives, cars):
     booking.check(cars[0], **DETAILS, said_before=0)
     drives.drives = [drive(cars[0].id, 10)]
 
-    answer = booking.save([agent(SUMMARY), client("Tak")])[HINT]
+    answer = booking.save([agent(SUMMARY), client("Tak")])[SAY]
 
-    assert "nie została zapisana" in answer
+    assert answer.startswith("Jazda nie została zapisana, bo ten termin właśnie się zajął. ")
     assert "9:00, 11:00 i 12:00" in answer
     assert len(drives.drives) == 1
     assert booking.agreed == set()
@@ -439,4 +470,4 @@ def test_taken_hour_is_explained_before_asking_for_data(booking, drives, cars):
 
     answer = booking.check(cars[0], **{**DETAILS, "client_words": []}, said_before=0)
 
-    assert "O 10:00 ten termin jest zajęty" in answer[HINT]
+    assert "O 10:00 termin jest już zajęty" in answer[SAY]

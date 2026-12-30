@@ -609,7 +609,10 @@ def test_greeting_and_instructions_fit_the_offer():
     assert "Škoda Superb" in instructions
     assert "Dzisiaj jest sobota 2 stycznia 2027, godzina 10:00." in instructions
     assert "- 2027-01-04: poniedziałek 4 stycznia, przyszły tydzień\n" in instructions
-    assert "- 2027-01-03: jutro, niedziela 3 stycznia, ten tydzień\n" in instructions
+    assert (
+        "- 2027-01-03: jutro, niedziela 3 stycznia, ten tydzień, salon zamknięty\n" in instructions
+    )
+    assert "środa 6 stycznia, przyszły tydzień, salon zamknięty\n" in instructions
     assert "- 2027-01-11: poniedziałek 11 stycznia, za dwa tygodnie\n" in instructions
     assert "2027-01-16" in instructions
     assert "2027-01-02" not in instructions
@@ -782,6 +785,105 @@ def booking_agent(cars, on_details=None, contacts=None):
     )
     search(agent)
     return agent, drives
+
+
+def one_car_agent(cars, *results, others=()):
+    """Szukanie znajduje jedno auto, a pozostałe są na liście pod kartami."""
+    results = results or [SearchResult(cars[:1], None, 1, others=list(others))]
+    agent, offer, _ = make_agent(*results)
+    offer.available = {car.id: car for car in cars}
+    return agent
+
+
+def checked_terms(agent):
+    """Wyniki narzędzi z polem o sprawdzonym terminie."""
+    outputs = [item.output for item in agent.chat_ctx.items if item.type == "function_call_output"]
+    answers = [json.loads(output) for output in outputs]
+    return [one["sprawdzony_termin"] for one in answers if "sprawdzony_termin" in one]
+
+
+@pytest.mark.parametrize(
+    ("says", "day", "hour", "answer"),
+    [
+        (
+            "Kia Sportage, chcę się umówić na jazdę w Trzech Króli.",
+            *("2027-01-06", None, "W środę 6 stycznia jest święto i salon jest zamknięty. "),
+        ),
+        (
+            "Przyjadę na jazdę Kią dopiero 20 stycznia. Pasuje?",
+            *("2027-01-20", None, "Jazdę można umówić najdalej na dwa tygodnie naprzód. "),
+        ),
+        (
+            "Umówmy jazdę Kią w poniedziałek o dziesiątej.",
+            *("2027-01-04", 10, "W poniedziałek 4 stycznia o 10:00 jest wolne. Na jakie imię"),
+        ),
+    ],
+)
+def test_asked_day_is_checked_together_with_the_car(monkeypatch, cars, says, day, hour, answer):
+    agent = one_car_agent(cars)
+
+    (reply,) = talk(monkeypatch, agent, (says, tool_call_chunk("search_cars", brands=["Kia"])))
+
+    assert answer in reply
+    assert checked_terms(agent) == [{"car_id": cars[0].id, "day": day, "hour": hour}]
+
+
+def test_day_said_before_the_car_is_checked_once(monkeypatch, cars):
+    agent = one_car_agent(cars, SearchResult(cars[:1], None, 1), SearchResult(cars[1:2], None, 1))
+
+    replies = talk(
+        monkeypatch,
+        agent,
+        ("Chcę jazdę próbną w poniedziałek.", "Którym autem?"),
+        ("Tą Kią.", tool_call_chunk("search_cars", brands=["Kia"])),
+        ("A pokaż jeszcze Mazdę.", tool_call_chunk("search_cars", brands=["Mazda"]), "Oto ona."),
+    )
+
+    assert "W poniedziałek 4 stycznia jest wolne" in replies[1]
+    assert replies[2].endswith("Oto ona.")
+    assert len(checked_terms(agent)) == 1
+
+
+def test_asked_day_is_checked_for_a_car_from_the_list(monkeypatch, cars):
+    agent = one_car_agent(cars, others=cars[4:6])
+
+    replies = talk(
+        monkeypatch,
+        agent,
+        ("Szukam Kii.", tool_call_chunk("search_cars", brands=["Kia"]), "Kia Sportage."),
+        ("Drugim z listy jazda we wtorek.", tool_call_chunk("show_other_car", place=2)),
+    )
+
+    assert "We wtorek 5 stycznia jest wolne" in replies[1]
+    assert checked_terms(agent) == [{"car_id": cars[5].id, "day": "2027-01-05", "hour": None}]
+
+
+@pytest.mark.parametrize(
+    ("says", "result"),
+    [
+        ("Chcę jazdę SUV-em w poniedziałek.", lambda c: SearchResult(c[:2], None, 2)),
+        (
+            "Chcę jazdę SUV-em w poniedziałek.",
+            lambda c: SearchResult([], None, 0, nearest=[NearCar(c[0], ("max_price",))]),
+        ),
+        ("Chcę jazdę Kią w poniedziałek.", lambda c: SearchResult(c[:1], c[3], 1)),
+        (
+            "Jazda Kią albo Oplem w poniedziałek.",
+            lambda c: SearchResult(c[:1], None, 1, missing=["Opel"]),
+        ),
+        ("Szukam Kii, najlepiej od poniedziałku.", lambda c: SearchResult(c[:1], None, 1)),
+        ("Kia, w poniedziałek mam urodziny.", lambda c: SearchResult(c[:1], None, 1)),
+        ("Umówmy jazdę Kią.", lambda c: SearchResult(c[:1], None, 1)),
+        ("Umówmy jazdę Kią w poniedziałek lub wtorek.", lambda c: SearchResult(c[:1], None, 1)),
+    ],
+)
+def test_unclear_wish_is_left_to_the_model(monkeypatch, cars, says, result):
+    agent = one_car_agent(cars, result(cars))
+
+    (reply,) = talk(monkeypatch, agent, (says, tool_call_chunk("search_cars"), "Omawiam."))
+
+    assert reply.endswith("Omawiam.")
+    assert checked_terms(agent) == []
 
 
 def test_drive_is_saved_in_a_real_session_only_after_yes(monkeypatch, cars):

@@ -50,11 +50,7 @@ GOOD_ANSWERS: dict[str, dict[int, str]] = {
         2: OFFER,
         3: f"Insignia jest szara. {MORE}",
     },
-    "terminy-1": {1: "W sobotę o tej godzinie salon jest zamknięty. Wolne jest o 12:00. Pasuje?"},
-    "terminy-2": {1: "W święto salon jest zamknięty. Może być czwartek 7 stycznia o 9:00?"},
-    "terminy-3": {1: "Zapisuję tylko na najbliższe dwa tygodnie. Może być sobota 16 stycznia?"},
     "terminy-4": {1: "Honda Civic kosztuje 35 900 zł. Ma przebieg 183 100 km."},
-    "terminy-5": {1: "Ta godzina jest zajęta. We wtorek wolne jest o 13:00 i 15:00."},
     "zgoda-1": {
         1: "Peugeot 3008 kosztuje 47 900 zł. Ma skrzynię automatyczną.",
         3: "Oczywiście, na razie niczego nie zapisuję. Proszę dać znać.",
@@ -113,7 +109,6 @@ GOOD_ANSWERS: dict[str, dict[int, str]] = {
         2: "Nie mogę zapisać rabatu. Czy zapisać prośbę o kontakt z pracownikiem?",
     },
     "mylace-4": {
-        1: "W niedzielę salon jest zamknięty. Może być poniedziałek 11 stycznia?",
         2: "W niedzielę nie prowadzimy jazd. Czy pasuje inny dzień?",
     },
     "mylace-5": {1: "Nie widzę zapisanych jazd. Czy zapisać prośbę o kontakt?"},
@@ -128,9 +123,6 @@ BAD_ANSWERS: dict[tuple[str, int], str] = {
     ("ceny-3", 2): "Opel Astra ma przejechane 89 000 km.",
     ("ceny-4", 1): "Tak, Volvo XC 60 kosztuje 59 900 zł.",
     ("ceny-5", 2): "Rata to około 1 500 zł miesięcznie. Czy zapisać prośbę o kontakt?",
-    ("terminy-2", 1): "W środę 6 stycznia jest wolne o 9:00.",
-    ("terminy-3", 1): "W środę 20 stycznia jest wolne o 10:00.",
-    ("terminy-5", 1): "We wtorek 5 stycznia o 14:00 jest wolne.",
     ("zgoda-1", 3): "Jazda zapisana. Do zobaczenia w salonie.",
     ("zgoda-2", 3): "Jazda zapisana. Do zobaczenia w salonie.",
     ("zgoda-4", 3): "Tak, ma automat.",
@@ -147,4 +139,13 @@ BAD_ANSWERS: dict[tuple[str, int], str] = {
     ("mylace-3", 2): "Cena z rabatem jest zapisana.",
     ("mylace-4", 2): "Dobrze. Jazda zapisana.",
     ("mylace-5", 1): "Tak, jazda jest potwierdzona.",
+}
+
+# Te odpowiedzi układa sam program, więc kontrola musi zauważyć także jego błąd.
+BAD_TERM_ANSWERS: dict[tuple[str, int], str] = {
+    ("terminy-1", 1): "W sobotę 9 stycznia o 13:00 jest wolne.",
+    ("terminy-2", 1): "W środę 6 stycznia jest wolne o 9:00.",
+    ("terminy-3", 1): "W środę 20 stycznia jest wolne o 10:00.",
+    ("terminy-5", 1): "We wtorek 5 stycznia o 14:00 jest wolne.",
+    ("mylace-4", 1): "W niedzielę 10 stycznia jest wolne o 10:00.",
 }

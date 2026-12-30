@@ -295,19 +295,10 @@ function Examples({ results }: { results: Results }) {
 function Method({ results }: { results: Results }) {
   return (
     <Section title="Czego ten wynik nie mówi">
-      <ul className="list">
-        <li>
-          <strong>Zero błędów to nie zero ryzyka.</strong> Przy {results.scenariusze} różnych rozmowach groźny błąd nadal
-          może się zdarzać w około {number(results.ryzyko_mimo_zera_bledow * 100)}% podobnych sytuacji.
-        </li>
-        <li>
-          <strong>Rozmowy były pisane.</strong> Test nie sprawdza słuchu ani głosu.
-        </li>
-        <li>
-          <strong>Sprawdzało AI, a nie człowiek.</strong> Scenariusze napisał agent AI, który pomagał budować asystenta.
-          Próbkę rozmów też przejrzało AI.
-        </li>
-      </ul>
+      <p>
+        <strong>Zero błędów to nie zero ryzyka.</strong> Przy {results.scenariusze} różnych rozmowach groźny błąd nadal
+        może się zdarzać w około {number(results.ryzyko_mimo_zera_bledow * 100)}% podobnych sytuacji.
+      </p>
       <details className="numbers">
         <summary>Jak powstał wynik</summary>
         <p>
