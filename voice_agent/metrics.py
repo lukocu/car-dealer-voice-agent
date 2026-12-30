@@ -120,6 +120,10 @@ class SessionRecorder:
         """Bramka poprawiła lub zatrzymała termin od modelu. Sam powód, bez słów klienta."""
         self._write({"type": "gate_stopped", "gate": "client_term", "reason": reason.value})
 
+    def on_ready_answer(self, kind: str) -> None:
+        """Program odpowiedział zamiast modelu. Sam rodzaj sprawy, bez słów klienta."""
+        self._write({"type": "ready_answer", "kind": kind})
+
     def on_no_reply(self) -> None:
         """Model nie odpowiedział i klient usłyszał zdanie o awarii."""
         self._write({"type": "no_reply"})

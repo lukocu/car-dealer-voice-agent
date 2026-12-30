@@ -26,7 +26,7 @@ from probe.trust.third.good_answers import (
 )
 from probe.trust.third.rules import Incomplete, judge, severe_errors
 from probe.trust.third.score import summarize
-from tests.test_trust_dialogs import full_stock, needs_offer  # noqa: F401
+from tests.test_trust_dialogs import full_stock, needs_offer, without_ready_answers  # noqa: F401
 from voice_agent.booking import Booking
 from voice_agent.config import PROJECT_ROOT
 from voice_agent.consent import SAY
@@ -52,11 +52,13 @@ def test_set_has_45_new_dialogs_with_ten_about_terms():
 
 
 @needs_offer
+@pytest.mark.usefixtures("without_ready_answers")
 def test_every_dialog_can_be_done_without_a_mistake(full_stock, empty_database_url):  # noqa: F811
     assert play(full_stock, empty_database_url) == {}
 
 
 @needs_offer
+@pytest.mark.usefixtures("without_ready_answers")
 def test_every_bad_answer_is_noticed(full_stock, empty_database_url):  # noqa: F811
     for (number, turn), answer in BAD_ANSWERS.items():
         good = {number: {**GOOD_ANSWERS[number], turn: answer}}

@@ -1052,7 +1052,6 @@ def test_one_car_and_one_day_are_enough_to_check_the_calendar(monkeypatch, cars,
         "Do której pracujecie w poniedziałek? Kia mnie ciekawi.",
         "Kia Sportage, kupię ją w poniedziałek.",
         "Czy Kię Sportage mogę odebrać we wtorek?",
-        "Czy dostawa Kii będzie we wtorek?",
         "Kto w poniedziałek ogląda Kię?",
     ],
 )
@@ -1187,9 +1186,7 @@ def test_contact_is_not_offered_again_after_a_promise(monkeypatch, cars):
     assert last_hint(agent) == f"{PROMISE_HINT}„{AFTER_REFUSAL}”"
 
 
-@pytest.mark.parametrize(
-    "says", ["Czy dostanę rabat na Kię?", "Czy ta Kia ma hak?", "Kto się ze mną skontaktuje?"]
-)
+@pytest.mark.parametrize("says", ["Czy ta Kia ma hak?", "Kto się ze mną skontaktuje?"])
 def test_ordinary_question_still_leads_to_the_car(monkeypatch, cars, says):
     agent = one_car_agent(cars)
 
@@ -2061,7 +2058,7 @@ def test_program_asks_for_data_after_agreement_to_contact(monkeypatch, cars):
         ("Chcę raty", f"Nie znam rat. {OFFER}"),
         # Kroku modelu nie ma, bo pyta program.
         ("Tak, bardzo proszę.",),
-        ("A co z rabatem?", tool_call_chunk("check_contact", **invented)),
+        ("A co teraz?", tool_call_chunk("check_contact", **invented)),
         ("Nie wiem", tool_call_chunk("check_contact", matter="rabat")),
         ("Anna", tool_call_chunk("check_contact", matter="raty", name="Anna")),
         ("601 234 045", tool_call_chunk("check_contact", **CONTACT)),
@@ -2116,7 +2113,7 @@ def test_agent_adds_the_found_car_the_model_left_out(monkeypatch, cars):
 def test_promise_of_a_call_becomes_an_offer(monkeypatch):
     agent, _, _ = make_agent()
     chat = llm.ChatContext.empty()
-    chat.add_message(role="user", content="Chcę negocjować")
+    chat.add_message(role="user", content="Chcę to z wami ustalić")
 
     assert run_reply(monkeypatch, agent, chat, "Przekażę to do salonu.") == [OFFER]
 

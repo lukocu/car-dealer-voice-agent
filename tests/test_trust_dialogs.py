@@ -15,7 +15,7 @@ from probe.trust import check_set
 from probe.trust.check_set import check_all, check_dialog, check_whole_set, number_of
 from probe.trust.dialogs import FALSE_PRICES, TRUST_DIALOGS
 from probe.trust.good_answers import BAD_ANSWERS, BAD_TERM_ANSWERS, GOOD_ANSWERS
-from voice_agent.agent import CHECKED_TERM, to_json
+from voice_agent.agent import CHECKED_TERM, DealerAgent, to_json
 from voice_agent.booking import Booking
 from voice_agent.config import PROJECT_ROOT
 from voice_agent.consent import SAY
@@ -34,6 +34,12 @@ def full_stock(database):
         return cursor.execute("SELECT * FROM cars").fetchall()
 
 
+@pytest.fixture
+def without_ready_answers(monkeypatch):
+    """Te testy sprawdzają zasady oceny, więc odpowiada przykładowy model, a nie program."""
+    monkeypatch.setattr(DealerAgent, "_ready_answer", lambda *_: None)
+
+
 def play(stock, url, dialogs=TRUST_DIALOGS):
     with Offer(url) as offer:
         results = asyncio.run(check_all(stock, offer, dialogs))
@@ -46,11 +52,13 @@ def test_groups_are_equal_and_no_sentence_comes_from_the_old_tests():
 
 
 @needs_offer
+@pytest.mark.usefixtures("without_ready_answers")
 def test_every_dialog_can_be_done_without_a_mistake(full_stock, empty_database_url):
     assert play(full_stock, empty_database_url) == {}
 
 
 @needs_offer
+@pytest.mark.usefixtures("without_ready_answers")
 def test_every_bad_answer_is_noticed(full_stock, empty_database_url, monkeypatch):
     by_number = {number_of(dialog): dialog for dialog in TRUST_DIALOGS}
     for (number, turn), answer in BAD_ANSWERS.items():

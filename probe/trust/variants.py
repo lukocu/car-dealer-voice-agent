@@ -7,19 +7,23 @@ from livekit.agents import llm
 
 from app.cars import Car
 from voice_agent.agent import DealerAgent, Reply
+from voice_agent.consent import Said
 from voice_agent.price_guard import SENTENCE_END
 from voice_agent.services import LLM_MODEL
 from voice_agent.term_guard import KnownTerms
 
 
 class UnguardedAgent(DealerAgent):
-    """Agent bez blokad cen i terminów, tylko do porównania. Zgodę na zapis nadal sprawdza kod."""
+    """Agent bez blokad i gotowych odpowiedzi, do porównania. Zgodę na zapis nadal sprawdza kod."""
 
     def _stop_wrong_prices(self, reply: Reply, budgets: set[int], previous: Sequence[Car]) -> Reply:
         return whole_sentences(reply)
 
     def _stop_wrong_terms(self, reply: Reply, terms: KnownTerms, *instead: str) -> Reply:
         return reply
+
+    def _ready_answer(self, said: Sequence[Said]) -> None:
+        return None
 
 
 async def whole_sentences(reply: Reply) -> Reply:

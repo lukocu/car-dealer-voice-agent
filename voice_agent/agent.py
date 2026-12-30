@@ -10,6 +10,7 @@ from collections.abc import (
     Mapping,
     Sequence,
 )
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Literal
 
@@ -55,8 +56,13 @@ from voice_agent.calendar_text import (
     read_client_term,
 )
 from voice_agent.client_data import has_whole_phone
-from voice_agent.client_questions import asks_about_other_client, recalls_promise
-from voice_agent.consent import HINT, SAY, Said
+from voice_agent.client_questions import (
+    Topic,
+    asks_about_other_client,
+    outside_offer,
+    recalls_promise,
+)
+from voice_agent.consent import HINT, SAY, Said, is_change
 from voice_agent.contact import (
     AFTER_REFUSAL,
     DATA_QUESTION,
@@ -68,11 +74,15 @@ from voice_agent.contact import (
     Contacts,
     ContactView,
     agrees_to_contact,
+    declined_contact,
+    gave_data,
     is_lost_again,
     mentions_contact,
     refused_contact,
+    requests_contact,
     wants_contact,
 )
+from voice_agent.contact import CONSENT as CONTACT_CONSENT
 from voice_agent.price_guard import (
     find_offer_names,
     guard_prices,
@@ -166,6 +176,16 @@ ONE_CAR_HINT = (
     "nie, zapytaj o dzień."
 )
 CHECKED_TERM = "sprawdzony_termin"
+NO_DISCOUNT = "Nie mogę zmienić ceny auta."
+NO_INFORMATION = "Nie mam takiej informacji."
+CONTACT_REQUEST = "kontakt"
+# „Tak, a da się na raty?” przy podsumowaniu najpierw odpowiada na pytanie o zapis.
+ANSWERS_QUESTION = re.compile(r"^\W*(?:tak|nie|dobrze|okej|okay|ok|zgadza|zapis\w*)(?!\w)")
+# Poza nazwą auta także takie słowa znaczą, że przed odpowiedzią trzeba poszukać w ofercie.
+LOOKS_FOR_CAR = re.compile(
+    r"(?<!\w)(?:szuka\w*|pokaz\w*|znajdz\w*|potrzebuj\w* (?:\w+ ){0,2}?(?:aut|samoch|kombi)\w*|"
+    r"do \w+ (?:tys\w*|zl\w*))(?!\w)"
+)
 # „Kto umówił się na poniedziałek?” to pytanie o innego klienta, a nie prośba o jazdę.
 ASKS_WHO = re.compile(r"(?<!\w)(?:kto|kogo|czyja)(?!\w)")
 # Przy tych pytaniach „Omów auto” kończyło się ceną zamiast odpowiedzi.
@@ -282,6 +302,57 @@ def ready_sentence(chat_ctx: llm.ChatContext) -> str | None:
         if isinstance(answer, dict) and SAY in answer:
             return answer[SAY]
     return None
+
+
+@dataclass(frozen=True)
+class ReadyAnswer:
+    """Odpowiedź programu na sprawę dla pracownika. `kind` trafia do pomiarów."""
+
+    kind: str
+    text: str
+
+
+def pick_ready_answer(
+    said: Sequence[Said], drive_waits: bool, request_waits: bool, knows_client: bool
+) -> ReadyAnswer | None:
+    """Gotowa odpowiedź na prośbę o kontakt i na temat spoza oferty.
+
+    Gdy na zgodę czeka już inna prośba, zostaje pytanie o nią. Po drugiej propozycji „tak, przekaż”
+    zapisałoby starą sprawę.
+    """
+    if not said or not said[-1].by_client:
+        return None
+    text = said[-1].text
+    if requests_contact(text) and not ASKS_FOR_DRIVE.search(fold(text)):
+        # Znane dane prowadzą do podsumowania, które układa check_contact.
+        if drive_waits or request_waits or knows_client or gave_data(said):
+            return None
+        return ReadyAnswer(CONTACT_REQUEST, DATA_QUESTION)
+    topic = outside_offer(text)
+    if topic is None or has_whole_phone(text):
+        return None
+    if (drive_waits or request_waits) and (ANSWERS_QUESTION.search(fold(text)) or is_change(text)):
+        return None
+    if request_waits:
+        question = CONTACT_CONSENT.question
+    else:
+        # Odmowa dotyczy jednej sprawy. W innej wolno zaproponować kontakt.
+        earlier = {outside_offer(one.text) for one in said[:-1] if one.by_client}
+        question = AFTER_REFUSAL if refused_contact(said) and topic in earlier else OFFER
+    sentence = NO_DISCOUNT if topic is Topic.DISCOUNT else NO_INFORMATION
+    return ReadyAnswer(topic.value, f"{sentence} {question}")
+
+
+async def unless_tool(reply: Reply, instead: Callable[[], str]) -> Reply:
+    """Wywołania narzędzi idą dalej, a słowa modelu zastępuje zdanie programu."""
+    has_call = False
+    async for chunk in reply:
+        delta = chunk.delta if isinstance(chunk, llm.ChatChunk) else None
+        if delta and delta.tool_calls:
+            has_call = True
+            yield chunk
+    if not has_call:
+        yield instead()
 
 
 def just_found(chat_ctx: llm.ChatContext) -> list[int]:
@@ -492,6 +563,7 @@ class DealerAgent(Agent):
         clock: Callable[[], datetime] = current_time,
         on_term_stopped: Callable[[Reason], None] = lambda _: None,
         on_no_reply: Callable[[], None] = lambda: None,
+        on_ready_answer: Callable[[str], None] = lambda _: None,
     ) -> None:
         self._offer = offer
         self._on_cards = on_cards
@@ -500,6 +572,7 @@ class DealerAgent(Agent):
         self._on_term_blocked = on_term_blocked
         self._on_term_stopped = on_term_stopped
         self._on_no_reply = on_no_reply
+        self._on_ready_answer = on_ready_answer
         self._outages = 0
         self._clock = clock
         self._booking = Booking(drives, clock)
@@ -693,7 +766,12 @@ class DealerAgent(Agent):
             return
         contact.notice_refusal(said)
         # „Nie, wolę porozmawiać z pracownikiem” to nowa sprawa, a nie koniec rozmowy.
-        gave_up = booking.notice_refusal(said) and not mentions_contact(said[-1].text)
+        # „Nie” po propozycji kontaktu odmawia tylko kontaktu, a jazda dalej czeka na zgodę.
+        gave_up = (
+            not declined_contact(said)
+            and booking.notice_refusal(said)
+            and not mentions_contact(said[-1].text)
+        )
         self._show_details()
         budgets = set(self._budgets)
         current = talked_about(chat_ctx, self._cars)
@@ -705,15 +783,19 @@ class DealerAgent(Agent):
             if previous is None and message.role in ("user", "assistant"):
                 named, last = last_car(text, self._cars.values())
                 previous = last if named else None
+        instead: ReadyAnswer | None = None
         needs_filler = not chat_ctx.items or chat_ctx.items[-1].type != "function_call_output"
         if needs_filler:
             self._last_save = None
-            knows_client = contact.view or booking.view or booking.knows_client
-            if not knows_client and agrees_to_contact(said):
+            if not self._knows_client and agrees_to_contact(said):
                 yield DATA_QUESTION
                 return
             if agrees_without_data(said):
                 yield DRIVE_DATA_QUESTION
+                return
+            instead = self._ready_answer(said)
+            if instead and not self._has_to_search(said[-1].text):
+                yield self._say_ready(instead)
                 return
             chat_ctx = with_reminder(chat_ctx, self._cars.values(), self._others)
             if gave_up:
@@ -747,6 +829,8 @@ class DealerAgent(Agent):
         reply = self._stop_wrong_terms(
             reply, terms, question, about_contact, new_request, about_change
         )
+        if instead:
+            reply = unless_tool(reply, lambda: self._say_ready(instead))
         async for chunk in self._never_silent(reply):
             if isinstance(chunk, str):
                 if lost_again and chunk.strip() == REPEAT:
@@ -930,8 +1014,16 @@ class DealerAgent(Agent):
             ]
         if is_from_list:
             answer["karty_na_ekranie"] = self._card_names()
-        # Gotowe zdanie o terminie pominęłoby droższe auto i brakującą markę.
-        if instead := self._hint_instead():
+        # Gotowe zdanie pominęłoby droższe auto, brakującą markę i wybór spośród kilku aut.
+        is_clear = not (dearer or result.missing) and bool(result.cars or is_named)
+        if ready := self._ready_answer_after_tool():
+            if is_clear and (len(cards) == 1 or self._names_car()):
+                answer[SAY] = self._say_ready(ready)
+            else:
+                answer["wskazówka"] = (
+                    f"{hint} Zamiast innego pytania zakończ dokładnie słowami: „{ready.text}”"
+                )
+        elif instead := self._hint_instead():
             answer["wskazówka"] = instead
         elif result.cars and result.total == 1 and not (dearer or result.missing or show_others):
             answer |= await self._check_asked_day(result.cars[0])
@@ -947,13 +1039,15 @@ class DealerAgent(Agent):
         if car_id not in self._cars:
             raise ToolError(UNKNOWN_CAR)
         car = await self._get_available(self._cars[car_id])
+        ready = self._ready_answer_after_tool()
+        say = {SAY: self._say_ready(ready)} if ready else {}
         if self._is_from_list(car_id):
             self._add_card(car)
-            return to_json(self._describe_card(car))
+            return to_json(self._describe_card(car) | say)
         # Powrót do auta z ekranu nie zabiera pozostałych kart. Strona sama przeniesie na nie ramkę.
         if car not in self._visible:
             self._show_cards([car], self._others)
-        return to_json({"auto": describe(car)})
+        return to_json({"auto": describe(car)} | say)
 
     @function_tool
     async def show_other_car(
@@ -988,6 +1082,8 @@ class DealerAgent(Agent):
             car = await self._get_available(found[0])
             self._add_card(car)
             answer = {**self._describe_card(car), "wskazówka": ONE_CAR_HINT}
+            if ready := self._ready_answer_after_tool():
+                return to_json(answer | {SAY: self._say_ready(ready)})
             if instead := self._hint_instead():
                 return to_json(answer | {HINT: instead})
             return to_json(answer | await self._check_asked_day(car))
@@ -1080,6 +1176,36 @@ class DealerAgent(Agent):
         if not self._ending:
             self._last_save = desk
         return await self._run(desk.save, self._said())
+
+    @property
+    def _knows_client(self) -> bool:
+        return bool(self._contact.view or self._booking.view or self._booking.knows_client)
+
+    # Osobna metoda, tak jak blokady odpowiedzi.
+    def _ready_answer(self, said: Sequence[Said]) -> ReadyAnswer | None:
+        """Odpowiedź, której nie zostawiamy modelowi: prośba o kontakt, rabat i sprawy salonu."""
+        waits = bool(self._booking.question), bool(self._contact.question)
+        return pick_ready_answer(said, *waits, self._knows_client)
+
+    def _ready_answer_after_tool(self) -> ReadyAnswer | None:
+        """Za słowami klienta może już stać powitanie albo „Już sprawdzam”."""
+        said = self._said()
+        while said and not said[-1].by_client:
+            said.pop()
+        return self._ready_answer(said)
+
+    def _say_ready(self, answer: ReadyAnswer) -> str:
+        self._on_ready_answer(answer.kind)
+        return answer.text
+
+    def _has_to_search(self, text: str) -> bool:
+        """Czy klient mówi też o aucie, którego karty nie widzi."""
+        shown = {(car.brand, car.model) for car in self._visible}
+        return bool(set(find_offer_names(text)) - shown or LOOKS_FOR_CAR.search(fold(text)))
+
+    def _names_car(self) -> bool:
+        _, words = self._so_far()
+        return bool(words and find_offer_names(words[-1]))
 
     def _hint_instead(self) -> str | None:
         """Wskazówka, gdy klient pyta o coś ważniejszego niż znalezione auto."""

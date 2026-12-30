@@ -8,6 +8,7 @@ from typing import Any, ClassVar, Literal, Protocol
 from uuid import UUID, uuid4
 
 from app.contacts import ContactRequest, ContactsUnavailable
+from voice_agent.calendar_text import fold
 from voice_agent.client_data import PHONE_ATTEMPT, ask_for_missing, spoken_digits
 from voice_agent.consent import NUMBER_WORDS, SAY, Answer, Consent, Said, has_number, hint, plain
 from voice_agent.trial_details import parse_name, parse_phone, person_data
@@ -64,6 +65,37 @@ ONLY_ASKS = re.compile(
 CONTACT_ACTION = re.compile(
     r"(?<!\w)(?:prosb\w*|kontakt\w*|skontaktow\w*|(?:od|za)dzwon\w*|polacz\w*|"
     r"(?:po)?rozm[ao]wi\w*|rozmow\w*|przekaz\w*)"
+)
+STAFF = (
+    r"(?:kims|pracowni\w*|czlowiekiem|konsultant\w*|sprzedawc\w*|doradc\w*|kierownik\w*|szef\w*|"
+    r"obslug\w*|specjalist\w*|handlowc\w*|zyw\w* (?:osob|czlowiek)\w*)"
+)
+CALLS = r"(?:za|od|prze)?dzwoni(?:l|la|li|lby|c)?|skontaktuj\w*|skontaktow\w*|odezwi\w*|odezwal\w*"
+WANTS = r"(?:chc[eia]\w*|chcial\w*|wol[ei]\w*|wolal\w*|prosz\w*|poprosz\w*|prosic|potrzebuj\w*)"
+# Wyraźna prośba o rozmowę. Przecinka nie ma w środku, bo „Nie, wolę…” i „Nie wolę…” to co innego.
+REQUEST = re.compile(
+    r"(?<!\w)(?:"
+    r"(?:po|roz)?(?:rozmawiac|mowic) (?:\w+ ){0,3}?z(?:e)? (?:\w+ ){0,2}?" + STAFF + r"|"
+    r"(?:polacz|przelacz)\w* (?:\w+ )?(?:mnie|nas|mi|z(?:e)? " + STAFF + r")|"
+    r"(?:mnie|nas) (?:\w+ )?(?:polacz|przelacz)\w*|"
+    r"(?:niech|zeby|aby) (?:\w+ ){0,5}?(?:" + CALLS + r")|"
+    r"czy (?:ktos|pracownik|ktokolwiek|doradca|sprzedawca) (?!ma )(?:\w+ ){0,3}?(?:"
+    + CALLS
+    + r")|"
+    + WANTS
+    + r" (?:\w+ ){0,3}?(?:o )?(?:kontakt\w*|telefon od|telefon z salonu|oddzwoni\w*|"
+    r"rozmow[ey] z(?:e)? (?:\w+ ){0,2}?"
+    + STAFF
+    + r")|"
+    + WANTS
+    + r" (?:\w+ ){0,3}?dowiedziec (?:\w+ ){0,2}?od (?:pracownik|kogos|doradc|sprzedawc)\w*|"
+    r"(?:prosz\w* )?(?:za|od)dzwoncie (?:\w+ )?(?:do mnie|do nas)|"
+    r"skontaktujcie sie ze mna"
+    r")(?!\w)"
+)
+NOT_REQUESTED = re.compile(
+    r"(?<!\w)nie (?:chc\w*|potrzeb\w*|musi\w*|trzeba|wol[ei]\w*|prosz\w*|mam|dzwon\w*|niech|"
+    r"zeby)(?!\w)[^,;.!?]*$|(?<!\w)nie chc\w*, (?:zeby|aby)(?!\w)[^,;.!?]*$"
 )
 INTRODUCED = re.compile(r"(?<!\w)(?:mam na imie|nazywam sie|z tej strony)(?!\w)")
 PHONE_WORD = re.compile(r"(?<!\w)(?:tel|telefon\w*|numer\w*|nr|komork\w*)(?!\w)")
@@ -133,11 +165,31 @@ def declines_offer(text: str) -> bool:
 
 
 def mentions_contact(text: str) -> bool:
-    return bool(ABOUT_CONTACT.search(plain(text)))
+    return bool(ABOUT_CONTACT.search(plain(text))) or requests_contact(text)
+
+
+def requests_contact(text: str) -> bool:
+    """Wyraźna prośba, np. „Połączcie mnie z kimś” albo „Niech ktoś do mnie oddzwoni”."""
+    folded = fold(text)
+    return any(
+        not NOT_REQUESTED.search(folded[: found.start()] + found.group())
+        for found in REQUEST.finditer(folded)
+    )
+
+
+def gave_data(said: Sequence[Said]) -> bool:
+    """Czy w rozmowie padło już imię albo numer klienta."""
+    return any(
+        len(spoken_digits(one.text)) >= PHONE_ATTEMPT or INTRODUCED.search(plain(one.text))
+        for one in said
+        if one.by_client
+    )
 
 
 def asks_for_contact(text: str) -> bool:
     """„Czy ktoś może do mnie zadzwonić?”, ale nie „Kto się ze mną skontaktuje?”."""
+    if requests_contact(text):
+        return True
     folded = plain(text)
     if not ABOUT_CONTACT.search(folded) or is_refusal(text) or ONLY_ASKS.search(folded):
         return False
@@ -170,13 +222,12 @@ def wants_contact(said: Sequence[Said]) -> bool:
             return True
         if before is None or before.by_client or "?" in one.text:
             continue
-        # Po pytaniu o dane do prośby klient zgadza się, gdy je podaje.
-        if is_contact_offer(before.text):
-            if CONSENT.is_short_yes(one.text) or plain(one.text).startswith("tak"):
-                return True
-        elif plain(before.text).endswith(plain(DATA_QUESTION)) and (
-            len(spoken_digits(one.text)) >= PHONE_ATTEMPT
-        ):
+        offered = is_contact_offer(before.text)
+        if offered and (CONSENT.is_short_yes(one.text) or plain(one.text).startswith("tak")):
+            return True
+        # Po propozycji i po pytaniu o dane klient zgadza się także wtedy, gdy podaje numer.
+        asked = offered or plain(before.text).endswith(plain(DATA_QUESTION))
+        if asked and len(spoken_digits(one.text)) >= PHONE_ATTEMPT:
             return True
     return False
 
@@ -193,10 +244,17 @@ def agrees_to_contact(said: Sequence[Said]) -> bool:
         return False
     if not (CONSENT.is_yes(answer) or CONSENT.is_short_yes(answer)):
         return False
-    return not any(
-        len(spoken_digits(one.text)) >= PHONE_ATTEMPT or INTRODUCED.search(plain(one.text))
-        for one in said
-        if one.by_client
+    return not gave_data(said)
+
+
+def declined_contact(said: Sequence[Said]) -> bool:
+    """Czy klient właśnie odmówił samej propozycji kontaktu."""
+    return (
+        len(said) > 1
+        and said[-1].by_client
+        and not said[-2].by_client
+        and is_contact_offer(said[-2].text)
+        and declines_offer(said[-1].text)
     )
 
 
@@ -220,7 +278,7 @@ def refused_contact(said: Sequence[Said]) -> bool:
             declines = declines_offer if only_offer else is_refusal
         elif offered and declines(one.text):
             refused = True
-        elif about_contact and not is_refusal(one.text):
+        elif requests_contact(one.text) or (about_contact and not is_refusal(one.text)):
             refused = False
     return refused
 

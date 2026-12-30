@@ -252,6 +252,7 @@ def test_entrypoint_never_records_audio_and_saves_text_unless_disabled(
 
         async def start(self, agent, **options):
             assert isinstance(agent, DealerAgent)
+            assert agent._on_ready_answer.__func__ is SessionRecorder.on_ready_answer
             contacts = agent._contact._contacts
             kind = RecordedContacts if saved else ContactStore
             assert type(contacts) is (MemoryContacts if in_console else kind)
