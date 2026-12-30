@@ -31,6 +31,9 @@ class UnguardedAgent(DealerAgent):
     def _only_gives_up(self, said: Sequence[Said], gave_up: bool) -> bool:
         return False
 
+    def _only_looks(self, words: Sequence[str]) -> bool:
+        return False
+
     async def _confirm_hour(self, said: Sequence[Said]) -> None:
         return None
 

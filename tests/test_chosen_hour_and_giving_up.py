@@ -11,6 +11,7 @@ from probe.trust.variants import UnguardedAgent
 from tests.test_agent import DRIVE, booking_agent, talk, tool_call_chunk
 from voice_agent.agent import NOTHING_SAVED, asks_drive_data
 from voice_agent.consent import gives_up, is_change
+from voice_agent.term_gate import only_looks
 
 ASKS = "Na jakie imię i jaki numer telefonu zapisać jazdę?"
 CONFIRMED = f"W poniedziałek 4 stycznia o 13:00 jest wolne. {ASKS}"
@@ -132,6 +133,69 @@ def test_giving_up_without_any_booking_goes_to_the_model(monkeypatch, cars):
     assert replies == ["Dobrze, do usłyszenia."]
 
 
+# --- Inne auto zamiast jazdy ---
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Rezygnuję z niego, pokażcie Škodę Fabię.",
+        "Rezygnuję z jazdy, pokażcie Peugeota 3008.",
+        "A macie Audi A3?",
+        "Wolę zobaczyć coś innego.",
+    ],
+)
+def test_asking_to_see_a_car_is_not_booking(text):
+    assert only_looks(text, date(2027, 1, 2))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Rezygnuję z niego, wolę jazdę Fabią.",
+        "Pokażcie Fabię i umówmy ją na ten sam termin.",
+        "Pokażcie Fabię w czwartek.",
+        "Chcę ją zobaczyć o jedenastej.",
+        "Kiedy mogę zobaczyć Fabię?",
+        "Zapiszcie mnie na Fabię.",
+        "Tak.",
+    ],
+)
+def test_booking_another_car_is_still_possible(text):
+    assert not only_looks(text, date(2027, 1, 2))
+
+
+def test_asking_to_see_another_car_does_not_book_it(monkeypatch, cars):
+    views = []
+    agent, drives = booking_agent(cars, views.append)
+
+    replies = talk(
+        monkeypatch,
+        agent,
+        SUMMARY,
+        ("Rezygnuję z niego, pokażcie inne.", tool_call_chunk("check_drive", **DRIVE), "Oto auto."),
+        ("Tak", tool_call_chunk("save_drive"), "Co dalej?"),
+    )
+
+    assert "Podsumowuję" in replies[0]
+    assert "Podsumowuję" not in replies[1] and replies[1].endswith("Oto auto.")
+    assert views[-1] is None
+    assert drives.drives == []
+
+
+def test_data_with_the_request_still_books(monkeypatch, cars):
+    agent, _ = booking_agent(cars)
+
+    replies = talk(
+        monkeypatch,
+        agent,
+        ("Umówmy jazdę w poniedziałek o dziesiątej.", ASKS),
+        ("Chcę zobaczyć tę Kię, Anna, 601 234 045", tool_call_chunk("check_drive", **DRIVE)),
+    )
+
+    assert "Podsumowuję" in replies[1]
+
+
 # --- Wybrana godzina ---
 
 
@@ -212,5 +276,5 @@ def test_only_the_question_about_the_drive_data_is_replaced(sentence, expected):
 
 
 def test_version_without_gates_has_neither_of_them():
-    for name in ("_only_gives_up", "_confirm_hour"):
+    for name in ("_only_gives_up", "_only_looks", "_confirm_hour"):
         assert name in vars(UnguardedAgent)

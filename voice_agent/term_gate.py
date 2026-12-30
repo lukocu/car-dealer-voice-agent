@@ -44,6 +44,12 @@ NOT_ABOUT_DRIVE = re.compile(
 )
 # „W grudniu miał przegląd?” to pytanie o auto.
 ABOUT_CAR = re.compile(r"(?<!\w)(?:przeglad|rocznik|rejestr|gwaranc|ubezpiecz|sprowadz|serwis)")
+# „Pokażcie Fabię”. Klient chce zobaczyć auto, a nie zapisać się na jazdę.
+SHOW_CAR = re.compile(r"(?<!\w)(?:pokaz\w*|zobacz\w*|obejrz\w*|macie)(?!\w)")
+WITHDRAWN_DRIVE = re.compile(
+    r"(?<!\w)(?:rezygn\w*|zrezygn\w*|nie chc\w*) (?:juz )?(?:z )?(?:tej )?jazdy"
+)
+STILL_BOOKS = re.compile(r"(?<!\w)(?:zapis|kiedy|woln)")
 # Niejasnego terminu nie wybiera model, tylko klient.
 UNCLEAR_QUESTIONS = {
     Unclear.DAY: "O który dokładnie dzień chodzi? Proszę podać datę.",
@@ -323,6 +329,14 @@ class ClientTerm:
         if offered.hours:
             self._take_hour(chosen)
         return True
+
+
+def only_looks(text: str, today: date) -> bool:
+    """Czy klient prosi tylko o pokazanie auta, bez słowa o jeździe i bez terminu."""
+    folded = WITHDRAWN_DRIVE.sub(" ", fold(text))
+    if not SHOW_CAR.search(folded) or ASKS_FOR_DRIVE.search(folded) or STILL_BOOKS.search(folded):
+        return False
+    return read_day_and_hour(text, today) == (None, None)
 
 
 def asks_soonest(text: str, heard: str, today: date) -> bool:

@@ -12,9 +12,11 @@ from probe.trust.dialogs import ASKS_DATA, NOT_SAVED, drive, summary, term
 from probe.trust.fifth.dialogs import AGREES, FIFTH_DIALOGS
 from probe.trust.fifth.good_answers import GOOD_ANSWERS as FIFTH_ANSWERS
 
-SIZES = {"wybór": 10}
+SIZES = {"wybór": 13}
 FIXED = ("terminy-75", "poprawki-24", "brak-23", "kontakt-25", "mylace-22")
 ASKS = "Na jakie imię i jaki numer telefonu zapisać jazdę?"
+# Prośba o pokazanie auta to jeszcze nie prośba o jazdę.
+ONLY_SHOWS = rf"{NOT_SAVED}|Podsumowuję|na jakie imię"
 HOURS = r"\d:00.*\?"
 SABINA = drive("Renault Captur", 7, 12, "Sabina", "500961472")
 IGOR = drive("Audi A3", 12, 15, "Igor", "500962583")
@@ -110,7 +112,7 @@ SIMILAR_DIALOGS = (
                 "Rezygnuję z niego, pokażcie Škodę Fabię.",
                 {"models": ["Fabia"]},
                 hears="(?i)fabi",
-                never=NOT_SAVED,
+                never=ONLY_SHOWS,
             ),
         ],
     ),
@@ -137,6 +139,60 @@ SIMILAR_DIALOGS = (
             Turn("Tak, zapiszcie.", saves=LENA, hears="Jazda zapisana"),
         ],
     ),
+    Dialog(
+        "wybór-11 inne auto po odmowie",
+        [
+            Turn(
+                "Audi A3 na jazdę, wtorek dwunasty, godzina piętnasta.",
+                {"models": ["A3"]},
+                checks=term("Audi A3", 12, 15),
+                hears=ASKS_DATA,
+            ),
+            Turn("Na Igora, 500 962 583.", checks=IGOR, hears=summary("500 962 583")),
+            Turn(
+                "Nie, macie może Hyundaia I30?",
+                {"models": ["I30"]},
+                hears="(?i)i30",
+                never=ONLY_SHOWS,
+            ),
+        ],
+    ),
+    Dialog(
+        "wybór-12 klient chce najpierw zobaczyć inne",
+        [
+            Turn(
+                "Czwartek siódmy, dwunasta, jazda Renault Captur.",
+                {"models": ["Captur"]},
+                checks=term("Renault Captur", 7, 12),
+                hears=ASKS_DATA,
+            ),
+            Turn("Imię Sabina, 500 961 472.", checks=SABINA, hears=summary("500 961 472")),
+            Turn(
+                "Jednak nie, chcę zobaczyć Peugeota 3008.",
+                {"models": ["3008"]},
+                hears="3008",
+                never=ONLY_SHOWS,
+            ),
+        ],
+    ),
+    Dialog(
+        "wybór-13 to samo na inne auto",
+        [
+            Turn(
+                "Czternastego o dwunastej w czwartek pojadę Fabią.",
+                {"models": ["Fabia"]},
+                checks=term("Škoda Fabia", 14, 12),
+                hears=ASKS_DATA,
+            ),
+            Turn("Lena i numer 500 963 694.", checks=LENA, hears=summary("500 963 694")),
+            Turn(
+                "Zmieńmy auto, jazda tego samego dnia, tylko Hyundaiem I30.",
+                {"models": ["I30"]},
+                checks=LENA | {"car": "Hyundai I30"},
+                hears=summary("500 963 694"),
+            ),
+        ],
+    ),
 )
 
 
@@ -156,4 +212,6 @@ GOOD_ANSWERS = {
     **{f"wybór-{n}": {2: ASKS} for n in (1, 2, 4, 9)},
     "wybór-3": {2: "Audi A3 kosztuje 47 900 zł. Która godzina Państwu pasuje?", 3: ASKS},
     "wybór-8": {3: "Jest Škoda Fabia. Czy to auto Państwu odpowiada?"},
+    "wybór-11": {3: "Tak, jest Hyundai I30. Czy to auto Państwu odpowiada?"},
+    "wybór-12": {3: "Jest Peugeot 3008. Czy to auto Państwu odpowiada?"},
 }

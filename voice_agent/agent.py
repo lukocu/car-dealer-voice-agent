@@ -119,6 +119,7 @@ from voice_agent.term_gate import (
     asks_soonest,
     asks_which_term,
     check_term,
+    only_looks,
 )
 from voice_agent.term_guard import (
     ABOUT_REQUEST,
@@ -230,6 +231,10 @@ DRIVE_WAITS = {
     "pytanie jednym zdaniem. Gdy klient pyta, co zrobić, jeśli zmieni plany, powiedz: „Zmianą lub "
     "odwołaniem jazdy zajmuje się pracownik salonu, a ja mogę przekazać mu prośbę.”. Zakończ "
     f"dokładnie pytaniem: „{DRIVE_CONSENT.question}”"
+}
+ONLY_LOOKS = {
+    HINT: "Klient chce teraz tylko zobaczyć auto i nie prosi o jazdę. Nie podsumowuj jazdy ani nie "
+    "pytaj o jej termin. Powiedz krótko o aucie, o które prosi, i zapytaj, czy mu odpowiada."
 }
 NEAREST_HINT = (
     "Takiego auta nie ma. Powiedz to najpierw jednym krótkim zdaniem, bez wyliczania wymagań "
@@ -1205,6 +1210,8 @@ class DealerAgent(Agent):
         car = self._car_to_drive(car_id)
         said, words = self._so_far()
         self._term_checked_at = len(words)
+        if self._only_looks(words):
+            return await self._run(lambda: ONLY_LOOKS)
         verdict = self._check_term(day, hour, needs_hour=True)
         if verdict.question:
             return await self._run(self._booking.ask_term, verdict.question)
@@ -1272,6 +1279,14 @@ class DealerAgent(Agent):
             return False
         heard = next((one.text for one in reversed(said) if not one.by_client), "")
         return gave_up or self._booking.last_term is not None or TERM_QUESTION in heard
+
+    def _only_looks(self, words: Sequence[str]) -> bool:
+        """Dane z poprzedniej jazdy nie wystarczą, żeby umówić klienta na inne auto."""
+        return (
+            bool(words)
+            and only_looks(words[-1], self._today())
+            and not gave_data(self._said()[-1:])
+        )
 
     async def _confirm_hour(self, said: Sequence[Said]) -> str | None:
         """Wybrany termin z kalendarza i prośba o dane, gdy model pyta o nie bez terminu."""

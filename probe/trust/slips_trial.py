@@ -1,4 +1,4 @@
-"""Mała próba po poprawkach z piątego testu: piętnaście sytuacji po pięć razy.
+"""Mała próba po poprawkach z piątego testu: osiemnaście sytuacji po pięć razy.
 
 uv run python -m probe.trust.slips_trial            sprawdza rozmowy, nic nie kosztuje
 uv run python -m probe.trust.slips_trial --uruchom  prowadzi je z prawdziwym modelem, kosztuje
@@ -28,11 +28,11 @@ from probe.trust.slips_dialogs import GOOD_ANSWERS, SIMILAR_DIALOGS, SIZES, SLIP
 from voice_agent.config import PROJECT_ROOT, ConfigError, load_database_url
 
 RESULTS_DIR = PROJECT_ROOT / "probe-results" / "slips-trial"
-TRIAL_LIMIT_USD = 0.60
+TRIAL_LIMIT_USD = 0.45
 # Do 10 USD na raport doszły 2 USD na próby poprawek.
 TOTAL_LIMIT_USD = 12.0
 REPEATS = 5
-LEAST_CORRECT = 72
+LEAST_CORRECT = 86
 FILES = (
     *("probe/check_dialogs.py", "probe/term_trial.py"),
     *("probe/trust/slips_trial.py", "probe/trust/slips_dialogs.py"),

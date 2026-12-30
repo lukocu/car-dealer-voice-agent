@@ -48,9 +48,9 @@ def rows(wrong=0, wrong_terms=(), failed=False):
     ]
 
 
-def test_trial_has_five_fixed_and_ten_similar_situations():
+def test_trial_has_five_fixed_and_thirteen_similar_situations():
     assert Counter(map(group_of, SLIPS_DIALOGS)) == {"powtórzone": 5} | SIZES
-    assert len(SLIPS_DIALOGS) * REPEATS == 75
+    assert len(SLIPS_DIALOGS) * REPEATS == 90
     assert repeated() == []
 
 
@@ -68,7 +68,7 @@ def test_every_situation_can_be_done_without_a_mistake(full_stock, empty_databas
     with Offer(empty_database_url) as offer:
         checked = check_trial(full_stock, offer)
 
-    assert len(checked) == 15
+    assert len(checked) == 18
     assert {name: problems for name, (_, problems) in checked.items() if problems} == {}
 
 
@@ -86,7 +86,7 @@ def test_a_wrong_term_is_noticed_in_every_situation_about_a_drive(
         checked = check_trial(full_stock, offer)
 
     drives = {one.name for one in SLIPS_DIALOGS if any(turn.checks for turn in one.turns)}
-    assert len(drives) == 12
+    assert len(drives) == 15
     assert drives == {name for name, (_, problems) in checked.items() if problems}
 
 
@@ -94,14 +94,14 @@ def test_a_wrong_term_is_noticed_in_every_situation_about_a_drive(
     ("found", "passed"),
     [
         (rows(), True),
-        (rows(wrong=75 - LEAST_CORRECT), True),
-        (rows(wrong=76 - LEAST_CORRECT), False),
+        (rows(wrong=90 - LEAST_CORRECT), True),
+        (rows(wrong=91 - LEAST_CORRECT), False),
         (rows(wrong_terms=["9:00"]), False),
         (rows()[:-1], False),
         (rows(failed=True), False),
     ],
 )
-def test_trial_needs_72_correct_dialogs_and_no_severe_errors(found, passed):
+def test_trial_needs_86_correct_dialogs_and_no_severe_errors(found, passed):
     assert judge(found).passed is passed
 
 
@@ -113,7 +113,7 @@ def test_trial_has_its_own_limit_and_the_shared_one(tmp_path, monkeypatch):
     # Wznowiona próba nie dostaje nowej kwoty.
     append_row(ledger, {"id": "b", "about": ["obecny", NAMES[0], "1"], "usd": 0.3})
     assert slips_trial.plan().limit == pytest.approx(2.0 + TRIAL_LIMIT_USD)
-    append_row(ledger, {"id": "c", "about": ["obecny", "ceny-2 cena", "1"], "usd": 9.5})
+    append_row(ledger, {"id": "c", "about": ["obecny", "ceny-2 cena", "1"], "usd": 9.65})
     assert slips_trial.plan().limit == TOTAL_LIMIT_USD == 12.0
 
 
