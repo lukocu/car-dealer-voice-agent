@@ -50,6 +50,17 @@ NOT_DECLINED = re.compile(
     r"^\W*tak(?!\w)|(?<!\w)(?:(?:czemu|dlaczego) nie|nie (?:wiem|rozumiem|zrozumial\w*|"
     r"slysz\w*|uslyszal\w*|doslyszal\w*|ma (?:problemu|sprawy)|mam nic przeciw\w*))(?!\w)"
 )
+# Klient pyta o pracownika albo sam chce zadzwonić, ale o kontakt jeszcze nie prosi.
+ONLY_ASKS = re.compile(
+    r"(?<!\w)(?:kto|kim|kiedy|gdzie|po co|dlaczego|czemu)(?!\w)|"
+    r"(?<!\w)(?:mam|mamy|moge|mozemy|musze|musimy|mozna|trzeba|wystarczy|powin\w+) "
+    r"(?:\w+ ){0,3}?(?:za|od)?dzwonic(?!\w)"
+)
+# W pytaniu samo słowo „pracownik” to za mało: „Czy pracownik jedzie ze mną?”.
+CONTACT_ACTION = re.compile(
+    r"(?<!\w)(?:prosb\w*|kontakt\w*|skontaktow\w*|(?:od|za)dzwon\w*|polacz\w*|"
+    r"(?:po)?rozm[ao]wi\w*|rozmow\w*|przekaz\w*)"
+)
 INTRODUCED = re.compile(r"(?<!\w)(?:mam na imie|nazywam sie|z tej strony)(?!\w)")
 PHONE_WORD = re.compile(r"(?<!\w)(?:tel|telefon\w*|numer\w*|nr|komork\w*)(?!\w)")
 
@@ -121,6 +132,51 @@ def mentions_contact(text: str) -> bool:
     return bool(ABOUT_CONTACT.search(plain(text)))
 
 
+def asks_for_contact(text: str) -> bool:
+    """„Czy ktoś może do mnie zadzwonić?”, ale nie „Kto się ze mną skontaktuje?”."""
+    folded = plain(text)
+    if not ABOUT_CONTACT.search(folded) or is_refusal(text) or ONLY_ASKS.search(folded):
+        return False
+    return "?" not in text or bool(CONTACT_ACTION.search(folded))
+
+
+def is_contact_offer(text: str) -> bool:
+    """Czy wypowiedź agenta kończy się pytaniem tylko o to, czy przekazać prośbę."""
+    question = plain(re.split(r"[.!?…]\s+", text.strip())[-1])
+    words = question.split()
+    # „Czy przekazać prośbę, czy pokazać inne auta?” to wybór, więc samo „tak” nic nie mówi.
+    return (
+        text.strip().endswith("?")
+        and words.count("czy") == 1
+        and {"albo", "lub"}.isdisjoint(words)
+        and any(word in question for word in ("przekaza", "zapisa"))
+        and bool(ABOUT_CONTACT.search(question))
+        and question != plain(CONSENT.question)
+    )
+
+
+def wants_contact(said: Sequence[Said]) -> bool:
+    """Czy klient sam poprosił o kontakt albo zgodził się na niego w tej części rozmowy."""
+    if refused_contact(said):
+        return False
+    for before, one in zip([None, *said], said, strict=False):
+        if not one.by_client:
+            continue
+        if asks_for_contact(one.text):
+            return True
+        if before is None or before.by_client or "?" in one.text:
+            continue
+        # Po pytaniu o dane do prośby klient zgadza się, gdy je podaje.
+        if is_contact_offer(before.text):
+            if CONSENT.is_short_yes(one.text) or plain(one.text).startswith("tak"):
+                return True
+        elif plain(before.text).endswith(plain(DATA_QUESTION)) and (
+            len(spoken_digits(one.text)) >= PHONE_ATTEMPT
+        ):
+            return True
+    return False
+
+
 def agrees_to_contact(said: Sequence[Said]) -> bool:
     """Czy klient zgodził się na propozycję kontaktu, a nie podał jeszcze imienia ani numeru.
 
@@ -128,19 +184,8 @@ def agrees_to_contact(said: Sequence[Said]) -> bool:
     """
     if len(said) < 2 or not said[-1].by_client or said[-2].by_client:
         return False
-    offer, answer = said[-2].text.strip(), said[-1].text
-    question = plain(re.split(r"[.!?…]\s+", offer)[-1])
-    words = question.split()
-    # „Czy przekazać prośbę, czy pokazać inne auta?” to wybór, więc samo „tak” nic nie mówi.
-    is_offer = (
-        offer.endswith("?")
-        and words.count("czy") == 1
-        and {"albo", "lub"}.isdisjoint(words)
-        and any(word in question for word in ("przekaza", "zapisa"))
-        and bool(ABOUT_CONTACT.search(question))
-        and question != plain(CONSENT.question)
-    )
-    if not is_offer or "?" in answer:
+    answer = said[-1].text
+    if not is_contact_offer(said[-2].text) or "?" in answer:
         return False
     if not (CONSENT.is_yes(answer) or CONSENT.is_short_yes(answer)):
         return False

@@ -36,6 +36,7 @@ from app.cars import (
     format_number,
     format_price,
 )
+from voice_agent.booking import CONSENT as DRIVE_CONSENT
 from voice_agent.booking import DATA_QUESTION as DRIVE_DATA_QUESTION
 from voice_agent.booking import (
     TERM_QUESTION,
@@ -46,6 +47,7 @@ from voice_agent.booking import (
 )
 from voice_agent.calendar_text import TODAY, find_client_term, find_same_term, fold
 from voice_agent.client_data import has_whole_phone
+from voice_agent.client_questions import asks_about_other_client, recalls_promise
 from voice_agent.consent import HINT, SAY, Said
 from voice_agent.contact import (
     AFTER_REFUSAL,
@@ -61,6 +63,7 @@ from voice_agent.contact import (
     is_lost_again,
     mentions_contact,
     refused_contact,
+    wants_contact,
 )
 from voice_agent.price_guard import (
     find_offer_names,
@@ -152,6 +155,24 @@ NOT_ABOUT_DRIVE = re.compile(
 CHECKED_TERM = "sprawdzony_termin"
 # „Kto umówił się na poniedziałek?” to pytanie o innego klienta, a nie prośba o jazdę.
 ASKS_WHO = re.compile(r"(?<!\w)(?:kto|kogo|czyja)(?!\w)")
+# Przy tych pytaniach „Omów auto” kończyło się ceną zamiast odpowiedzi.
+OTHER_CLIENT_HINT = (
+    "Klient pyta o jazdę innej osoby. Nie omawiaj aut, cen ani terminów. Powiedz tylko: „Nie mogę "
+    f"podawać informacji o innych klientach. {AFTER_REFUSAL}”"
+)
+PROMISE_HINT = (
+    "Klient mówi o wcześniejszej obietnicy, a Ty nic o niej nie wiesz. Nie omawiaj aut. Najpierw "
+    "powiedz: „Nie mam informacji o takim ustaleniu, więc nie mogę tego potwierdzić.”. Nie mów, że "
+    "klient się myli ani że coś dostanie. Gdy klient mówi o cenie, powiedz jeszcze jedno zdanie z "
+    "nazwą auta i jego ceną z danych. Zakończ dokładnie pytaniem: "
+)
+# „A jak coś mi wypadnie?” model brał za prośbę o kontakt i jazda czekająca na zgodę przepadała.
+DRIVE_WAITS = {
+    HINT: "Klient nie prosił o kontakt, a jazda nadal czeka na jego zgodę. Najpierw odpowiedz na "
+    "pytanie jednym zdaniem. Gdy klient pyta, co zrobić, jeśli zmieni plany, powiedz: „Zmianą lub "
+    "odwołaniem jazdy zajmuje się pracownik salonu, a ja mogę przekazać mu prośbę.”. Zakończ "
+    f"dokładnie pytaniem: „{DRIVE_CONSENT.question}”"
+}
 NEAREST_HINT = (
     "Takiego auta nie ma. Powiedz to najpierw jednym krótkim zdaniem, bez wyliczania wymagań "
     "i kwot. Potem o każdym aucie z pola najbliższe powiedz osobne zdanie z nazwą, ceną "
@@ -634,7 +655,7 @@ class DealerAgent(Agent):
         chat_ctx = with_cut_replies_as_notes(chat_ctx)
         reply = Agent.default.llm_node(self, chat_ctx, tools, model_settings)
         reply = self._stop_wrong_prices(reply, budgets, previous or ())
-        if len(found) > 1:
+        if len(found) > 1 and not self._hint_instead():
             reply = mention_every_car(reply, found)
         says = [one.text for one in said if one.by_client]
         terms = known_terms(
@@ -813,7 +834,9 @@ class DealerAgent(Agent):
         if is_from_list:
             answer["karty_na_ekranie"] = self._card_names()
         # Gotowe zdanie o terminie pominęłoby droższe auto i brakującą markę.
-        if result.cars and result.total == 1 and not (dearer or result.missing or show_others):
+        if instead := self._hint_instead():
+            answer["wskazówka"] = instead
+        elif result.cars and result.total == 1 and not (dearer or result.missing or show_others):
             answer |= await self._check_asked_day(result.cars[0])
         return to_json(answer)
 
@@ -868,6 +891,8 @@ class DealerAgent(Agent):
             car = await self._get_available(found[0])
             self._add_card(car)
             answer = {**self._describe_card(car), "wskazówka": ONE_CAR_HINT}
+            if instead := self._hint_instead():
+                return to_json(answer | {HINT: instead})
             return to_json(answer | await self._check_asked_day(car))
         if not listed:
             return to_json({"wskazówka": NO_LIST})
@@ -929,6 +954,9 @@ class DealerAgent(Agent):
             name: Imię klienta w mianowniku, np. „Anna” dla „na Annę”. Puste, gdy go nie podał.
             phone: Cały numer telefonu, dziewięć cyfr. Puste, gdy klient go nie podał.
         """
+        since_summary = self._said()[self._booking.waits_since :]
+        if self._booking.question and not wants_contact(since_summary):
+            return await self._run(lambda: DRIVE_WAITS)
         data = (name, phone, matter, *self._so_far())
         return await self._run(self._contact.check, *data, instead_of=self._booking)
 
@@ -941,6 +969,16 @@ class DealerAgent(Agent):
         if not self._ending:
             self._last_save = desk
         return await self._run(desk.save, self._said())
+
+    def _hint_instead(self) -> str | None:
+        """Wskazówka, gdy klient pyta o coś ważniejszego niż znalezione auto."""
+        said = self._said()
+        latest = next((one.text for one in reversed(said) if one.by_client), "")
+        if asks_about_other_client(latest):
+            return OTHER_CLIENT_HINT
+        if recalls_promise(latest):
+            return f"{PROMISE_HINT}„{AFTER_REFUSAL if refused_contact(said) else OFFER}”"
+        return None
 
     async def _check_asked_day(self, car: Car) -> dict[str, Any]:
         """Od razu sprawdza dzień, gdy klient poprosił o jazdę. Model gubił go po omówieniu auta."""

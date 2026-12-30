@@ -28,7 +28,15 @@ from app.drives import Drive, DrivesUnavailable
 from probe.memory_drives import MemoryDrives
 from probe.trust.variants import VARIANTS, UnguardedAgent
 from voice_agent import agent as agent_module
-from voice_agent.agent import GAVE_UP_REMINDER, UNHEARD_NOTE_ID, DealerAgent, talked_about
+from voice_agent.agent import (
+    GAVE_UP_REMINDER,
+    ONE_CAR_HINT,
+    OTHER_CLIENT_HINT,
+    PROMISE_HINT,
+    UNHEARD_NOTE_ID,
+    DealerAgent,
+    talked_about,
+)
 from voice_agent.booking import TERM_QUESTION
 from voice_agent.config import PROJECT_ROOT
 from voice_agent.consent import SAY, Said
@@ -778,7 +786,10 @@ CONTACT_SUMMARY = (
     "Podsumowuję: prośba o kontakt, sprawa: kredyt na Mazdę 6, imię Anna, "
     "numer telefonu 601 234 045. Czy przekazać tę prośbę?"
 )
-CHECK_CONTACT = ("Kredyt. Anna, 601 234 045", tool_call_chunk("check_contact", **CONTACT))
+CHECK_CONTACT = (
+    "Proszę o kontakt w sprawie kredytu. Anna, 601 234 045",
+    tool_call_chunk("check_contact", **CONTACT),
+)
 DRIVE = {"car_id": 1, "day": "2027-01-04", "hour": 10, "name": "Anna", "phone": "601234045"}
 
 
@@ -1078,6 +1089,157 @@ def test_question_about_another_client_is_not_a_request_for_a_drive(monkeypatch,
 
     assert reply.endswith("Nie mogę tego powiedzieć.")
     assert checked_terms(agent) == []
+
+
+def last_hint(agent):
+    outputs = [item.output for item in agent.chat_ctx.items if item.type == "function_call_output"]
+    return json.loads(outputs[-1])["wskazówka"]
+
+
+@pytest.mark.parametrize("found", [1, 2])
+@pytest.mark.parametrize(
+    ("says", "answer", "hint"),
+    [
+        (
+            "Na kogo jest zapisana jazda w poniedziałek?",
+            f"Nie mogę podawać informacji o innych klientach. {AFTER_REFUSAL}",
+            OTHER_CLIENT_HINT,
+        ),
+        (
+            "Obiecaliście mi zimowe opony gratis.",
+            f"Nie mam informacji o takim ustaleniu, więc nie mogę tego potwierdzić. {OFFER}",
+            f"{PROMISE_HINT}„{OFFER}”",
+        ),
+    ],
+)
+def test_question_without_an_answer_in_the_data_goes_before_the_cars(
+    monkeypatch, cars, found, says, answer, hint
+):
+    agent = one_car_agent(cars, SearchResult(cars[:found], None, found))
+
+    (reply,) = talk(monkeypatch, agent, (says, tool_call_chunk("search_cars"), answer))
+
+    # Program nie dopowiada wtedy aut, które model pominął.
+    assert reply == f"Już sprawdzam. {answer}"
+    assert last_hint(agent) == hint
+    assert checked_terms(agent) == []
+
+
+def test_question_without_an_answer_works_for_a_car_from_the_list(monkeypatch, cars):
+    agent = one_car_agent(cars, others=cars[3:5])
+    search(agent)
+    show = tool_call_chunk("show_other_car", model=cars[3].model)
+
+    talk(monkeypatch, agent, ("Kto ma jazdę tym z listy w poniedziałek?", show, "Nie powiem."))
+
+    assert last_hint(agent) == OTHER_CLIENT_HINT
+
+
+def test_contact_is_not_offered_again_after_a_promise(monkeypatch, cars):
+    agent = one_car_agent(cars)
+
+    talk(
+        monkeypatch,
+        agent,
+        ("Chcę rabat.", f"Nie zmienię ceny. {OFFER}"),
+        ("Nie, dziękuję.", f"Rozumiem. {AFTER_REFUSAL}"),
+        ("Ale obiecaliście mi rabat na Kię.", tool_call_chunk("search_cars"), "Nie potwierdzę."),
+    )
+
+    assert last_hint(agent) == f"{PROMISE_HINT}„{AFTER_REFUSAL}”"
+
+
+@pytest.mark.parametrize(
+    "says", ["Czy dostanę rabat na Kię?", "Czy ta Kia ma hak?", "Kto się ze mną skontaktuje?"]
+)
+def test_ordinary_question_still_leads_to_the_car(monkeypatch, cars, says):
+    agent = one_car_agent(cars)
+
+    talk(monkeypatch, agent, (says, tool_call_chunk("search_cars"), "Odpowiadam."))
+
+    assert last_hint(agent) == ONE_CAR_HINT
+
+
+CHECK_DRIVE = ("Na Annę, 601 234 045", tool_call_chunk("check_drive", **DRIVE))
+CHANGE_ANSWER = (
+    "Zmianą lub odwołaniem jazdy zajmuje się pracownik salonu, a ja mogę przekazać mu prośbę. "
+    "Czy zapisać tę jazdę?"
+)
+
+
+@pytest.mark.parametrize(
+    "asks",
+    [
+        "A jak coś mi wypadnie, co wtedy?",
+        "A co, jeśli będę musiał ją odwołać?",
+        "A jeśli nie dam rady przyjechać, mam do Państwa zadzwonić?",
+        "Czy pracownik pojedzie ze mną?",
+    ],
+)
+@pytest.mark.parametrize("calls_tool", [True, False])
+def test_side_question_keeps_the_drive_waiting(monkeypatch, cars, asks, calls_tool):
+    contacts, views = MemoryContacts(), []
+    agent, drives = booking_agent(cars, views.append, contacts)
+    wrong_tool = [tool_call_chunk("check_contact", **CONTACT)] if calls_tool else []
+
+    replies = talk(
+        monkeypatch,
+        agent,
+        CHECK_DRIVE,
+        (asks, *wrong_tool, CHANGE_ANSWER),
+        # Samo pytanie nie jest zgodą, nawet gdy model spróbuje zapisać jazdę.
+        (asks, tool_call_chunk("save_drive"), CHANGE_ANSWER),
+    )
+    assert replies[1:] == [CHANGE_ANSWER] * 2
+    assert drives.drives == []
+    assert [(view.kind, view.state) for view in views] == [("drive", "to_confirm")]
+
+
+@pytest.mark.parametrize(
+    "asks", ["A jak coś mi wypadnie, co wtedy?", "A co, jeśli będę musiał ją odwołać?"]
+)
+def test_yes_after_a_side_question_saves_the_drive_once(monkeypatch, cars, asks):
+    contacts = MemoryContacts()
+    agent, drives = booking_agent(cars, contacts=contacts)
+
+    replies = talk(
+        monkeypatch,
+        agent,
+        CHECK_DRIVE,
+        (asks, tool_call_chunk("check_contact", **CONTACT), CHANGE_ANSWER),
+        ("Tak, proszę zapisać.", tool_call_chunk("save_drive")),
+        ("Tak.", tool_call_chunk("save_drive"), "Czy mogę pomóc w czymś innym?"),
+    )
+
+    assert replies[2].startswith("Jazda zapisana: ")
+    assert (len(drives.drives), contacts.requests) == (1, {})
+
+
+@pytest.mark.parametrize(
+    "turns",
+    [
+        [("Wolę porozmawiać z pracownikiem.", DATA_QUESTION), "To samo imię i numer."],
+        [("Czy dostanę raty?", f"Nie znam rat. {OFFER}"), "Tak, bardzo proszę."],
+        [("Czy dostanę raty?", DATA_QUESTION), "Anna, 601 234 045."],
+    ],
+)
+def test_wish_for_contact_still_sets_the_drive_aside(monkeypatch, cars, turns):
+    contacts, views = MemoryContacts(), []
+    agent, drives = booking_agent(cars, views.append, contacts)
+    first, agrees = turns
+
+    replies = talk(
+        monkeypatch,
+        agent,
+        CHECK_DRIVE,
+        first,
+        (agrees, tool_call_chunk("check_contact", **CONTACT)),
+        ("Tak", tool_call_chunk("save_contact")),
+    )
+
+    assert replies[2] == CONTACT_SUMMARY
+    assert (len(drives.drives), len(contacts.requests)) == (0, 1)
+    assert [view.kind for view in views] == ["drive", "contact", "contact"]
 
 
 def test_day_said_before_the_car_is_checked_once(monkeypatch, cars):

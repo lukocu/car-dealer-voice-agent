@@ -26,6 +26,18 @@ CHANGE = re.compile(
     r"popraw(?!n)\w*|pomyl\w*|wol[ea]\w*|czekaj\w*|stop|moment|chwil\w*|anuluj\w*|odwol\w*|"
     r"rezygn\w*|jutr\w*|pojutrz\w*|wczesniej\w*|pozniej\w*)(?!\w)"
 )
+# Pytanie, co będzie po zapisie, np. „A jak coś mi wypadnie?”. Niczego jeszcze nie zmienia.
+CHANGES_PLAN = r"(?:odwola\w*|zrezygn\w*|zmieni\w*|przeloz\w*|przesun\w*|anulow\w*)"
+ABOUT_LATER = re.compile(
+    r"(?<!\w)(?:jak|jesli|jezeli|gdy\w*|co|w razie)(?!\w).*(?<!\w)(?:wypadnie|wypadlo|"
+    r"zachoruj\w*|rozmysl\w*|spozni\w*|nie (?:\w+ )?(?:przyjd|przyjad|przyjed|dojad|dotr|zdaz)\w*|"
+    r"nie (?:dam|damy) rady|nie bede mog\w*|"
+    rf"(?:bede|musi\w*|trzeba) (?:\w+ ){{0,3}}?{CHANGES_PLAN})|"
+    rf"(?<!\w)(?:potem|pozniej) (?:\w+ ){{0,3}}?{CHANGES_PLAN}"
+)
+ASKS = re.compile(r"\?|(?<!\w)co (?:jesli|jezeli|jak|gdy\w*|wtedy)(?!\w)")
+# Imię, numer i auto klient poprawia od razu, więc to nie jest pytanie o później.
+ABOUT_DATA = re.compile(r"(?<!\w)(?:imie|imienia|numer\w*|telefon\w*|aut\w*)(?!\w)")
 YES = frozenset(
     "tak zgadza potwierdzam potwierdzamy dokladnie zgoda oczywiscie jasne poprawnie "
     "prawidlowo".split()
@@ -75,6 +87,13 @@ def is_change(text: str) -> bool:
     return bool(CHANGE.search(folded)) or has_number(folded)
 
 
+def asks_about_later(text: str) -> bool:
+    """Pytanie o zmianę planów po zapisie. Nowy dzień lub godzina to już poprawka."""
+    folded = fold(text)
+    asks = ASKS.search(folded) and ABOUT_LATER.search(folded)
+    return bool(asks) and not ABOUT_DATA.search(folded) and not has_number(folded)
+
+
 def plain(text: str) -> str:
     return " ".join(re.findall(r"\w+", fold(text)))
 
@@ -113,7 +132,8 @@ class Consent:
         if not heard:
             return Answer.NOT_HEARD
         after = said[heard[-1] + 1 :]
-        if any(one.by_client and is_change(one.text) for one in after):
+        says = [one.text for one in after if one.by_client]
+        if any(is_change(text) and not asks_about_later(text) for text in says):
             return Answer.CHANGE
         questions = [number for number, one in enumerate(after) if not one.by_client]
         # Po innej wypowiedzi agenta „tak” może dotyczyć czegoś innego niż zapis.

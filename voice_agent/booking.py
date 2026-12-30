@@ -168,6 +168,11 @@ class Booking:
         return CONSENT.question if self._pending and not self._rejected else None
 
     @property
+    def waits_since(self) -> int:
+        """Długość rozmowy, przy której dane zaczęły czekać na zgodę."""
+        return self._pending.said_before if self._pending else 0
+
+    @property
     def refused(self) -> bool:
         """Czy klient odrzucił ostatnie podsumowanie i nie dostał jeszcze nowego."""
         return self._pending is not None and self._rejected
