@@ -26,7 +26,7 @@ from app.drives import (
     PhoneLimitReached,
     SlotUnavailable,
 )
-from voice_agent.calendar_text import day_text, fold, hours_text, term_text
+from voice_agent.calendar_text import day_name, day_text, fold, hours_text, term_text
 from voice_agent.client_data import ask_for_missing
 from voice_agent.consent import HINT, SAY, Answer, Consent, Said, hint
 from voice_agent.contact import is_refusal
@@ -60,6 +60,9 @@ DAY_PROBLEMS = {
     DayProblem.HOLIDAY: "{} jest święto i salon jest zamknięty.",
 }
 TOMORROW = "jutro"
+NO_FREE_HOURS = (
+    "W najbliższych dwóch tygodniach to auto nie ma wolnych godzin. Czy poszukać innego auta?"
+)
 DATABASE_ERROR = (
     "Kalendarz jazd chwilowo nie działa, więc jazda nie została zapisana. "
     "Proszę spróbować ponownie za chwilę."
@@ -252,6 +255,35 @@ class Booking:
             return self._other_times(car, wanted, hour, free)
         except DrivesUnavailable:
             return {SAY: DATABASE_ERROR}
+
+    def find_soonest(self, car: Car) -> dict[str, Any]:
+        """Pierwszy dzień z wolną godziną. Święta, niedziele i zajęte dni odpadają.
+
+        „Zapisz” ma potem dotyczyć nowego terminu, więc stare podsumowanie jest odkładane.
+        """
+        self.set_aside()
+        now = self._clock()
+        day = next_open_day(now)
+        try:
+            free = self._free_hours(car, day)
+        except DrivesUnavailable:
+            return {SAY: DATABASE_ERROR}
+        if not free:
+            other = nearest_free_day(day, car.id, self._taken, now)
+            if other is None:
+                return {SAY: NO_FREE_HOURS}
+            day, free = other, free_hours(other, car.id, self._taken, now)
+            self.free[car.id, day] = frozenset(free)
+        self.last_term = (car.id, day, None)
+        proposed = propose_hours(free)
+        example = "na przykład " if len(proposed) < len(free) else ""
+        only = "tylko " if len(free) == 1 else ""
+        question = "Czy pasuje?" if len(free) == 1 else "Która godzina Państwu pasuje?"
+        return {
+            SAY: f"Najbliższy wolny dzień to {day_name(day)}. Wolne jest {only}{example}o "
+            f"{hours_text(proposed)}. {question}",
+            ALL_HOURS: all_hours(day, free),
+        }
 
     def term_of_other_car(self, car: Car) -> tuple[date, int | None] | None:
         """Ostatni termin innego auta. Po podsumowaniu zmianę auta prowadzi `swap_car`."""
@@ -457,10 +489,7 @@ class Booking:
             reason = reason or why.format(named)
             other = nearest_free_day(day, car.id, self._taken, now)
             if other is None:
-                return {
-                    SAY: f"{reason} W najbliższych dwóch tygodniach to auto nie ma wolnych godzin. "
-                    "Czy poszukać innego auta?"
-                }
+                return {SAY: f"{reason} {NO_FREE_HOURS}"}
             day, free = other, free_hours(other, car.id, self._taken, now)
             self.free[car.id, day] = frozenset(free)
             if is_too_soon and day == first_open and named != TOMORROW:

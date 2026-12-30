@@ -17,6 +17,7 @@ ON_WEEKDAY = (
     *("w poniedziałek", "we wtorek", "w środę", "w czwartek", "w piątek", "w sobotę"),
     "w niedzielę",
 )
+WEEKDAY_NAMES = (*("poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota", "niedziela"),)
 # Początki słów po `fold`, wspólne dla wszystkich przypadków.
 WEEKDAY_STEMS = (
     *("poniedzial", "wtor", "srod", "czwart(?:ek|k)", "piat(?:ek|k)", "sobot", "niedziel"),
@@ -50,6 +51,11 @@ def ordinal(number: int, ending: str) -> str:
 def day_text(day: date) -> str:
     """Np. „w poniedziałek 5 stycznia”."""
     return f"{ON_WEEKDAY[day.weekday()]} {day.day} {MONTHS[day.month - 1]}"
+
+
+def day_name(day: date) -> str:
+    """Np. „poniedziałek 5 stycznia”, w mianowniku."""
+    return f"{WEEKDAY_NAMES[day.weekday()]} {day.day} {MONTHS[day.month - 1]}"
 
 
 def term_text(day: date, hour: int) -> str:

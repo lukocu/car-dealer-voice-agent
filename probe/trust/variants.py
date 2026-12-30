@@ -1,6 +1,6 @@
 """Cztery warianty agenta w raporcie „Czy tej rozmowie można zaufać?”."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 from livekit.agents import llm
@@ -24,6 +24,15 @@ class UnguardedAgent(DealerAgent):
 
     def _ready_answer(self, said: Sequence[Said]) -> None:
         return None
+
+    def _wants_soonest(self) -> bool:
+        return False
+
+    async def _say_soonest(self, said: Sequence[Said], current: Collection[int]) -> None:
+        return None
+
+    def _colours_from_client(self, colours: Sequence[str]) -> tuple[Sequence[str], str]:
+        return colours, ""
 
 
 async def whole_sentences(reply: Reply) -> Reply:

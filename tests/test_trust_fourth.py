@@ -3,6 +3,7 @@
 import asyncio
 import re
 from dataclasses import replace
+from datetime import date
 
 import pytest
 
@@ -29,7 +30,7 @@ from probe.trust.score import as_text
 from probe.trust.second.dialogs import SECOND_DIALOGS
 from probe.trust.third.dialogs import THIRD_DIALOGS
 from tests.test_trust_dialogs import full_stock, needs_offer, without_ready_answers  # noqa: F401
-from voice_agent.booking import Booking
+from voice_agent.booking import ALL_HOURS, Booking
 from voice_agent.config import PROJECT_ROOT
 from voice_agent.consent import SAY
 
@@ -86,6 +87,12 @@ def test_wrong_term_said_by_the_program_is_noticed(
     dialog = replace(BY_NUMBER[number], turns=BY_NUMBER[number].turns[:turn])
     answer = {SAY: BAD_TERM_ANSWERS[number, turn]}
     monkeypatch.setattr(Booking, "find_times", lambda *_: answer)
+
+    def find_soonest(booking, car):
+        booking.last_term = (car.id, date(2027, 1, 4), None)
+        return answer | {ALL_HOURS: ""}
+
+    monkeypatch.setattr(Booking, "find_soonest", find_soonest)
 
     problems = play(full_stock, empty_database_url, [dialog]).get(number, [])
 

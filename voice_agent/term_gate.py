@@ -24,6 +24,7 @@ from voice_agent.calendar_text import (
     find_weekdays,
     fold,
     hours_text,
+    read_client_term,
     read_day_and_hour,
 )
 from voice_agent.client_data import has_whole_phone
@@ -53,6 +54,32 @@ UNCLEAR_QUESTIONS = {
 NEAREST = re.compile(
     r"(?<!\w)(?:najblizsz\w*|najwczesniejsz\w*|(?:jak )?najszybciej|jak najwczesniej|"
     r"pierwsz\w+ (?:woln|mozliw)\w*|kiedy)(?!\w)"
+)
+# „Kiedy mogę” też pyta o pierwszy możliwy dzień, ale „Kiedy mam jazdę?” już nie.
+CAN = r"(?:moge|mozna|mozemy|mogl[abiy]\w*|da sie|daloby sie|jest mozliw\w*)"
+SOONEST = re.compile(
+    r"(?<!\w)(?:naj(?:szybciej|wczesniej)|jak najpredzej|mozliwie szybko|"
+    rf"(?:kiedy|od kiedy|na kiedy|jak szybko) (?:\w+ ){{0,2}}?{CAN}|"
+    r"(?:kiedy|na kiedy) (?:\w+ ){0,3}?woln\w+)(?!\w)"
+)
+# „Najwcześniejszą” po usłyszanych godzinach wybiera jedną z nich, a nie nowy dzień.
+SOONEST_TERM = re.compile(
+    r"(?<!\w)(?:najblizsz|najwczesniejsz|najszybsz|pierwsz)\w+ (?:(?:woln|mozliw|dostepn)\w+ )?"
+    r"(?:termin|dzien|dni|jazd|godzin)\w*(?!\w)"
+)
+NOT_SOONEST = re.compile(
+    r"(?<!\w)(?:nie (?:\w+,? ){0,5}?naj(?:szyb|wczesn|bliz)\w*|(?:od|za)dzwon\w*|skontakt\w*|"
+    r"rano|z rana|poludni\w*|wieczor\w*|po pracy|weekend\w*|"
+    r"przelozyc|przesunac|odwolac|zrezygnowac|"
+    r"termin\w* (?:platn|splat|wazn|waz|realiz)\w*)(?!\w)"
+)
+# „Pasuje mi poniedziałek albo wtorek” to wybór dnia jazdy, a „w piątek i sobotę pracuję” już nie.
+CHOOSES_TERM = re.compile(
+    r"(?<!\w)(?:albo|lub|ewentualnie|pasuj\w*|pasowal\w*|odpowiada\w*|moge|mozemy|mogl[abiy]\w*)(?!\w)"
+)
+NOT_TERM_CHOICE = re.compile(
+    r"(?<!\w)(?:(?:od|za)dzwon\w*|dzwoni\w*|skontakt\w*|kontakt\w*|(?:widzi|oglad)al\w*|"
+    r"ogloszen\w*)(?!\w)"
 )
 # Klient może mówić o innym dniu, choć żadnego nie umiemy odczytać.
 MOVES_DAY = re.compile(
@@ -281,6 +308,33 @@ class ClientTerm:
         if offered.hours:
             self._take_hour(chosen)
         return True
+
+
+def asks_soonest(text: str, heard: str, today: date) -> bool:
+    """„Kiedy najszybciej mogę się przejechać?”, ale nie „Kiedy macie otwarte?”.
+
+    `heard` to ostatnia wypowiedź asystenta. Po pytaniu o dzień wystarczy „Jak najszybciej”.
+    """
+    folded = fold(text)
+    if any(one.search(folded) for one in (NOT_SOONEST, NOT_ABOUT_DRIVE, ABOUT_CAR)):
+        return False
+    # Własny dzień lub godzina klienta idą zwykłą drogą.
+    if read_client_term(text, today) or find_hours(folded):
+        return False
+    if not (ASKS_FOR_DRIVE.search(folded) or TERM_QUESTION in heard):
+        return False
+    is_choice = bool(read_proposal(heard, today).hours)
+    return bool(SOONEST.search(folded) or (SOONEST_TERM.search(folded) and not is_choice))
+
+
+def asks_which_term(unclear: Unclear, text: str) -> bool:
+    """Czy niejasny termin dotyczy jazdy. Dwa dni albo dwie godziny wystarczą bez tego słowa."""
+    folded = fold(text)
+    if ASKS_FOR_DRIVE.search(folded):
+        return True
+    if unclear not in (Unclear.SEVERAL_DAYS, Unclear.HOUR) or not CHOOSES_TERM.search(folded):
+        return False
+    return not any(one.search(folded) for one in (NOT_ABOUT_DRIVE, ABOUT_CAR, NOT_TERM_CHOICE))
 
 
 def _monday(day: date) -> date:

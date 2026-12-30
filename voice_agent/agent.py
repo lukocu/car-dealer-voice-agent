@@ -38,15 +38,16 @@ from app.cars import (
     format_number,
     format_price,
 )
-from voice_agent.booking import CONSENT as DRIVE_CONSENT
-from voice_agent.booking import DATA_QUESTION as DRIVE_DATA_QUESTION
 from voice_agent.booking import (
+    ALL_HOURS,
     TERM_QUESTION,
     Booking,
     Drives,
     DriveView,
     agrees_without_data,
 )
+from voice_agent.booking import CONSENT as DRIVE_CONSENT
+from voice_agent.booking import DATA_QUESTION as DRIVE_DATA_QUESTION
 from voice_agent.calendar_text import (
     TODAY,
     Unclear,
@@ -55,14 +56,14 @@ from voice_agent.calendar_text import (
     fold,
     read_client_term,
 )
-from voice_agent.client_data import has_whole_phone
+from voice_agent.client_data import has_whole_phone, no_such_colour, read_colours
 from voice_agent.client_questions import (
     Topic,
     asks_about_other_client,
     outside_offer,
     recalls_promise,
 )
-from voice_agent.consent import HINT, SAY, Said, is_change
+from voice_agent.consent import HINT, SAY, Said, is_change, plain
 from voice_agent.contact import (
     AFTER_REFUSAL,
     DATA_QUESTION,
@@ -112,6 +113,8 @@ from voice_agent.term_gate import (
     UNCLEAR_QUESTIONS,
     Reason,
     Verdict,
+    asks_soonest,
+    asks_which_term,
     check_term,
 )
 from voice_agent.term_guard import NOT_SAVED, UNCHANGED, KnownTerms, guard_terms, known_terms
@@ -186,6 +189,14 @@ LOOKS_FOR_CAR = re.compile(
     r"(?<!\w)(?:szuka\w*|pokaz\w*|znajdz\w*|potrzebuj\w* (?:\w+ ){0,2}?(?:aut|samoch|kombi)\w*|"
     r"do \w+ (?:tys\w*|zl\w*))(?!\w)"
 )
+# „Kiedy przejadę się jakimś kombi?” wymaga szukania, a nie pytania o auto.
+NAMES_NEED = re.compile(
+    r"\d|(?<!\w)(?:sedan|kombi|suv|hatchback|kabriolet|coupe|van|miejsk|rodzinn|diesl|diesel|benzyn|"
+    r"hybryd|elektry|automat|tys)"
+)
+# Wielka litera w środku zdania, np. „przejechać Corollą”.
+OTHER_NAME = re.compile(r"(?<=[\w,] )[A-ZŁŚŻŹĆ]\w")
+WHICH_CAR = "Którym autem chcą się Państwo przejechać?"
 # „Kto umówił się na poniedziałek?” to pytanie o innego klienta, a nie prośba o jazdę.
 ASKS_WHO = re.compile(r"(?<!\w)(?:kto|kogo|czyja)(?!\w)")
 # Przy tych pytaniach „Omów auto” kończyło się ceną zamiast odpowiedzi.
@@ -574,6 +585,8 @@ class DealerAgent(Agent):
         self._on_no_reply = on_no_reply
         self._on_ready_answer = on_ready_answer
         self._outages = 0
+        # Zdanie programu, od którego zacznie się odpowiedź po szukaniu.
+        self._opening = ""
         self._clock = clock
         self._booking = Booking(drives, clock)
         self._contact = ContactDesk(contacts, clock)
@@ -793,9 +806,13 @@ class DealerAgent(Agent):
             if agrees_without_data(said):
                 yield DRIVE_DATA_QUESTION
                 return
+            self._opening = ""
             instead = self._ready_answer(said)
             if instead and not self._has_to_search(said[-1].text):
                 yield self._say_ready(instead)
+                return
+            if not instead and (soonest := await self._say_soonest(said, current)):
+                yield soonest
                 return
             chat_ctx = with_reminder(chat_ctx, self._cars.values(), self._others)
             if gave_up:
@@ -831,8 +848,14 @@ class DealerAgent(Agent):
         )
         if instead:
             reply = unless_tool(reply, lambda: self._say_ready(instead))
+        opening, self._opening = self._opening, ""
+        if opening:
+            yield f"{opening} "
         async for chunk in self._never_silent(reply):
             if isinstance(chunk, str):
+                if opening and plain(chunk) == plain(opening):
+                    # Model powtarza zdanie programu mimo wskazówki.
+                    continue
                 if lost_again and chunk.strip() == REPEAT:
                     # Dane czekają na zgodę, więc klient słyszy znowu pytanie o nią.
                     chunk = booking.question or contact.question or OFFER
@@ -915,6 +938,7 @@ class DealerAgent(Agent):
             min_power: Najmniejsza moc w koniach mechanicznych.
             show_others: Prawda, gdy klient chce zobaczyć inne auta przy tych samych wymaganiach.
         """
+        colours, no_colour = self._colours_from_client(colours or ())
         # Kolejność na liście nie zmienia wymagań, więc „pokaż inne” rozpozna ten sam zestaw.
         criteria = SearchCriteria(
             body_types=tuple(sorted(body_types or ())),
@@ -923,7 +947,7 @@ class DealerAgent(Agent):
             fuels=tuple(sorted(fuels or ())),
             transmissions=tuple(sorted(transmissions or ())),
             drives=tuple(sorted(drives or ())),
-            colours=tuple(sorted(colours or ())),
+            colours=tuple(sorted(colours)),
             features=tuple(sorted(features or ())),
             min_price=min_price,
             max_price=max_price,
@@ -1027,6 +1051,11 @@ class DealerAgent(Agent):
             answer["wskazówka"] = instead
         elif result.cars and result.total == 1 and not (dearer or result.missing or show_others):
             answer |= await self._check_asked_day(result.cars[0])
+        if no_colour and SAY in answer:
+            answer[SAY] = f"{no_colour} {answer[SAY]}"
+        elif no_colour:
+            self._opening = no_colour
+            answer["wskazówka"] += f" Klient usłyszy najpierw: „{no_colour}” Nie powtarzaj tego."
         return to_json(answer)
 
     @function_tool
@@ -1110,6 +1139,8 @@ class DealerAgent(Agent):
             hour: Pełna godzina od 0 do 23, tylko gdy klient ją podał.
         """
         car = self._car_to_drive(car_id)
+        if self._wants_soonest():
+            return to_json(await self._find_soonest(car, self._said()))
         self._term_checked_at = len(self._so_far()[1])
         verdict = self._check_term(day, hour)
         if verdict.question:
@@ -1217,6 +1248,68 @@ class DealerAgent(Agent):
             return f"{PROMISE_HINT}„{AFTER_REFUSAL if refused_contact(said) else OFFER}”"
         return None
 
+    # Osobne metody, tak jak blokady odpowiedzi.
+    def _wants_soonest(self) -> bool:
+        """Czy klient prosi o pierwszy wolny termin. Auto mógł podać dopiero po naszym pytaniu."""
+        said = self._said()
+        words = [number for number, one in enumerate(said) if one.by_client]
+        for back, number in enumerate(reversed(words[self._term_checked_at :][-2:])):
+            heard = said[number - 1].text if number and not said[number - 1].by_client else ""
+            if asks_soonest(said[number].text, heard, self._today()):
+                # Nowszy dzień od klienta jest ważniejszy niż wcześniejsze „jak najszybciej”.
+                return not back or not read_client_term(said[words[-1]].text, self._today())
+        return False
+
+    def _colours_from_client(self, colours: Sequence[str]) -> tuple[Sequence[str], str]:
+        """Kolory, o które prosił klient, i zdanie o kolorze, którego nie mamy."""
+        said = self._said()
+        words = [one.text for one in said if one.by_client]
+        if not words:
+            return colours, ""
+        wish = read_colours(words)
+        sentence = no_such_colour(wish.missing) if wish.missing else ""
+        if any(sentence in one.text for one in said if not one.by_client):
+            sentence = ""
+        return wish.keep(colours), sentence
+
+    async def _find_soonest(self, car: Car, said: Sequence[Said]) -> dict[str, Any]:
+        """Pierwszy wolny dzień auta wybiera kalendarz, a nie model."""
+        self._term_checked_at = sum(one.by_client for one in said)
+        times = await self._step(self._booking.find_soonest, car)
+        term = self._booking.last_term
+        if ALL_HOURS not in times or term is None:
+            return times
+        return times | {CHECKED_TERM: {"car_id": car.id, "day": str(term[1]), "hour": None}}
+
+    async def _say_soonest(self, said: Sequence[Said], current: Collection[int]) -> str | None:
+        """Pierwszy wolny termin auta z rozmowy albo pytanie o auto, zanim odezwie się model."""
+        if not said or not said[-1].by_client:
+            return None
+        text = said[-1].text
+        heard = said[-2].text if len(said) > 1 else ""
+        is_new = asks_soonest(text, heard, self._today())
+        # Po „Którym autem?” wystarczy nazwa, ale pytanie klienta wymaga odpowiedzi modelu.
+        is_choice = heard.strip() == WHICH_CAR and "?" not in text
+        if not (is_new or is_choice) or self._has_to_search(text):
+            return None
+        car = self._cars.get(next(iter(current))) if len(current) == 1 else None
+        if car and self._listed_many(said):
+            car = None
+        if not (car and any(named_cars(text, [car]))) and OTHER_NAME.search(text):
+            # Marka spoza ekranu albo spoza oferty. Wolny termin dotyczyłby innego auta.
+            return None
+        if car:
+            return (await self._find_soonest(car, said))[SAY]
+        return WHICH_CAR if is_new and not NAMES_NEED.search(fold(text)) else None
+
+    def _listed_many(self, said: Sequence[Said]) -> bool:
+        """Czy ostatnio padło kilka aut od nas. Klient nie wskazał jeszcze żadnego z nich."""
+        for one in reversed(said):
+            named = [car.id for same in named_cars(one.text, self._cars.values()) for car in same]
+            if named:
+                return not one.by_client and len(set(named)) > 1
+        return False
+
     async def _check_asked_day(self, car: Car) -> dict[str, Any]:
         """Od razu sprawdza dzień, gdy klient poprosił o jazdę. Model gubił go po omówieniu auta."""
         _, words = self._so_far()
@@ -1225,13 +1318,15 @@ class DealerAgent(Agent):
         latest = words[-1] if words else ""
         if len(find_offer_names(latest)) > 1 or ASKS_WHO.search(fold(latest)):
             return {}
+        if self._wants_soonest():
+            return await self._find_soonest(car, self._said())
         term = self._asked_term(car, asked, words)
         if term is None:
             swap = self._booking.swap_car(car)
             if swap:
                 return {HINT: swap + ONE_CAR_HINT}
             unclear = read_client_term(asked, self._today())
-            if isinstance(unclear, Unclear) and ASKS_FOR_DRIVE.search(fold(asked)):
+            if isinstance(unclear, Unclear) and asks_which_term(unclear, asked):
                 self._term_checked_at = len(words)
                 self._on_term_stopped(REASONS[unclear])
                 return await self._step(self._booking.ask_term, UNCLEAR_QUESTIONS[unclear])

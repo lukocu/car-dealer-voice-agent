@@ -5,6 +5,7 @@ Porównanie jest celowo luźne: klient odmienia imię, dyktuje numer w częścia
 
 import re
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from voice_agent.calendar_text import fold
@@ -32,6 +33,62 @@ TITLES = frozenset(("pan", "pani"))
 VOWELS = "aeiouy"
 # Najdłuższa końcówka to „Kowalski” i „Kowalskiego”.
 MAX_ENDING = 3
+
+COLOUR_WORDS = {
+    "biały": r"bial\w*|biel\w*|kremow\w*|perlow\w*",
+    "czarny": r"czarn\w*|czern\w*",
+    "srebrny": r"srebr\w*",
+    "szary": r"szar\w*|grafit\w*|popielat\w*|antracyt\w*",
+}
+# Kolory, których nie ma w ofercie, w formie „Zielonych aut”.
+OTHER_COLOURS = {
+    "Zielonych": r"zielon\w*|zielen|oliwkow\w*",
+    "Czerwonych": r"czerwon\w*|czerwien",
+    "Niebieskich": r"niebiesk\w*|blekitn\w*",
+    "Granatowych": r"granatow\w*|granat",
+    "Żółtych": r"zolt\w*",
+    "Brązowych": r"brazow\w*|braz",
+    "Beżowych": r"bezow\w*|bez(?= (?:metalik|perl))",
+    "Bordowych": r"bordo\w*|wisniow\w*",
+    # „40 tysięcy złotych” to cena.
+    "Złotych": r"(?<=kolor )zlot\w*|(?<=kolorze )zlot\w*|(?<=lakier )zlot\w*",
+    "Pomarańczowych": r"pomaranczow\w*",
+    "Fioletowych": r"fioletow\w*",
+    "Różowych": r"rozow\w*",
+    "Turkusowych": r"turkusow\w*",
+}
+COLOUR = re.compile(
+    r"(?<!\w)(?:(?:ciemno|jasno)-?)?(?:"
+    + "|".join(
+        f"(?P<c{number}>{words})"
+        for number, words in enumerate((*COLOUR_WORDS.values(), *OTHER_COLOURS.values()))
+    )
+    # „Zielona Góra” to miasto, a czerwona może być tapicerka.
+    + r")(?!\w)(?! (?:gor[aeyz]\w*|swiatl\w*|kart\w*|tapicer\w*|skor\w*|wnetrz\w*|siedzen\w*|"
+    r"fotel\w*))"
+)
+COLOUR_NAMES = (*COLOUR_WORDS, *OTHER_COLOURS)
+NOT_COLOUR = re.compile(
+    r"(?<!\w)(?:nie|oprocz|poza|bez|inn\w* niz)(?: (?:w|we|na|a|i|ani|chce|chcemy|lubie|lubimy|"
+    r"moze|musi|byc|jest|kolor\w*|aut\w*|zadn\w*|juz|zaden|ma|interesuj\w*|podoba\w*|"
+    r"pasuj\w*|mnie|mi|nam|sie))* $"
+)
+# „Nie biały ani czarny” odrzuca oba.
+SAME_LIST = re.compile(r",? (?:i|ani|lub|albo|czy) ")
+# „Mam teraz czerwonego Golfa” mówi o aucie klienta.
+OWN_CAR = re.compile(
+    r"(?<!\w)(?:mam|mamy|mial[ae]m|mielismy|jezdze|jezdzimy|moj\w*|nasz\w*|swoj\w*) (?:\w+ ){0,2}$"
+)
+# Te słowa niczego nie nazywają, więc kolory wybiera model. „Jasne!” to tylko zgoda.
+VAGUE_COLOUR = re.compile(
+    r"(?<!\w)(?:ciemn\w+|jasn(?!e(?!\w))\w+|jasne (?:kolor|aut|lakier)\w*|"
+    r"(?:ten|tym|taki\w*|podobn\w*) (?:sam\w* )?kolor\w*)(?!\w)"
+)
+ANY_COLOUR = re.compile(
+    r"(?<!\w)(?:kolor\w* (?:\w+ ){0,3}?(?:obojetn\w*|dowoln\w*|niewazn\w*|bez znaczenia)|"
+    r"(?:obojetn\w*|dowoln\w*|kazd\w*|niewazn\w*) (?:jest )?(?:mi )?(?:jaki )?kolor\w*|"
+    r"bez wzgledu na kolor)(?!\w)"
+)
 
 ASK_NAME = "Poproszę imię."
 ASK_PHONE = "Poproszę numer telefonu."
@@ -98,6 +155,67 @@ def is_same_name(name: str, word: str) -> bool:
         stem = name[:-2]
     longest = len(name) + (MAX_ENDING if len(stem) > 2 else 0)
     return len(stem) > 1 and word.startswith(stem) and len(stem) < len(word) <= longest
+
+
+@dataclass(frozen=True)
+class ColourWish:
+    """Czego klient chce co do koloru."""
+
+    named: frozenset[str] = frozenset()
+    # „Byle nie szary” zostawia wybór pozostałych kolorów modelowi.
+    excluded: frozenset[str] = frozenset()
+    is_open: bool = False
+    # „Zielonych”, gdy klient ostatnio podał tylko kolor spoza oferty.
+    missing: str | None = None
+
+    def keep(self, colours: Sequence[str]) -> list[str]:
+        """Kolory od modelu, które wynikają ze słów klienta."""
+        return [
+            one
+            for one in colours
+            if one in self.named or (self.is_open and one not in self.excluded)
+        ]
+
+
+def read_colours(client_words: Sequence[str]) -> ColourWish:
+    """Życzenie z całej rozmowy. Nowy kolor nie kasuje starszych, bo „czarny też może być”."""
+    wish = ColourWish()
+    for text in client_words:
+        folded = fold(text)
+        if ANY_COLOUR.search(folded):
+            wish = ColourWish()
+            continue
+        wanted, refused, others = set(), set(), []
+        refused_to: int | None = None
+        for match in COLOUR.finditer(folded):
+            name = COLOUR_NAMES[int((match.lastgroup or "c0")[1:])]
+            before = folded[: match.start()]
+            if OWN_CAR.search(before):
+                continue
+            goes_on = refused_to is not None and SAME_LIST.fullmatch(before[refused_to:])
+            if goes_on or NOT_COLOUR.search(before):
+                refused.add(name)
+                # Po przecinku bez spójnika zaczyna się życzenie: „nie szary, czarny”.
+                refused_to = match.end()
+            elif name in COLOUR_WORDS:
+                wanted.add(name)
+            else:
+                others.append(name)
+        is_vague = VAGUE_COLOUR.search(COLOUR.sub(" ; ", folded)) is not None
+        if others and not wanted:
+            # Zielonego nie wolno zamienić na szary, choć szary padł wcześniej.
+            wish = ColourWish(missing=others[0])
+        elif wanted or refused or is_vague:
+            wish = ColourWish(
+                named=(wish.named | wanted) - refused,
+                excluded=(wish.excluded | refused) - wanted,
+                is_open=is_vague or not wanted and (bool(refused) or wish.is_open),
+            )
+    return wish
+
+
+def no_such_colour(missing: str) -> str:
+    return f"{missing} aut teraz nie mamy."
 
 
 def ask_for_missing(
