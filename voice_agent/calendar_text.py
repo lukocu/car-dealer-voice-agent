@@ -346,6 +346,11 @@ NOT_THIS_BUT = re.compile(
 AND_NOT = re.compile(rf"(?<=\w)(?:, | )a nie (?={TERM_START})[^,.;?!]*")
 INSTEAD_OF = re.compile(rf"(?<!\w)zamiast (?:(?:w|we|na) )?(?:{WEEKDAY}|jutra|pojutrza)")
 CLAUSE = re.compile(r"(?:[^,.;?!]|\.(?=\d))+")
+# „A siedemnasta nie wchodzi w grę?” to pytanie o siedemnastą, a nie rezygnacja z niej.
+NEGATIVE_QUESTION = re.compile(
+    r"(?<!\w)nie (?=(?:wchodz\w*|da sie|dalo\w*|mozna|mogl\w*|moze|bylo\w*|bedzie|jest)(?!\w)"
+    r"[^.?!;,]*\?)"
+)
 HARMLESS = re.compile(
     r"(?<!\w)(?:nie ma (?:problemu|sprawy)|nie mam nic przeciwko|(?:czemu|dlaczego) nie)(?!\w)"
 )
@@ -380,18 +385,25 @@ def find_client_term(text: str, today: date) -> Term | None:
 
 def read_client_term(text: str, today: date) -> Term | Unclear | None:
     """Pewny termin klienta albo powód, żeby o niego dopytać. Nic, gdy nie pada żaden dzień."""
-    # „W środku” to nie środa.
-    rest = re.sub(r"(?<!\w)srod(?:k|ow)\w*", ";", fold(text))
-    rest = _drop_corrected(_unify(rest))
-    if not _names_day(rest):
-        return None
-    day, rest = _read_day(rest, today)
-    if isinstance(day, Unclear):
+    day, hour = read_day_and_hour(text, today)
+    if day is None or isinstance(day, Unclear):
         return day
-    hour = _read_hour(rest)
-    if isinstance(hour, Unclear):
-        return hour
-    return day, hour
+    return hour if isinstance(hour, Unclear) else (day, hour)
+
+
+def read_day_and_hour(text: str, today: date) -> tuple[date | Unclear | None, int | Unclear | None]:
+    """Dzień i godzina klienta osobno, bo klient może podać tylko jedno z nich."""
+    # „W środku” to nie środa.
+    folded = re.sub(r"(?<!\w)srod(?:k|ow)\w*", ";", fold(text))
+    folded = NEGATIVE_QUESTION.sub("", folded)
+    rest = _drop_corrected(_unify(folded))
+    if not _names_day(rest):
+        return None, _read_hour(rest)
+    day, rest = _read_day(rest, today)
+    if isinstance(day, Unclear) and len(find_hours(folded)) != 1:
+        # „W piątek 15” nie mówi, czy to dzień, czy godzina.
+        return day, None
+    return day, _read_hour(rest)
 
 
 def _unify(rest: str) -> str:
@@ -468,12 +480,12 @@ def _read_day(rest: str, today: date) -> tuple[date | Unclear, str]:
         rest = pattern.sub(GAP, rest)
 
     # Liczba tygodni i czy liczyć je od dziś. Bez tego: najbliższy taki dzień.
-    weeks = {(_count(match[1]), True) for match in IN_WEEKS.finditer(rest)}
+    weeks = {(count_word(match[1]), True) for match in IN_WEEKS.finditer(rest)}
     weeks |= {(1, False) for _ in NEXT_WEEK.finditer(rest)}
     weeks |= {(0, False) for _ in THIS_WEEK.finditer(rest)}
     for pattern in (IN_WEEKS, NEXT_WEEK, THIS_WEEK):
         rest = pattern.sub(GAP, rest)
-    take(IN_DAYS, lambda match: today + timedelta(days=_count(match[1])))
+    take(IN_DAYS, lambda match: today + timedelta(days=count_word(match[1])))
     for name, holiday in HOLIDAY_NAMES.items():
         take(
             re.compile(rf"(?<!\w)(?:{name})(?!\w)"), lambda _, day=holiday: next_holiday(day, today)
@@ -541,7 +553,7 @@ def _day_in_week(
     return today + timedelta(weeks=count) if is_exact else None
 
 
-def _count(text: str | None) -> int:
+def count_word(text: str | None) -> int:
     if text is None:
         return 1
     return DAY_COUNTS.get(text) or int(text)

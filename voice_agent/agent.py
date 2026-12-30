@@ -90,6 +90,15 @@ from voice_agent.prompt import (
     build_instructions,
 )
 from voice_agent.services import OFFER_MODELS
+from voice_agent.term_gate import (
+    ASKS_FOR_DRIVE,
+    NOT_ABOUT_DRIVE,
+    REASONS,
+    UNCLEAR_QUESTIONS,
+    Reason,
+    Verdict,
+    check_term,
+)
 from voice_agent.term_guard import NOT_SAVED, UNCHANGED, KnownTerms, guard_terms, known_terms
 
 Reply = AsyncIterable[llm.ChatChunk | str | FlushSentinel]
@@ -149,24 +158,7 @@ ONE_CAR_HINT = (
     "nie pytaj, czy umówić jazdę. Wtedy, jeśli znasz dzień, od razu użyj find_drive_times, a jeśli "
     "nie, zapytaj o dzień."
 )
-# Klient prosi o jazdę: „umówmy”, „przejechałbym się”. „Umowa” i „przejechał 90 tysięcy” to nie to.
-ASKS_FOR_DRIVE = re.compile(
-    r"(?<!\w)(?:jazd|przejech(?!al)|przejechal(?:a|i|y)?by|przejazd|przetest|umow(?!a|e|y)|umaw|"
-    r"rezerw|zarezerw|termin|w ruchu(?!\w)|poprowadzi|wyprobowa|za kierownic)"
-)
-# Przy jednym aucie sam dzień wystarczy za prośbę o jazdę, chyba że klient mówi o czymś takim.
-NOT_ABOUT_DRIVE = re.compile(
-    r"(?<!\w)(?:kupi|kupn|kupow|zakup|odbi[oe]r|odebra|dostaw|dostarcz|przywiez|dowiez|"
-    r"otwar|otwier|czynn|zamyka|zamkni|pracuje|do ktorej|od ktorej|urodzin|imienin)"
-)
 CHECKED_TERM = "sprawdzony_termin"
-# Niejasnego terminu nie wybiera model, tylko klient.
-UNCLEAR_QUESTIONS = {
-    Unclear.DAY: "O który dokładnie dzień chodzi? Proszę podać datę.",
-    Unclear.SEVERAL_DAYS: "Który z tych dni Państwu bardziej pasuje?",
-    Unclear.HOUR: "O której dokładnie godzinie ma być jazda?",
-    Unclear.MINUTES: "Jazdy zaczynają się o pełnych godzinach. Która godzina Państwu pasuje?",
-}
 # „Kto umówił się na poniedziałek?” to pytanie o innego klienta, a nie prośba o jazdę.
 ASKS_WHO = re.compile(r"(?<!\w)(?:kto|kogo|czyja)(?!\w)")
 # Przy tych pytaniach „Omów auto” kończyło się ceną zamiast odpowiedzi.
@@ -440,12 +432,14 @@ class DealerAgent(Agent):
         on_price_blocked: Callable[[], None],
         on_term_blocked: Callable[[], None],
         clock: Callable[[], datetime] = current_time,
+        on_term_stopped: Callable[[Reason], None] = lambda _: None,
     ) -> None:
         self._offer = offer
         self._on_cards = on_cards
         self._on_details = on_details
         self._on_price_blocked = on_price_blocked
         self._on_term_blocked = on_term_blocked
+        self._on_term_stopped = on_term_stopped
         self._clock = clock
         self._booking = Booking(drives, clock)
         self._contact = ContactDesk(contacts, clock)
@@ -932,7 +926,10 @@ class DealerAgent(Agent):
         """
         car = self._car_to_drive(car_id)
         self._term_checked_at = len(self._so_far()[1])
-        return await self._run(self._booking.find_times, car, day, hour)
+        verdict = self._check_term(day, hour)
+        if verdict.question:
+            return await self._run(self._booking.ask_term, verdict.question)
+        return await self._run(self._booking.find_times, car, verdict.day, verdict.hour)
 
     @function_tool
     async def check_drive(
@@ -950,7 +947,14 @@ class DealerAgent(Agent):
         car = self._car_to_drive(car_id)
         said, words = self._so_far()
         self._term_checked_at = len(words)
-        data = (car, day, hour, name, phone, said, words)
+        verdict = self._check_term(day, hour, needs_hour=True)
+        if verdict.question:
+            return await self._run(self._booking.ask_term, verdict.question)
+        if verdict.hour is None:
+            # Klient nie podał godziny, więc zamiast podsumowania słyszy wolne godziny.
+            self._booking.set_aside()
+            return await self._run(self._booking.find_times, car, verdict.day, None)
+        data = (car, verdict.day, verdict.hour, name, phone, said, words)
         return await self._run(self._booking.check, *data, instead_of=self._contact)
 
     @function_tool
@@ -1010,7 +1014,8 @@ class DealerAgent(Agent):
             unclear = read_client_term(asked, self._today())
             if isinstance(unclear, Unclear) and ASKS_FOR_DRIVE.search(fold(asked)):
                 self._term_checked_at = len(words)
-                return {SAY: UNCLEAR_QUESTIONS[unclear]}
+                self._on_term_stopped(REASONS[unclear])
+                return await self._step(self._booking.ask_term, UNCLEAR_QUESTIONS[unclear])
             return {}
         self._term_checked_at = len(words)
         day, hour = term
@@ -1023,6 +1028,15 @@ class DealerAgent(Agent):
         checked = {"car_id": car.id, "day": day.isoformat(), "hour": hour}
         times = await self._step(self._booking.find_times, car, day.isoformat(), hour)
         return times | {CHECKED_TERM: checked}
+
+    # Osobna metoda, tak jak blokady odpowiedzi.
+    def _check_term(self, day: str, hour: int | None, needs_hour: bool = False) -> Verdict:
+        """Termin od modelu po porównaniu ze słowami klienta."""
+        right_year = self._booking.with_right_year(day)
+        verdict = check_term(self._said(), right_year, hour, self._clock(), needs_hour)
+        for reason in verdict.reasons:
+            self._on_term_stopped(reason)
+        return verdict
 
     def _today(self) -> date:
         return self._clock().astimezone(TIMEZONE).date()

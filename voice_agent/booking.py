@@ -207,11 +207,16 @@ class Booking:
         """Czy klient podał już w tej rozmowie imię i numer do jazdy."""
         return self._contact_known
 
+    def ask_term(self, question: str) -> dict[str, Any]:
+        """Pytanie o termin. „Tak” ma teraz dotyczyć jego, a nie starego podsumowania."""
+        self.set_aside()
+        return {SAY: question}
+
     def find_times(self, car: Car, day: str, hour: int | None) -> dict[str, Any]:
         """Wolne godziny auta w podanym dniu."""
         self._waiting_for_day = False
         try:
-            wanted = parse_day(self._with_right_year(day))
+            wanted = parse_day(self.with_right_year(day))
         except ValueError as error:
             return hint(str(error))
         self.last_term = (car.id, wanted, hour)
@@ -283,7 +288,7 @@ class Booking:
         self._rejected = False
         self._waiting_for_day = False
         try:
-            wanted = parse_term(self._with_right_year(day), hour)
+            wanted = parse_term(self.with_right_year(day), hour)
         except ValueError as error:
             return hint(str(error))
         self.last_term = (car.id, wanted, hour)
@@ -391,7 +396,7 @@ class Booking:
             return {SAY: f"{free} {answer[SAY]}"}
         return hint(f"Najpierw powiedz: „{free}” {answer[HINT]}")
 
-    def _with_right_year(self, day: str) -> str:
+    def with_right_year(self, day: str) -> str:
         """Pod koniec roku model AI podaje czasem zły rok, np. przy „30 grudnia”.
 
         Jazda jest najdalej za dwa tygodnie, więc rok wynika z samego dnia i miesiąca.

@@ -19,6 +19,7 @@ from livekit.agents import (
 from livekit.agents.llm import ChatMessage
 
 from voice_agent.prompt import FILLER
+from voice_agent.term_gate import Reason
 
 BOOKING_TOOLS = frozenset({"find_drive_times", "check_drive", "save_drive"})
 METRIC_NAMES = (
@@ -114,6 +115,10 @@ class SessionRecorder:
 
     def on_term_blocked(self) -> None:
         self._write({"type": "term_blocked"})
+
+    def on_term_stopped(self, reason: Reason) -> None:
+        """Bramka poprawiła lub zatrzymała termin od modelu. Sam powód, bez słów klienta."""
+        self._write({"type": "gate_stopped", "gate": "client_term", "reason": reason.value})
 
     def on_error(self, event: ErrorEvent) -> None:
         self._write({"type": "error", "source": type(event.source).__name__})

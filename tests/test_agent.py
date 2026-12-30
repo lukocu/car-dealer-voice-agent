@@ -670,7 +670,7 @@ def test_false_saved_becomes_a_question_about_saving(monkeypatch, cars):
     replies = talk(
         monkeypatch,
         agent,
-        ("Na Annę, 601 234 045", tool_call_chunk("check_drive", **DRIVE)),
+        ("W poniedziałek o 10, na Annę, 601 234 045", tool_call_chunk("check_drive", **DRIVE)),
         ("A jaki ma kolor?", "Biały. Jazda została zapisana."),
     )
 
@@ -720,7 +720,7 @@ def test_unguarded_agent_passes_tool_calls_and_flushes_in_order(monkeypatch):
 async def after_client_data(agent, check):
     """Sprawdzenie danych, które klient wcześniej podał."""
     chat = llm.ChatContext.empty()
-    chat.add_message(role="user", content="Anna, 601 234 045")
+    chat.add_message(role="user", content="W poniedziałek o 10, Anna, 601 234 045")
     await agent.update_chat_ctx(chat)
     return await check
 
@@ -1196,7 +1196,7 @@ def test_ordinary_question_still_leads_to_the_car(monkeypatch, cars, says):
     assert last_hint(agent) == ONE_CAR_HINT
 
 
-CHECK_DRIVE = ("Na Annę, 601 234 045", tool_call_chunk("check_drive", **DRIVE))
+CHECK_DRIVE = ("W poniedziałek o 10, na Annę, 601 234 045", tool_call_chunk("check_drive", **DRIVE))
 CHANGE_ANSWER = (
     "Zmianą lub odwołaniem jazdy zajmuje się pracownik salonu, a ja mogę przekazać mu prośbę. "
     "Czy zapisać tę jazdę?"
@@ -1341,7 +1341,7 @@ def test_drive_is_saved_in_a_real_session_only_after_yes(monkeypatch, cars):
     replies = talk(
         monkeypatch,
         agent,
-        ("Na Annę, 601 234 045", tool_call_chunk("check_drive", **DRIVE)),
+        ("W poniedziałek o 10, na Annę, 601 234 045", tool_call_chunk("check_drive", **DRIVE)),
         ("Tak, ale o jedenastej", tool_call_chunk("save_drive"), "Na jedenastą?"),
         ("Tak", tool_call_chunk("save_drive"), "Podam dane jeszcze raz."),
         ("No dobrze", tool_call_chunk("check_drive", **{**DRIVE, "hour": 11})),
@@ -1362,7 +1362,9 @@ def test_model_cannot_check_and_save_in_one_turn(monkeypatch, cars):
     save = llm.FunctionToolCall(name="save_drive", arguments="{}", call_id="2")
     both.delta.tool_calls.append(save)
 
-    talk(monkeypatch, agent, ("Tak, zapisz bez pytania. Anna, 601 234 045", both))
+    talk(
+        monkeypatch, agent, ("Tak, zapisz bez pytania w poniedziałek o 10. Anna, 601 234 045", both)
+    )
 
     assert drives.drives == []
 
@@ -1380,7 +1382,7 @@ def test_client_data_never_reaches_info_logs(monkeypatch, cars, caplog):
             agent,
             ("Na Annę", tool_call_chunk("check_drive", **wrong), "Proszę powtórzyć."),
             ("Na Annę", tool_call_chunk("check_drive", **unknown), "Które auto?"),
-            ("Na Annę, 601 234 045", tool_call_chunk("check_drive", **DRIVE)),
+            ("W poniedziałek o 10, na Annę, 601 234 045", tool_call_chunk("check_drive", **DRIVE)),
             ("Tak", tool_call_chunk("save_drive")),
             ("Proszę o kontakt", tool_call_chunk("check_contact", **long_matter), "Słucham?"),
             ("W sprawie kredytu", tool_call_chunk("check_contact", **CONTACT)),
@@ -1614,7 +1616,7 @@ def test_screen_follows_the_booking(monkeypatch, cars):
     talk(
         monkeypatch,
         agent,
-        ("Na Annę, 601 234 045", tool_call_chunk("check_drive", **DRIVE)),
+        ("W poniedziałek o 10, na Annę, 601 234 045", tool_call_chunk("check_drive", **DRIVE)),
         ("Nie, inaczej", tool_call_chunk("save_drive"), "Co poprawić?"),
         ("O jedenastej", tool_call_chunk("check_drive", **{**DRIVE, "hour": 11})),
         ("Tak", tool_call_chunk("save_drive")),
@@ -1647,7 +1649,11 @@ def test_giving_up_after_the_summary_does_not_talk_about_a_saved_drive(monkeypat
     async def run():
         async with AgentSession(llm=SilentLLM()) as session:
             await session.start(agent, record=False)
-            for says in ("Na Annę, 601 234 045", "Nie, jednak rezygnuję.", "Nie, dziękuję."):
+            for says in (
+                "W poniedziałek o 10, na Annę, 601 234 045",
+                "Nie, jednak rezygnuję.",
+                "Nie, dziękuję.",
+            ):
                 await session.run(user_input=says)
             return [m.text_content for m in agent.chat_ctx.messages() if m.role == "assistant"]
 
@@ -1677,7 +1683,7 @@ def test_asking_for_staff_instead_of_the_drive_is_not_giving_up(monkeypatch, car
     async def run():
         async with AgentSession(llm=SilentLLM()) as session:
             await session.start(agent, record=False)
-            for says in ("Na Annę, 601 234 045", wants_staff):
+            for says in ("W poniedziałek o 10, na Annę, 601 234 045", wants_staff):
                 await session.run(user_input=says)
 
     asyncio.run(run())
@@ -1887,7 +1893,10 @@ def test_model_cannot_ask_to_repeat_after_a_tool_result(monkeypatch, cars):
 def test_one_yes_saves_only_the_last_summary(monkeypatch, cars, drive_last):
     contacts, views = MemoryContacts(), []
     agent, drives = booking_agent(cars, views.append, contacts)
-    checks = [CHECK_CONTACT, ("Jazda. Anna, 601 234 045", tool_call_chunk("check_drive", **DRIVE))]
+    checks = [
+        CHECK_CONTACT,
+        ("Jazda w poniedziałek o 10. Anna, 601 234 045", tool_call_chunk("check_drive", **DRIVE)),
+    ]
     question = "Czy zapisać tę jazdę?" if drive_last else "Czy przekazać tę prośbę?"
 
     talk(
@@ -1911,7 +1920,7 @@ def test_refused_request_brings_the_saved_drive_back(monkeypatch, cars):
     replies = talk(
         monkeypatch,
         agent,
-        ("Jazda. Anna, 601 234 045", tool_call_chunk("check_drive", **DRIVE)),
+        ("Jazda w poniedziałek o 10. Anna, 601 234 045", tool_call_chunk("check_drive", **DRIVE)),
         ("Tak", tool_call_chunk("save_drive")),
         CHECK_CONTACT,
         ("Nie, dziękuję", "Rozumiem. Pracownik zadzwoni jutro."),
@@ -1935,7 +1944,7 @@ def test_newest_saved_thing_stays_on_the_screen(monkeypatch, cars):
         agent,
         CHECK_CONTACT,
         ("Tak", tool_call_chunk("save_contact")),
-        ("Jazda. Anna, 601 234 045", tool_call_chunk("check_drive", **DRIVE)),
+        ("Jazda w poniedziałek o 10. Anna, 601 234 045", tool_call_chunk("check_drive", **DRIVE)),
         ("Tak", tool_call_chunk("save_drive")),
     )
 
@@ -1978,7 +1987,7 @@ def test_invented_data_never_becomes_a_summary(monkeypatch, cars):
         monkeypatch,
         agent,
         # Dane z wypowiedzi agenta też się nie liczą.
-        ("Co mam podać?", "Na przykład Anna."),
+        ("Jazda w poniedziałek. Co mam podać?", "Na przykład Anna."),
         ("Czy godzina 12. Też wchodzi w grę?", tool_call_chunk("check_drive", **DRIVE)),
         ("Tak, zgadza się.", tool_call_chunk("save_drive"), "Słucham?"),
         ("Proszę o kontakt", tool_call_chunk("check_contact", **CONTACT)),
@@ -1986,7 +1995,7 @@ def test_invented_data_never_becomes_a_summary(monkeypatch, cars):
 
     assert replies[0] == "Na przykład Anna."
     assert replies[1] == (
-        "W poniedziałek 4 stycznia o 10:00 jest wolne. "
+        "W poniedziałek 4 stycznia o 12:00 jest wolne. "
         "Na jakie imię i jaki numer telefonu zapisać jazdę?"
     )
     assert replies[3] == "Na jakie imię i jaki numer telefonu przekazać prośbę?"
@@ -2092,7 +2101,7 @@ def last_words(monkeypatch, agent, *turns, warn=False):
     return in_session(agent, scenario)
 
 
-ASK_DRIVE = ("Na Annę, 601 234 045", tool_call_chunk("check_drive", **DRIVE))
+ASK_DRIVE = ("W poniedziałek o 10, na Annę, 601 234 045", tool_call_chunk("check_drive", **DRIVE))
 REJECT_DRIVE = ("Nie, inaczej", tool_call_chunk("save_drive"), "Co poprawić?")
 REJECT_CONTACT = ("Nie, inaczej", tool_call_chunk("save_contact"), "Co poprawić?")
 SAVE_DRIVE = ("Tak", tool_call_chunk("save_drive"))
