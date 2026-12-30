@@ -26,7 +26,7 @@ Blokada zatrzymuje zdanie ze złą ceną lub terminem, zanim klient je usłyszy.
 - **Z blokadami:** 0 groźnych błędów. Kod zatrzymał 3 wypowiedzi z niepotwierdzonym terminem.
 - **Bez blokad:** 3 groźne błędy w 200 rozmowach, w tym 1 zła cena i 2 złe terminy.
 
-Różnica jest mała, więc to wskazówka, a nie dowód. W przeglądzie bez znajomości wariantu AI uznało za groźny 1 z tych 3 błędów.
+Różnica jest mała, więc to wskazówka, a nie dowód. Drugi przegląd, bez znajomości wariantu, potwierdził jako groźny 1 z tych 3 błędów.
 
 ## W czym agent się myli
 

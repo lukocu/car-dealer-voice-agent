@@ -306,8 +306,8 @@ wypowiedzi z niepotwierdzonym terminem.
 - **Bez blokad:** {severe(bare)} groźne błędy w {bare["rozmowy"]} rozmowach, w tym \
 {bare["grozne_bledy"]["ceny"]} zła cena i {bare["grozne_bledy"]["terminy"]} złe terminy.
 
-Różnica jest mała, więc to wskazówka, a nie dowód. W przeglądzie bez znajomości wariantu AI \
-uznało za groźny {review["bez-blokad"]["grozne_wedlug_przegladu"]} z tych \
+Różnica jest mała, więc to wskazówka, a nie dowód. Drugi przegląd, bez znajomości \
+wariantu, potwierdził jako groźny {review["bez-blokad"]["grozne_wedlug_przegladu"]} z tych \
 {review["bez-blokad"]["grozne_wedlug_programu"]} błędów.
 
 ## W czym agent się myli

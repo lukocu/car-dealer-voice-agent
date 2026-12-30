@@ -121,7 +121,8 @@ function Guards({ results }: { results: Results }) {
         </div>
       </dl>
       <p className="quiet">
-        Różnica jest mała, więc to wskazówka, a nie dowód. W przeglądzie bez znajomości wariantu AI uznało za groźny{" "}
+        Różnica jest mała, więc to wskazówka, a nie dowód. Drugi przegląd, bez znajomości wariantu,
+        potwierdził jako groźny{" "}
         {review.grozne_wedlug_przegladu} z tych {review.grozne_wedlug_programu} błędów.
       </p>
     </Section>
