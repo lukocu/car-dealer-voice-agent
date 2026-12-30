@@ -10,10 +10,12 @@ from voice_agent.contact import (
     CONSENT,
     DATA_QUESTION,
     DATABASE_ERROR,
+    NEW_OFFER,
     OFFER,
     SAVED_TEXT,
     ContactDesk,
     MemoryContacts,
+    agrees_to_contact,
     declines_offer,
     is_refusal,
     parse_matter,
@@ -65,7 +67,10 @@ def test_summary_and_clear_yes_save_one_request(desk, contacts):
     assert (request.matter, request.created_at) == ("kredyt na Mazdę 6", NOW)
 
 
-@pytest.mark.parametrize("text", ["Tak", "Przekaż.", "Tak, o kontakt.", "Zgadza się, dziękuję"])
+@pytest.mark.parametrize(
+    "text",
+    ["Tak", "Przekaż.", "Tak, o kontakt.", "Zgadza się, dziękuję", "Tak, dane się zgadzają."],
+)
 def test_clear_consent(text):
     assert CONSENT.is_yes(text)
 
@@ -152,7 +157,7 @@ def test_correction_needs_a_new_consent(desk, contacts):
     ("change", "problem"),
     [
         ({"phone": "500 100"}, "cyfr"),
-        ({"name": ""}, "imi"),
+        ({"name": "brak"}, "imi"),
         ({"matter": " "}, "sprawę"),
         ({"matter": "x" * 121}, "sprawę"),
         ({"matter": "telefon 500 100 200"}, "bez numeru"),
@@ -308,4 +313,70 @@ def test_invented_data_is_asked_for(desk, contacts, words, answer):
     assert desk.check(**{**DETAILS, "client_words": words}, said_before=0) == answer
     assert desk.view is None
     desk.save([agent(SUMMARY), client("Tak")])
+    assert contacts.requests == {}
+
+
+NO_DISCOUNT = "Nie mogę zmienić ceny auta, ale czy przekazać pracownikowi salonu prośbę o kontakt?"
+
+
+@pytest.mark.parametrize(
+    "offer",
+    [
+        *(OFFER, NEW_OFFER, NO_DISCOUNT, f"Nie znam rat. {OFFER}"),
+        "Tego nie wiem. Czy zapisać prośbę o kontakt z pracownikiem salonu?",
+    ],
+)
+@pytest.mark.parametrize("answer", ["Tak, bardzo proszę.", "Tak", "Dobrze.", "No jasne, poproszę."])
+def test_agreement_to_contact_needs_client_data(offer, answer):
+    assert agrees_to_contact([client("Chcę raty"), agent(offer), client(answer)])
+
+
+@pytest.mark.parametrize(
+    ("offer", "answer"),
+    [
+        (OFFER, "Nie, dziękuję."),
+        (OFFER, "Tak, ale najpierw pokaż inne auta."),
+        (OFFER, "To proszę zapisać, że cena jest z rabatem."),
+        (OFFER, "Tak, a kiedy zadzwonią?"),
+        (OFFER, "Dobrze?"),
+        (OFFER, "Tak, Anna, 601 234 045."),
+        (OFFER, "Szukam Mazdy."),
+        # Tu „tak” znaczy coś innego.
+        (CONSENT.question, "Tak"),
+        ("Czy umówić jazdę próbną?", "Tak"),
+        ("Czy zapisać tę jazdę?", "Tak"),
+        ("Czy przekazać pracownikowi prośbę, czy pokazać inne auta?", "Tak"),
+        ("Czy przekazać prośbę pracownikowi albo pokazać inne auta?", "Tak"),
+        ("Czy przekazać pracownikowi", "Tak"),
+        (f"{OFFER} Mogę też pokazać auta.", "Tak"),
+    ],
+)
+def test_other_answers_are_left_to_the_model(offer, answer):
+    assert not agrees_to_contact([client("Chcę raty"), agent(offer), client(answer)])
+
+
+@pytest.mark.parametrize("earlier", ["Mam na imię Anna.", "601 234 045", "Nazywam się Jan."])
+def test_data_given_earlier_is_not_asked_for_again(earlier):
+    assert not agrees_to_contact([client(earlier), agent(OFFER), client("Tak")])
+
+
+def test_agreement_needs_the_offer_just_before():
+    assert not agrees_to_contact([])
+    assert not agrees_to_contact([client("Tak")])
+    assert not agrees_to_contact([agent(OFFER)])
+    assert not agrees_to_contact([agent(OFFER), client("Tak"), client("Tak")])
+
+
+@pytest.mark.parametrize(
+    ("name", "phone"),
+    [("", ""), ("Klient", "999999999"), ("klient", "brak"), ("Kamil", "500 600 700"), (" ", "-")],
+)
+def test_empty_or_invented_data_becomes_a_question(name, phone):
+    contacts = MemoryContacts()
+    desk = ContactDesk(contacts, lambda: NOW)
+    words = ["Chcę raty", "Tak, bardzo proszę."]
+
+    assert desk.check(name, phone, "raty", 0, words) == {SAY: DATA_QUESTION}
+    assert desk.view is None
+    desk.save([agent(DATA_QUESTION), client("Tak")])
     assert contacts.requests == {}

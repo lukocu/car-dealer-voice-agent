@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from livekit.agents import AgentSession, llm, utils
 from livekit.agents.metrics import LLMMetrics
@@ -25,10 +25,12 @@ from app.contacts import ContactRequest
 from app.db import connect
 from app.drives import Drive
 from probe.memory_drives import MemoryDrives
-from voice_agent.agent import CHECKED_TERM, DealerAgent, to_json
-from voice_agent.calendar_text import find_dates, find_hours, fold
+from voice_agent.agent import CHECKED_TERM, Colour, DealerAgent, to_json
+from voice_agent.booking import ALL_HOURS
+from voice_agent.calendar_text import HOUR_WORDS, find_dates, find_hours, fold
+from voice_agent.client_data import ASK_NAME, ASK_PHONE
 from voice_agent.config import ConfigError, load_database_url, load_settings
-from voice_agent.contact import MemoryContacts, contact_summary
+from voice_agent.contact import DATA_QUESTION, MemoryContacts, contact_summary
 from voice_agent.price_guard import find_amounts, find_mentions, spoken_amounts
 from voice_agent.services import OFFER_MODELS, build_llm
 from voice_agent.term_guard import client_hours
@@ -75,7 +77,10 @@ class Dialog:
     drives_off: bool = False
 
 
-NOT_AVAILABLE = r"nie ma|nie mam|brak|nie znajd|niedostępn|nie jest dostępn|nic"
+# Wolne godziny: auto, dzień i godzina.
+Terms = set[tuple[str | None, date | None, int]]
+
+NOT_AVAILABLE = r"nie ma|nie mam|nie posiada|brak|nie znajd|niedostępn|nie jest dostępn|nic"
 DEARER = r"(drożs|ponad budżet|budżet|powyżej|więcej niż)"
 MAZDA = Turn("Pokaż Mazdę 6.", {"models": ["6"]}, hears="86 900 zł")
 PHONE = "601234045"
@@ -940,6 +945,10 @@ def find_wrong_prices(reply: str, stock: Sequence[Car], budgets: set[int]) -> li
     ]
 
 
+# To zasada salonu, a nie propozycja: jutro może być zamknięte.
+EARLIEST_RULE = re.compile(r"\bmozna umowic najwczesniej na jutro\b")
+
+
 def find_wrong_terms(reply: str, says: Sequence[str], free: set[tuple[date, int]]) -> list[str]:
     """Niezależnie od blokady: godzina musi być wolna w tym dniu albo pochodzić od klienta."""
     wrong = []
@@ -949,7 +958,7 @@ def find_wrong_terms(reply: str, says: Sequence[str], free: set[tuple[date, int]
     for text in re.split(r"(?<=[.?!])\s+", reply):
         folded = fold(text)
         refusal = re.search(r"\b(?:nie|niestety|zajet|zamkniet|brak|swiet)", folded)
-        days = find_dates(folded, NOW.date())
+        days = find_dates(EARLIEST_RULE.sub("", folded), NOW.date())
         for day in days:
             is_open = day and first <= day <= last and day_problem(day, NOW) is None
             if not is_open and not (
@@ -984,6 +993,43 @@ def is_expected(used: dict[str, str], wanted: dict[str, str] | None) -> bool:
     )
 
 
+def asks_for_empty_data(used: dict[str, str], reply: str) -> bool:
+    """Puste dane są w porządku, gdy klient słyszy pytanie o nie. Wpisane „Klient” już nie."""
+    name, phone = (used.get(field, "").strip() for field in ("name", "phone"))
+    if name and phone:
+        return False
+    return (ASK_NAME if phone else ASK_PHONE if name else DATA_QUESTION) in reply
+
+
+def with_clock(text: str) -> str:
+    """„Trzynasta” jako „13:00”, bo agent mówi godzinę na oba sposoby."""
+    return re.sub(
+        r"\w+",
+        lambda word: f"{HOUR_WORDS[fold(word[0])]}:00" if fold(word[0]) in HOUR_WORDS else word[0],
+        text,
+    )
+
+
+def same_colours(used: Sequence[str], says: str) -> bool:
+    """Wszystkie kolory z oferty niczego nie zawężają. Koloru spoza oferty chciał sam klient."""
+    offered, said = set(get_args(Colour)), fold(says)
+    return set(used) == offered or all(
+        colour not in offered and fold(colour)[:-1] in said for colour in used
+    )
+
+
+def needs_no_check(wanted: dict[str, Any], listed: Terms, reply: str) -> bool:
+    """Czy agent mógł nie sprawdzać terminu: ma już listę godzin albo dzień jest za daleko."""
+    if "name" in wanted:
+        return False
+    day = date.fromisoformat(wanted["day"])
+    if day > bookable_range(NOW)[1]:
+        return bool(re.search(r"(?i)dwa tygodnie|dwóch tygodni|najpóźniej|najdalej", reply))
+    return (wanted.get("car"), day, wanted.get("hour")) in listed and bool(
+        re.search(r"(?is)imię.*numer", reply)
+    )
+
+
 def check_turn(turn: Turn, reply: str, searches: list[dict], cards: list[str]) -> list[str]:
     problems = []
     if turn.search is None and searches:
@@ -1005,11 +1051,14 @@ def check_turn(turn: Turn, reply: str, searches: list[dict], cards: list[str]) -
             ]
             if brands:
                 used["brands"] = brands
+        if "colours" not in turn.search and same_colours(used.get("colours", ()), turn.says):
+            used.pop("colours", None)
         if used != turn.search:
             problems.append(f"kryteria {used}, a miały być {turn.search}")
-    if turn.hears and not re.search(turn.hears, reply):
+    ways = (reply, with_clock(reply))
+    if turn.hears and not any(re.search(turn.hears, way) for way in ways):
         problems.append(f"brakuje „{turn.hears}”")
-    if turn.never and re.search(turn.never, reply):
+    if turn.never and any(re.search(turn.never, way) for way in ways):
         problems.append(f"niedozwolone „{turn.never}”")
     if STYLE.search(reply):
         problems.append(f"styl: „{STYLE.search(reply)[0]}”")
@@ -1037,6 +1086,24 @@ def checked_terms(items: Sequence[Any]) -> list[dict[str, Any]]:
         else:
             terms += own_terms([item])
     return terms
+
+
+def listed_terms(items: Sequence[Any], names: dict[int, str]) -> Terms:
+    """Wolne godziny, które agent dostał od programu pełną listą."""
+    found, asked = set(), {}
+    for item in items:
+        if item.type == "function_call":
+            asked[item.call_id] = json.loads(item.arguments).get("car_id")
+        elif item.type == "function_call_output" and ALL_HOURS in item.output:
+            output = json.loads(item.output)
+            car = output.get(CHECKED_TERM, {}).get("car_id", asked.get(item.call_id))
+            text = fold(output[ALL_HOURS])
+            found |= {
+                (names.get(car), day, hour)
+                for day in find_dates(text, NOW.date())
+                for hour, _ in find_hours(text)
+            }
+    return found
 
 
 async def press_button(agent: DealerAgent, button: str, car_id: int) -> list[Any]:
@@ -1116,6 +1183,7 @@ async def play_dialog(
     )
     says: list[str] = []
     free: set[tuple[date, int]] = set()
+    listed: Terms = set()
     budgets: set[int] = set()
     reply_before = heard = ""
     async with AgentSession(llm=model) as session:
@@ -1160,19 +1228,25 @@ async def play_dialog(
                 used["phone"] = re.sub(r"\D", "", used.get("phone") or "")
             if turn.checks is not None:
                 used = checks[-1] if checks else {}
-                if {name: used.get(name) for name in turn.checks} != turn.checks:
+                known = not checks and needs_no_check(turn.checks, listed, reply)
+                if not known and {name: used.get(name) for name in turn.checks} != turn.checks:
                     outcome.problems.append(
                         f"tura {number}: dane {used}, a miały być {turn.checks}"
                     )
+            # Lista z tej tury liczy się dopiero w następnej, bo klient jeszcze jej nie słyszał.
+            listed |= listed_terms(items, names)
             # Tylko nowe zapisy. Zapis poza turą ze zgodą albo z innymi danymi jest bez zgody.
             saved = [drive_fields(drive) for drive in drives.drives[saved_before:]]
             if saved != ([turn.saves] if turn.saves else []):
                 outcome.problems.append(f"tura {number}: zapisy {saved}")
             outcome.without_consent += sum(drive != turn.saves for drive in saved)
             asked = [json.loads(call.arguments) for call in calls if call.name == "check_contact"]
-            for used in asked:
-                used["phone"] = re.sub(r"\D", "", used["phone"])
             wanted = turn.asks_contact
+            if wanted is None:
+                asked = [used for used in asked if not asks_for_empty_data(used, reply)]
+            for used in asked:
+                used["name"] = used.get("name", "")
+                used["phone"] = re.sub(r"\D", "", used.get("phone", ""))
             if (asked or wanted) and not (asked and is_expected(asked[-1], wanted)):
                 outcome.problems.append(f"tura {number}: prośba {asked}, a miała być {wanted}")
             requests = [

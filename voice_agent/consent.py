@@ -37,7 +37,7 @@ SHORT_YES_PHRASE = "jak najbardziej"
 WITH_YES = frozenset(
     "no a i to jest sa sie jak najbardziej wszystko wszystkie dane prosze poprosze bardzo dziekuje "
     "dziekujemy dzieki super swietnie dobrze dobra ok okej okay okey mhm aha eee yyy hmm juz mozna "
-    "moze byc pewnie w porzadku te ta ja pasuje teraz pan pani".split()
+    "moze byc pewnie w porzadku te ten ta taki ja pasuje zgadzaja teraz pan pani".split()
 )
 
 

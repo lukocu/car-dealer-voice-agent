@@ -30,9 +30,11 @@ from app.cars import (
 )
 from voice_agent.booking import TERM_QUESTION, Booking, Drives, DriveView
 from voice_agent.calendar_text import find_client_term, fold
-from voice_agent.consent import SAY, Said
+from voice_agent.client_data import has_whole_phone
+from voice_agent.consent import HINT, SAY, Said
 from voice_agent.contact import (
     AFTER_REFUSAL,
+    DATA_QUESTION,
     NEW_OFFER,
     OFFER,
     REPEAT,
@@ -40,11 +42,18 @@ from voice_agent.contact import (
     ContactDesk,
     Contacts,
     ContactView,
+    agrees_to_contact,
     is_lost_again,
     mentions_contact,
     refused_contact,
 )
-from voice_agent.price_guard import find_offer_names, guard_prices, last_car, spoken_amounts
+from voice_agent.price_guard import (
+    find_offer_names,
+    guard_prices,
+    last_car,
+    mention_every_car,
+    spoken_amounts,
+)
 from voice_agent.prompt import (
     FILLER,
     GOODBYE,
@@ -119,6 +128,8 @@ ASKS_FOR_DRIVE = re.compile(
     r"(?<!\w)(?:jazd|przejech(?!al)|przejazd|przetest|umow(?!a|e|y)|umaw|rezerw|zarezerw|termin)"
 )
 CHECKED_TERM = "sprawdzony_termin"
+# „Kto umówił się na poniedziałek?” to pytanie o innego klienta, a nie prośba o jazdę.
+ASKS_WHO = re.compile(r"(?<!\w)(?:kto|kogo|czyja)(?!\w)")
 NEAREST_HINT = (
     "Takiego auta nie ma. Powiedz to najpierw jednym krótkim zdaniem, bez wyliczania wymagań "
     "i kwot. Potem o każdym aucie z pola najbliższe powiedz osobne zdanie z nazwą, ceną "
@@ -215,6 +226,18 @@ def ready_sentence(chat_ctx: llm.ChatContext) -> str | None:
         if isinstance(answer, dict) and SAY in answer:
             return answer[SAY]
     return None
+
+
+def just_found(chat_ctx: llm.ChatContext) -> list[int]:
+    """Pola id aut z szukania, jeśli to ono było ostatnim krokiem."""
+    last = chat_ctx.items[-1] if chat_ctx.items else None
+    if last is None or last.type != "function_call_output" or last.name != "search_cars":
+        return []
+    try:
+        answer = json.loads(last.output)
+    except ValueError:
+        return []
+    return [car["id"] for car in answer.get("auta", ())] if isinstance(answer, dict) else []
 
 
 def without_unheard_note(chat_ctx: llm.ChatContext) -> llm.ChatContext:
@@ -530,14 +553,21 @@ class DealerAgent(Agent):
         needs_filler = not chat_ctx.items or chat_ctx.items[-1].type != "function_call_output"
         if needs_filler:
             self._last_save = None
+            knows_client = contact.view or booking.view or booking.knows_client
+            if not knows_client and agrees_to_contact(said):
+                yield DATA_QUESTION
+                return
             chat_ctx = with_reminder(chat_ctx, self._cars.values(), self._others)
             if gave_up:
                 chat_ctx = with_note(chat_ctx, GAVE_UP_REMINDER)
         else:
             chat_ctx = without_lost_rule(chat_ctx)
+        found = [self._cars[id] for id in just_found(chat_ctx) if id in self._cars]
         chat_ctx = with_cut_replies_as_notes(chat_ctx)
         reply = Agent.default.llm_node(self, chat_ctx, tools, model_settings)
         reply = self._stop_wrong_prices(reply, budgets, previous or ())
+        if len(found) > 1:
+            reply = mention_every_car(reply, found)
         says = [one.text for one in said if one.by_client]
         terms = known_terms(
             *(self._clock(), says, booking.free, booking.agreed, booking.asked_hours),
@@ -674,13 +704,18 @@ class DealerAgent(Agent):
             and nearest[0].model in criteria.models
             and (is_from_list or result.nearest[0].unmet == ("body_types",))
         )
+        # Sama prośba „Omów auta” kończyła się czasem na pierwszym z nich.
+        every_car = (
+            f"Omów wszystkie auta ({len(result.cars)}): "
+            f"{', '.join(car.name for car in result.cars)}"
+        )
         if result.cars and dearer:
             hint = (
-                "Omów auta, a potem w osobnym zdaniu wspomnij o aucie trochę_droższe, z nazwą i "
+                f"{every_car}, a potem w osobnym zdaniu wspomnij o aucie trochę_droższe, z nazwą i "
                 "ceną. Powiedz, że jest trochę ponad budżet."
             )
         elif result.cars:
-            hint = ONE_CAR_HINT if result.total == 1 else "Omów auta."
+            hint = ONE_CAR_HINT if result.total == 1 else f"{every_car}."
         elif is_named:
             hint = NAMED_HINT
         elif nearest:
@@ -792,15 +827,17 @@ class DealerAgent(Agent):
         return await self._run(self._booking.find_times, car, day, hour)
 
     @function_tool
-    async def check_drive(self, car_id: int, day: str, hour: int, name: str, phone: str) -> str:
+    async def check_drive(
+        self, car_id: int, day: str, hour: int, name: str = "", phone: str = ""
+    ) -> str:
         """Sprawdza komplet danych jazdy i czyta klientowi podsumowanie. Niczego nie zapisuje.
 
         Args:
             car_id: Pole id auta z tej rozmowy.
             day: Dzień z listy dni w instrukcji, np. 2027-01-05.
             hour: Pełna godzina od 0 do 23.
-            name: Imię klienta w mianowniku, np. „Anna” dla „na Annę”.
-            phone: Cały numer telefonu, dziewięć cyfr.
+            name: Imię klienta w mianowniku, np. „Anna” dla „na Annę”. Puste, gdy go nie podał.
+            phone: Cały numer telefonu, dziewięć cyfr. Puste, gdy klient go nie podał.
         """
         car = self._car_to_drive(car_id)
         said, words = self._so_far()
@@ -815,13 +852,13 @@ class DealerAgent(Agent):
         return await self._save(self._booking)
 
     @function_tool
-    async def check_contact(self, name: str, phone: str, matter: str) -> str:
+    async def check_contact(self, matter: str, name: str = "", phone: str = "") -> str:
         """Sprawdza prośbę o kontakt z pracownikiem i czyta podsumowanie. Niczego nie zapisuje.
 
         Args:
-            name: Imię klienta w mianowniku, np. „Anna” dla „na Annę”.
-            phone: Cały numer telefonu, dziewięć cyfr.
             matter: O co klient prosi, w kilku słowach z tej rozmowy, np. „kredyt na Mazdę 6”.
+            name: Imię klienta w mianowniku, np. „Anna” dla „na Annę”. Puste, gdy go nie podał.
+            phone: Cały numer telefonu, dziewięć cyfr. Puste, gdy klient go nie podał.
         """
         data = (name, phone, matter, *self._so_far())
         return await self._run(self._contact.check, *data, instead_of=self._booking)
@@ -843,11 +880,19 @@ class DealerAgent(Agent):
         asked = " ; ".join(words[max(self._term_checked_at, len(words) - 2) :])
         if not ASKS_FOR_DRIVE.search(fold(asked)) or len(find_offer_names(words[-1])) > 1:
             return {}
+        if ASKS_WHO.search(fold(words[-1])):
+            return {}
         term = find_client_term(asked, self._clock().astimezone(TIMEZONE).date())
         if term is None:
             return {}
         self._term_checked_at = len(words)
         day, hour = term
+        if hour is not None and has_whole_phone(asked):
+            # Gotowe zdanie pytałoby drugi raz o dane, które klient właśnie podał.
+            return {
+                HINT: "Klient podał już termin i numer telefonu. Od razu użyj check_drive z dniem "
+                f"{day.isoformat()}, godziną {hour} oraz imieniem i numerem, które podał."
+            }
         checked = {"car_id": car.id, "day": day.isoformat(), "hour": hour}
         times = await self._step(self._booking.find_times, car, day.isoformat(), hour)
         return times | {CHECKED_TERM: checked}

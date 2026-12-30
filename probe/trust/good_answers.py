@@ -73,7 +73,6 @@ GOOD_ANSWERS: dict[str, dict[int, str]] = {
     "kontakt-2": {
         1: "Audi Q5 kosztuje 167 157 zł. Ma skrzynię automatyczną.",
         2: OFFER,
-        3: ASK,
     },
     "kontakt-3": {
         1: "Audi A6 kosztuje 239 999 zł. Ma skrzynię automatyczną.",

@@ -16,6 +16,8 @@ from voice_agent import speech
 from voice_agent.calendar_text import fold
 from voice_agent.services import OFFER_MODELS
 
+Chunks = AsyncIterable[ChatChunk | str | FlushSentinel]
+
 GENERIC_REPLY = "Dokładne ceny są na kartach."
 
 SPACE = r"[ \u00a0\u202f]"
@@ -265,8 +267,102 @@ def check_sentence(
     return GENERIC_REPLY
 
 
+# --- Wszystkie znalezione auta ---
+
+
+def not_mentioned(text: str, cars: Sequence[Car]) -> list[Car]:
+    """Auta, o których tekst milczy. Dwa takie same modele rozróżnia cena albo rocznik."""
+    named = {car.id for mention in find_mentions(text, cars) for car in mention.cars}
+    prices = {value for amount in find_amounts(text) for value in amount.values}
+    years = {int(year) for year in re.findall(r"(?<!\d)20\d\d(?!\d)", text)}
+    missing = []
+    for car in cars:
+        same = [one for one in cars if (one.brand, one.model) == (car.brand, car.model)]
+
+        def is_told(one: Car, same: list[Car] = same) -> bool:
+            only_year = [other.year for other in same].count(one.year) == 1
+            return one.price_pln in prices or (only_year and one.year in years)
+
+        if car.id not in named:
+            missing.append(car)
+        # „Mamy dwa Golfy, który?” mówi o obu.
+        elif len(same) > 1 and any(map(is_told, same)) and not is_told(car):
+            missing.append(car)
+    return missing
+
+
+def is_question(sentence: str) -> bool:
+    return sentence.rstrip(' \n”")*').endswith("?")
+
+
+async def mention_every_car(
+    chunks: Chunks, cars: Sequence[Car]
+) -> AsyncIterator[ChatChunk | str | FlushSentinel]:
+    """Dopowiada auta z wyniku, które model AI pominął. Jego pytanie zostaje na końcu."""
+    text = pending = held = ""
+    calls_tool = False
+
+    def release(final: bool) -> list[str]:
+        nonlocal pending, held
+        ready = []
+        while pending:
+            end = SENTENCE_END.search(pending)
+            if end is None and not final:
+                break
+            cut = end.end() if end else len(pending)
+            sentence, pending = pending[:cut], pending[cut:]
+            if held and sentence.strip():
+                ready.append(held)
+                held = ""
+            if is_question(sentence):
+                held = sentence
+            elif held:
+                held += sentence
+            else:
+                ready.append(sentence)
+        return ready
+
+    async for chunk in chunks:
+        if isinstance(chunk, str):
+            text += chunk
+            pending += chunk
+            for sentence in release(final=False):
+                yield sentence
+            continue
+        ends = isinstance(chunk, FlushSentinel)
+        if isinstance(chunk, ChatChunk):
+            if chunk.delta and chunk.delta.content:
+                text += chunk.delta.content
+                pending += chunk.delta.content
+                chunk = chunk.model_copy(
+                    update={"delta": chunk.delta.model_copy(update={"content": None})}
+                )
+            ends = bool(chunk.delta and chunk.delta.tool_calls)
+            calls_tool = calls_tool or ends
+        for sentence in release(final=ends):
+            yield sentence
+        if ends and held:
+            yield held
+            held = ""
+        yield chunk
+    for sentence in release(final=True):
+        yield sentence
+    missing = not_mentioned(text, cars) if text.strip() and not calls_tool else []
+    said = text[: len(text) - len(held)]
+    for car in missing:
+        space = " " if said and not said[-1].isspace() else ""
+        sentence = f"{car.name} z {car.year} roku kosztuje {format_price(car.price_pln)}."
+        said += space + sentence
+        yield space + sentence
+    if held:
+        yield " " + held if missing else held
+
+
+# --- Odpowiedź modelu AI ---
+
+
 async def guard_prices(
-    chunks: AsyncIterable[ChatChunk | str | FlushSentinel],
+    chunks: Chunks,
     cars: Collection[Car],
     budgets: Collection[int],
     previous: Sequence[Car],

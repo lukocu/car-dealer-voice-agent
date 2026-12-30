@@ -1,13 +1,16 @@
-"""Prowadzi rozmowy w czterech wariantach i od razu zapisuje każdy wynik na dysku.
+"""Prowadzi rozmowy z modelem AI i od razu zapisuje każdy wynik na dysku.
 
-Mała próba na starych rozmowach: uv run python -m probe.trust.run proba
-Pełny test, tylko po zamrożeniu: uv run python -m probe.trust.run test
+uv run python -m probe.trust.run proba    kilka starych rozmów w czterech wariantach
+uv run python -m probe.trust.run test     pierwszy test, tylko po zamrożeniu
+uv run python -m probe.trust.run znane    obecny agent na rozmowach z pierwszego testu
+uv run python -m probe.trust.run test-2   drugi test, tylko po zamrożeniu
 
-Oba polecenia kosztują. Wyniki i licznik wydatków są w `probe-results/trust/`, poza repozytorium.
+Każde polecenie kosztuje. Wyniki i licznik wydatków są w `probe-results/trust/`, poza repozytorium.
 """
 
 import argparse
 import asyncio
+import json
 import sys
 from collections import defaultdict
 from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
@@ -39,8 +42,23 @@ from probe.trust.budget import (
     read_rows,
 )
 from probe.trust.dialogs import TRUST_DIALOGS
-from probe.trust.freeze import NotFrozen, require_frozen
-from probe.trust.rules import DIALOG_LIMIT_S, MOST_RETRIES, REPEATS, is_service_failure
+from probe.trust.freeze import (
+    FIRST,
+    SECOND,
+    NotFrozen,
+    digest,
+    make_manifest,
+    require_frozen,
+)
+from probe.trust.rules import (
+    DIALOG_LIMIT_S,
+    MOST_RETRIES,
+    REPEATS,
+    is_correct,
+    is_service_failure,
+    severe_errors,
+)
+from probe.trust.second.dialogs import SECOND_DIALOGS
 from probe.trust.variants import VARIANTS, Variant
 from voice_agent.config import PROJECT_ROOT, ConfigError, load_database_url, load_settings
 from voice_agent.services import build_llm
@@ -61,6 +79,25 @@ PILOT_DIALOGS = (
 )
 
 Key = tuple[str, str, int]
+
+
+@dataclass(frozen=True)
+class Plan:
+    """Jedno polecenie: które rozmowy, ile razy, w jakich wariantach i do jakiej kwoty."""
+
+    dialogs: Sequence[Dialog]
+    repeats: int = REPEATS
+    variants: Sequence[Variant] = VARIANTS
+    limit: float = LIMIT_USD
+
+
+PLANS = {
+    "proba": Plan([one for one in DIALOGS if one.name in PILOT_DIALOGS], 1, limit=PILOT_LIMIT_USD),
+    "test": Plan(TRUST_DIALOGS),
+    # Szuka pogorszeń przed zamrożeniem. Świeżych rozmów model nie może jeszcze zobaczyć.
+    "znane": Plan(TRUST_DIALOGS, 2, SECOND.variants),
+    "test-2": Plan(SECOND_DIALOGS, REPEATS, SECOND.variants),
+}
 
 
 @dataclass(frozen=True)
@@ -188,27 +225,30 @@ def results_file(name: str, dialogs: Sequence[Dialog], stock: Sequence[Car]) -> 
     """Nowe rozmowy ruszają tylko z zamrożonymi zasadami, a ich wyniki nie mieszają się z innymi."""
     if all(dialog in DIALOGS for dialog in dialogs):
         return RESULTS_DIR / f"{name}.jsonl"
-    return RESULTS_DIR / f"{name}-{require_frozen(stock)[:12]}.jsonl"
+    if name == "znane" and all(dialog in (*DIALOGS, *TRUST_DIALOGS) for dialog in dialogs):
+        # Każda wersja agenta ma swój plik, więc próba po poprawce rusza od nowa.
+        version = digest(json.dumps(make_manifest(stock, one=SECOND), sort_keys=True).encode())
+        return RESULTS_DIR / f"{name}-{version[:12]}.jsonl"
+    one = SECOND if any(dialog in SECOND_DIALOGS for dialog in dialogs) else FIRST
+    return RESULTS_DIR / f"{name}-{require_frozen(stock, one=one)[:12]}.jsonl"
 
 
-async def run_variants(
-    name: str,
-    dialogs: Sequence[Dialog],
+async def run_plan(
+    plan: Plan,
+    results: Path,
     models: Mapping[str, llm.LLM],
     stock: Sequence[Car],
     offers: tuple[Offer, Offer],
-    repeats: int = REPEATS,
-    limit: float = LIMIT_USD,
 ) -> bool:
     """`models` ma gotowy model dla każdego wariantu, a `offers` działającą i zepsutą bazę."""
     working, broken = offers
-    results = results_file(name, dialogs, stock)
 
     async def play(job: Job) -> dict:
         offer = broken if job.dialog.database_off else working
         return await run_job(job, models[job.variant.name], stock, offer)
 
-    return await run_all(plan_jobs(dialogs, repeats), results, Budget(LEDGER, limit), play)
+    jobs = plan_jobs(plan.dialogs, plan.repeats, plan.variants)
+    return await run_all(jobs, results, Budget(LEDGER, plan.limit), play)
 
 
 # --- Polecenia ---
@@ -225,32 +265,37 @@ def forecast(rows: Sequence[Mapping], turns: Mapping[str, int]) -> dict[str, flo
     return {name: usd[name] / said[name] * planned for name in usd}
 
 
-async def play_all(pilot: bool) -> bool:
-    settings, url = load_settings(), load_database_url()
+def report_known(rows: Sequence[Mapping]) -> None:
+    """Co poszło źle na znanych rozmowach. To pomoc przy poprawkach, a nie dowód do raportu."""
+    print(f"poprawne: {sum(map(is_correct, rows))}/{len(rows)}")
+    print(f"groźne błędy: {sum(sum(severe_errors(row).values()) for row in rows)}")
+    for row in rows:
+        if not is_correct(row):
+            print(f"  {row['dialog']} ({row['repeat']}): {row['problems']} {severe_errors(row)}")
+
+
+async def play_all(name: str) -> tuple[bool, Path]:
+    plan, settings, url = PLANS[name], load_settings(), load_database_url()
     stock = read_stock(url)
-    dialogs = [dialog for dialog in DIALOGS if dialog.name in PILOT_DIALOGS]
+    results = results_file(name, plan.dialogs, stock)
     async with utils.http_context.open(), AsyncExitStack() as stack:
         models = {
             one.name: await stack.enter_async_context(
                 build_llm(settings, one.model, one.thinking_level)
             )
-            for one in VARIANTS
+            for one in plan.variants
         }
         with Offer(url) as working, Offer(BROKEN_DATABASE) as broken:
-            offers = (working, broken)
-            if pilot:
-                return await run_variants(
-                    "proba", dialogs, models, stock, offers, 1, PILOT_LIMIT_USD
-                )
-            return await run_variants("test", TRUST_DIALOGS, models, stock, offers)
+            return await run_plan(plan, results, models, stock, (working, broken)), results
 
 
 def main(what: str) -> int:
-    pilot = what == "proba"
-    finished = asyncio.run(play_all(pilot))
-    if pilot:
+    finished, results = asyncio.run(play_all(what))
+    if what == "znane":
+        report_known(read_rows(results))
+    if what == "proba":
         turns = {dialog.name: len(dialog.turns) for dialog in DIALOGS}
-        planned = forecast(read_rows(RESULTS_DIR / "proba.jsonl"), turns)
+        planned = forecast(read_rows(results), turns)
         for name, usd in planned.items():
             print(f"{name}: pełny test około {usd:.2f} USD")
         print(f"razem około {sum(planned.values()):.2f} USD")
@@ -262,7 +307,7 @@ def main(what: str) -> int:
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
-    parser.add_argument("what", choices=("proba", "test"))
+    parser.add_argument("what", choices=tuple(PLANS))
     try:
         sys.exit(main(parser.parse_args().what))
     except (ConfigError, NotFrozen) as error:

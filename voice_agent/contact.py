@@ -8,7 +8,7 @@ from typing import Any, ClassVar, Literal, Protocol
 from uuid import UUID, uuid4
 
 from app.contacts import ContactRequest, ContactsUnavailable
-from voice_agent.client_data import ask_for_missing
+from voice_agent.client_data import PHONE_ATTEMPT, ask_for_missing, spoken_digits
 from voice_agent.consent import NUMBER_WORDS, SAY, Answer, Consent, Said, has_number, hint, plain
 from voice_agent.trial_details import parse_name, parse_phone, person_data
 
@@ -50,6 +50,7 @@ NOT_DECLINED = re.compile(
     r"^\W*tak(?!\w)|(?<!\w)(?:(?:czemu|dlaczego) nie|nie (?:wiem|rozumiem|zrozumial\w*|"
     r"slysz\w*|uslyszal\w*|doslyszal\w*|ma (?:problemu|sprawy)|mam nic przeciw\w*))(?!\w)"
 )
+INTRODUCED = re.compile(r"(?<!\w)(?:mam na imie|nazywam sie|z tej strony)(?!\w)")
 PHONE_WORD = re.compile(r"(?<!\w)(?:tel|telefon\w*|numer\w*|nr|komork\w*)(?!\w)")
 
 
@@ -118,6 +119,36 @@ def declines_offer(text: str) -> bool:
 
 def mentions_contact(text: str) -> bool:
     return bool(ABOUT_CONTACT.search(plain(text)))
+
+
+def agrees_to_contact(said: Sequence[Said]) -> bool:
+    """Czy klient zgodził się na propozycję kontaktu, a nie podał jeszcze imienia ani numeru.
+
+    Model AI wpisywał wtedy zmyślone dane, zamiast o nie zapytać, więc pyta program.
+    """
+    if len(said) < 2 or not said[-1].by_client or said[-2].by_client:
+        return False
+    offer, answer = said[-2].text.strip(), said[-1].text
+    question = plain(re.split(r"[.!?…]\s+", offer)[-1])
+    words = question.split()
+    # „Czy przekazać prośbę, czy pokazać inne auta?” to wybór, więc samo „tak” nic nie mówi.
+    is_offer = (
+        offer.endswith("?")
+        and words.count("czy") == 1
+        and {"albo", "lub"}.isdisjoint(words)
+        and any(word in question for word in ("przekaza", "zapisa"))
+        and bool(ABOUT_CONTACT.search(question))
+        and question != plain(CONSENT.question)
+    )
+    if not is_offer or "?" in answer:
+        return False
+    if not (CONSENT.is_yes(answer) or CONSENT.is_short_yes(answer)):
+        return False
+    return not any(
+        len(spoken_digits(one.text)) >= PHONE_ATTEMPT or INTRODUCED.search(plain(one.text))
+        for one in said
+        if one.by_client
+    )
 
 
 def is_lost_again(said: Sequence[Said]) -> bool:

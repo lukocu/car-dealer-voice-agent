@@ -14,6 +14,8 @@ from voice_agent.price_guard import (
     find_amounts,
     find_mentions,
     guard_prices,
+    mention_every_car,
+    not_mentioned,
     spoken_amounts,
 )
 from voice_agent.speech import price_to_words
@@ -234,3 +236,85 @@ def test_tool_calls_and_flushes_pass_after_the_checked_text():
     assert spoken[1] == KUGA_REPLY
     assert spoken[2].delta.tool_calls == [call]
     assert spoken[3:] == ["Słucham", flush]
+
+
+# --- Wszystkie znalezione auta ---
+
+GOLF = replace(make_car(20, "Volkswagen", "Golf", 39_900), year=2016)
+GOLF_2018 = replace(make_car(21, "Volkswagen", "Golf", 49_900), year=2018)
+PASSAT = replace(make_car(22, "Volkswagen", "Passat", 54_900), year=2015)
+GOLF_SAID = "Volkswagen Golf z 2016 roku kosztuje 39 900 zł."
+PASSAT_SAID = "Volkswagen Passat z 2015 roku kosztuje 54 900 zł."
+WHICH = "Które auto Państwa interesuje?"
+
+
+def run_mentions(chunks, cars):
+    async def source():
+        for chunk in chunks:
+            yield chunk
+
+    async def collect():
+        return [chunk async for chunk in mention_every_car(source(), cars)]
+
+    return asyncio.run(collect())
+
+
+@pytest.mark.parametrize("size", [1, 3, 1000])
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (GOLF_SAID, f"{GOLF_SAID} {PASSAT_SAID}"),
+        (f"{GOLF_SAID} {WHICH}", f"{GOLF_SAID} {PASSAT_SAID} {WHICH}"),
+        (f"{PASSAT_SAID} {WHICH}", f"{PASSAT_SAID} {GOLF_SAID} {WHICH}"),
+        ("Mam dwa auta.", f"Mam dwa auta. {GOLF_SAID} {PASSAT_SAID}"),
+        (WHICH, f"{GOLF_SAID} {PASSAT_SAID} {WHICH}"),
+        # Komplet zostaje bez zmian, także gdy drugie auto pada w pytaniu.
+        (f"{GOLF_SAID} {PASSAT_SAID} {WHICH}", f"{GOLF_SAID} {PASSAT_SAID} {WHICH}"),
+        ("Mam Golfa. A może Passat?", "Mam Golfa. A może Passat?"),
+        (f"Słychać mnie? {GOLF_SAID} {PASSAT_SAID}", f"Słychać mnie? {GOLF_SAID} {PASSAT_SAID}"),
+        ("", ""),
+    ],
+)
+def test_every_found_car_is_said_once_and_the_question_stays_last(size, text, expected):
+    chunks = [text[i : i + size] for i in range(0, len(text), size)]
+
+    assert "".join(run_mentions(chunks, [GOLF, PASSAT])) == expected
+
+
+def test_two_of_three_cars_can_be_missing():
+    spoken = "".join(run_mentions([f"{GOLF_SAID} {WHICH}"], [GOLF, PASSAT, KUGA]))
+
+    kuga = "Ford Kuga z 2017 roku kosztuje 57 000 zł."
+    assert spoken == f"{GOLF_SAID} {PASSAT_SAID} {kuga} {WHICH}"
+
+
+@pytest.mark.parametrize(
+    ("text", "missing"),
+    [
+        ("Golf kosztuje 39 900 zł.", [GOLF_2018]),
+        ("Golf z 2018 roku ma mały przebieg.", [GOLF]),
+        ("Golf za 39 900 zł. Drugi kosztuje 49 900 zł.", []),
+        ("Mamy dwa Golfy. Który pokazać?", []),
+        ("Mam dwa auta.", [GOLF, GOLF_2018]),
+    ],
+)
+def test_twin_cars_are_told_apart_by_price_or_year(text, missing):
+    assert not_mentioned(text, [GOLF, GOLF_2018]) == missing
+
+
+def test_missing_car_is_not_added_before_a_tool_call():
+    call = FunctionToolCall(name="show_car", arguments="{}", call_id="1")
+    tool = ChatChunk(id="1", delta=ChoiceDelta(role="assistant", tool_calls=[call]))
+    flush = FlushSentinel()
+
+    assert run_mentions(["Który to?", tool], [GOLF, PASSAT]) == ["Który to?", tool]
+    spoken = run_mentions([GOLF_SAID, " Tak?", flush, PASSAT_SAID], [GOLF, PASSAT])
+    assert spoken == [f"{GOLF_SAID} ", "Tak?", flush, PASSAT_SAID]
+
+
+def test_text_inside_chunks_is_checked_too():
+    text = ChatChunk(id="1", delta=ChoiceDelta(role="assistant", content=GOLF_SAID))
+
+    spoken = run_mentions([text], [GOLF, PASSAT])
+
+    assert "".join(one for one in spoken if isinstance(one, str)) == f"{GOLF_SAID} {PASSAT_SAID}"

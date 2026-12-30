@@ -110,8 +110,10 @@ def test_charts_have_a_description_with_every_value(results):
 
 def test_published_files_have_no_private_data():
     names = ["README.md", "results.json", "review.json", "zasady.md", "manifest.json"]
-    for path in [*(FOLDER / name for name in names), *FOLDER.glob("*.svg")]:
+    # Razem z folderem drugiego testu.
+    files = [path for path in FOLDER.rglob("*") if path.is_file()]
+    assert {*names, "runda-2/zasady.md"} <= {path.relative_to(FOLDER).as_posix() for path in files}
+    for path in files:
         text = path.read_text(encoding="utf-8")
         assert not re.search(r"@|projects/|\d{3} \d{3} \d{3}|\b\d{9}\b|BEGIN|AIza", text), path.name
-    published = {path.suffix for path in FOLDER.iterdir()}
-    assert published <= {".md", ".json", ".svg"}
+    assert {path.suffix for path in files} <= {".md", ".json", ".svg"}

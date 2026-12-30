@@ -78,7 +78,9 @@ def test_summary_has_all_details_and_clear_yes_saves(booking, drives, cars):
 @pytest.mark.parametrize(
     "text",
     ["Tak", "Tak, zgadza się.", "Potwierdzam!", "No tak, jak najbardziej", "Dokładnie, dziękuję",
-     "Tak, proszę zapisać.", "Tak, teraz się zgadza."],
+     "Tak, proszę zapisać.", "Tak, teraz się zgadza.", "Tak, dane się zgadzają.",
+     "Tak, zapisujcie tę jazdę.", "Tak, taki termin pasuje.", "Proszę zapisać ten termin.",
+     "Tak, zapiszcie jazdę."],
 )  # fmt: skip
 def test_clear_consent(text):
     assert CONSENT.is_yes(text)

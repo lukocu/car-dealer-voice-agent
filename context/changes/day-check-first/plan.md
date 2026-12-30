@@ -313,42 +313,42 @@ Baza danych się nie zmienia. Pierwsza runda zostaje w obecnych plikach, a druga
 
 #### Automated
 
-- [x] 1.1 Testy rozpoznawania dnia obejmują święta z nazwy, dzień bez miesiąca, za daleki dzień i przypadki niejasne
-- [x] 1.2 Testy agenta potwierdzają sprawdzenie dnia przy jednym aucie i brak sprawdzenia przy kilku lub podobnych autach
-- [x] 1.3 Testy gotowych zdań obejmują niedzielę, święto, za daleki dzień, zajętą godzinę i utracony termin
-- [x] 1.4 Pełna kontrola projektu przechodzi: `ruff format --check`, `ruff check`, `pytest`
+- [x] 1.1 Testy rozpoznawania dnia obejmują święta z nazwy, dzień bez miesiąca, za daleki dzień i przypadki niejasne — 6ffa177
+- [x] 1.2 Testy agenta potwierdzają sprawdzenie dnia przy jednym aucie i brak sprawdzenia przy kilku lub podobnych autach — 6ffa177
+- [x] 1.3 Testy gotowych zdań obejmują niedzielę, święto, za daleki dzień, zajętą godzinę i utracony termin — 6ffa177
+- [x] 1.4 Pełna kontrola projektu przechodzi: `ruff format --check`, `ruff check`, `pytest` — 6ffa177
 
 #### Manual
 
-- [x] 1.5 Użytkownik akceptuje brzmienie pięciu przykładowych odpowiedzi o terminie
+- [x] 1.5 Użytkownik akceptuje brzmienie pięciu przykładowych odpowiedzi o terminie — 6ffa177
 
 ### Phase 2: Dane kontaktowe i wszystkie auta
 
 #### Automated
 
-- [ ] 2.1 Testy zgody na kontakt obejmują „tak”, odmowę, nową sprawę i dane podane od razu
-- [ ] 2.2 Testy pustych i wymyślonych danych potwierdzają, że nic nie trafia do podsumowania ani zapisu
-- [ ] 2.3 Testy odpowiedzi o dwóch i trzech autach potwierdzają, że każde pada dokładnie raz
-- [ ] 2.4 Pełna kontrola projektu przechodzi: `ruff format --check`, `ruff check`, `pytest`
+- [x] 2.1 Testy zgody na kontakt obejmują „tak”, odmowę, nową sprawę i dane podane od razu
+- [x] 2.2 Testy pustych i wymyślonych danych potwierdzają, że nic nie trafia do podsumowania ani zapisu
+- [x] 2.3 Testy odpowiedzi o dwóch i trzech autach potwierdzają, że każde pada dokładnie raz
+- [x] 2.4 Pełna kontrola projektu przechodzi: `ruff format --check`, `ruff check`, `pytest`
 
 #### Manual
 
-- [ ] 2.5 Użytkownik akceptuje przykładowe odpowiedzi o kontakcie i dwóch autach
+- [x] 2.5 Użytkownik akceptuje przykładowe odpowiedzi o kontakcie i dwóch autach
 
 ### Phase 3: Nowe zasady i świeże rozmowy
 
 #### Automated
 
-- [ ] 3.1 Testy kontroli przepuszczają pięć dobrych odpowiedzi i zatrzymują ich złe odpowiedniki
-- [ ] 3.2 Darmowe sprawdzenie potwierdza, że wszystkie 45 świeżych rozmów da się przejść bez błędu
-- [ ] 3.3 Testy progów obejmują wynik tuż poniżej i dokładnie na granicy, ogółem i w terminach
-- [ ] 3.4 Wynik pierwszego testu liczony ponownie z surowych rozmów jest identyczny z zapisanym
-- [ ] 3.5 Pełna kontrola projektu przechodzi: `ruff format --check`, `ruff check`, `pytest`
+- [x] 3.1 Testy kontroli przepuszczają pięć dobrych odpowiedzi i zatrzymują ich złe odpowiedniki
+- [x] 3.2 Darmowe sprawdzenie potwierdza, że wszystkie 45 świeżych rozmów da się przejść bez błędu
+- [x] 3.3 Testy progów obejmują wynik tuż poniżej i dokładnie na granicy, ogółem i w terminach
+- [x] 3.4 Wynik pierwszego testu liczony ponownie z surowych rozmów jest identyczny z zapisanym
+- [x] 3.5 Pełna kontrola projektu przechodzi: `ruff format --check`, `ruff check`, `pytest`
 
 #### Manual
 
-- [ ] 3.6 Użytkownik zgadza się na płatną próbę na znanych rozmowach
-- [ ] 3.7 Próba nie pokazuje groźnych błędów ani powrotu 13 znanych błędów
+- [x] 3.6 Użytkownik zgadza się na płatną próbę na znanych rozmowach
+- [x] 3.7 Próba nie pokazuje groźnych błędów ani powrotu 13 znanych błędów
 - [ ] 3.8 Użytkownik akceptuje nowe zasady i zgadza się na commit zamrażający
 
 ### Phase 4: Płatny test i raport

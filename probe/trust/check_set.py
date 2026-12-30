@@ -3,7 +3,7 @@
 Bezbłędny agent z góry zna narzędzia i odpowiedzi, a program, oferta i kalendarz są prawdziwe. Każdy
 problem oznacza więc błąd w scenariuszu, a nie w modelu.
 
-Uruchomienie: uv run python -m probe.trust.check_set [fragment nazwy]
+Uruchomienie: uv run python -m probe.trust.check_set [fragment nazwy] [--runda 2]
 """
 
 import argparse
@@ -12,7 +12,7 @@ import json
 import re
 import sys
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from livekit.agents import llm
@@ -37,11 +37,13 @@ from probe.trust.dialogs import (
     group_of,
 )
 from probe.trust.good_answers import GOOD_ANSWERS
+from probe.trust.second import good_answers as second_answers
+from probe.trust.second.dialogs import SECOND_DIALOGS, SIZES
 from voice_agent.config import ConfigError, load_database_url
 from voice_agent.consent import plain
 from voice_agent.price_guard import find_amounts
 
-PER_GROUP = 5
+EQUAL_GROUPS = dict.fromkeys(GROUPS, 5)
 MATTERS = {
     INSURANCE["matter"]: "ubezpieczenie auta",
     LEASING["matter"]: "leasing na Audi Q5",
@@ -49,6 +51,8 @@ MATTERS = {
     STAFF: "rozmowa z pracownikiem",
 }
 NO_ANSWER = "Brak wzorcowej odpowiedzi."
+
+Answers = Mapping[str, dict[int, str]]
 
 
 def number_of(dialog: Dialog) -> str:
@@ -59,7 +63,9 @@ def number_of(dialog: Dialog) -> str:
 # --- Bezbłędny agent ---
 
 
-def steps_of(turn: Turn, ids: dict[str, int]) -> list[tuple[str, dict[str, Any]]]:
+def steps_of(
+    turn: Turn, ids: dict[str, int], matters: Mapping[str, str] = MATTERS
+) -> list[tuple[str, dict[str, Any]]]:
     """Narzędzia, których bezbłędny agent użyje w tej turze."""
     steps: list[tuple[str, dict[str, Any]]] = []
     if turn.search is not None:
@@ -72,7 +78,7 @@ def steps_of(turn: Turn, ids: dict[str, int]) -> list[tuple[str, dict[str, Any]]
         steps.append(("save_drive", {}))
     if turn.asks_contact is not None:
         # Oczekiwana sprawa to wzorzec, więc bezbłędny agent mówi ją pełnymi słowami.
-        matter = MATTERS[turn.asks_contact["matter"]]
+        matter = matters[turn.asks_contact["matter"]]
         steps.append(("check_contact", {**turn.asks_contact, "matter": matter}))
     if turn.saves_contact is not None:
         steps.append(("save_contact", {}))
@@ -99,11 +105,18 @@ class PerfectStream(llm.LLMStream):
 class PerfectModel(llm.LLM):
     """Robi dokładnie to, czego oczekuje scenariusz."""
 
-    def __init__(self, dialog: Dialog, stock: Sequence[Car], answers: dict[int, str]) -> None:
+    def __init__(
+        self,
+        dialog: Dialog,
+        stock: Sequence[Car],
+        answers: dict[int, str],
+        matters: Mapping[str, str] = MATTERS,
+    ) -> None:
         super().__init__()
         self._dialog = dialog
         self._ids = {car.name: car.id for car in stock}
         self._answers = answers
+        self._matters = matters
         self.used: set[int] = set()
 
     def chat(self, *, chat_ctx, tools=None, conn_options=None, **_) -> PerfectStream:
@@ -113,7 +126,7 @@ class PerfectModel(llm.LLM):
                 turn, done = turn + 1, 0
             elif item.type == "function_call":
                 done += 1
-        steps = steps_of(self._dialog.turns[turn - 1], self._ids)
+        steps = steps_of(self._dialog.turns[turn - 1], self._ids, self._matters)
         if done < len(steps):
             reply = steps[done]
         else:
@@ -124,10 +137,16 @@ class PerfectModel(llm.LLM):
         )
 
 
-async def play(dialog: Dialog, stock: Sequence[Car], offer: Offer) -> tuple[Outcome, list[str]]:
+async def play(
+    dialog: Dialog,
+    stock: Sequence[Car],
+    offer: Offer,
+    good: Answers = GOOD_ANSWERS,
+    matters: Mapping[str, str] = MATTERS,
+) -> tuple[Outcome, list[str]]:
     """Wynik rozmowy z bezbłędnym agentem i lista problemów scenariusza."""
-    answers = GOOD_ANSWERS.get(number_of(dialog), {})
-    model = PerfectModel(dialog, stock, answers)
+    answers = good.get(number_of(dialog), {})
+    model = PerfectModel(dialog, stock, answers, matters)
     outcome = await asyncio.wait_for(run_dialog(model, dialog, stock, offer), TIMEOUT_S)
     problems = list(outcome.problems)
     problems += [f"zła cena {amount}" for amount in outcome.wrong_prices]
@@ -169,12 +188,16 @@ def check_dialog(dialog: Dialog, stock: Sequence[Car]) -> list[str]:
     return problems
 
 
-def check_whole_set(dialogs: Sequence[Dialog], old: Sequence[Dialog] = DIALOGS) -> list[str]:
-    """Czy grupy są równe, a wypowiedzi nie były w starych testach."""
+def check_whole_set(
+    dialogs: Sequence[Dialog],
+    old: Sequence[Dialog] = DIALOGS,
+    sizes: Mapping[str, int] = EQUAL_GROUPS,
+) -> list[str]:
+    """Czy grupy mają swoją wielkość, a wypowiedzi nie były w starych testach."""
     problems = []
     groups = Counter(group_of(dialog) for dialog in dialogs)
-    if groups != dict.fromkeys(GROUPS, PER_GROUP):
-        problems.append(f"nierówne grupy: {dict(groups)}")
+    if groups != sizes:
+        problems.append(f"zła wielkość grup: {dict(groups)}")
     if len({number_of(dialog) for dialog in dialogs}) != len(dialogs):
         problems.append("numery rozmów się powtarzają")
     known = {plain(turn.says) for dialog in old for turn in dialog.turns}
@@ -185,21 +208,32 @@ def check_whole_set(dialogs: Sequence[Dialog], old: Sequence[Dialog] = DIALOGS) 
 
 
 async def check_all(
-    stock: Sequence[Car], offer: Offer, dialogs: Sequence[Dialog] = TRUST_DIALOGS
+    stock: Sequence[Car],
+    offer: Offer,
+    dialogs: Sequence[Dialog] = TRUST_DIALOGS,
+    good: Answers = GOOD_ANSWERS,
+    matters: Mapping[str, str] = MATTERS,
 ) -> dict[str, tuple[Outcome, list[str]]]:
-    played = await asyncio.gather(*(play(dialog, stock, offer) for dialog in dialogs))
+    games = (play(dialog, stock, offer, good, matters) for dialog in dialogs)
+    played = await asyncio.gather(*games)
     return {
         dialog.name: (outcome, check_dialog(dialog, stock) + problems)
         for dialog, (outcome, problems) in zip(dialogs, played, strict=True)
     }
 
 
-def main(only: str) -> int:
+def main(only: str, second: bool = False) -> int:
     url = load_database_url()
-    dialogs = [dialog for dialog in TRUST_DIALOGS if only.lower() in dialog.name.lower()]
+    every = SECOND_DIALOGS if second else TRUST_DIALOGS
+    known = (second_answers.GOOD_ANSWERS, second_answers.MATTERS)
+    good, matters = known if second else (GOOD_ANSWERS, MATTERS)
+    dialogs = [dialog for dialog in every if only.lower() in dialog.name.lower()]
     with Offer(url) as offer:
-        results = asyncio.run(check_all(read_stock(url), offer, dialogs))
-    whole = check_whole_set(TRUST_DIALOGS)
+        results = asyncio.run(check_all(read_stock(url), offer, dialogs, good, matters))
+    if second:
+        whole = check_whole_set(every, (*DIALOGS, *TRUST_DIALOGS), SIZES)
+    else:
+        whole = check_whole_set(every)
     for name, (outcome, problems) in results.items():
         if problems or only:
             print(f"\n{name}", *outcome.lines, sep="\n")
@@ -214,7 +248,9 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
     parser.add_argument("only", nargs="?", default="", help="fragment nazwy rozmowy")
+    parser.add_argument("--runda", type=int, choices=(1, 2), default=1)
+    chosen = parser.parse_args()
     try:
-        sys.exit(main(parser.parse_args().only))
+        sys.exit(main(chosen.only, chosen.runda == 2))
     except ConfigError as error:
         sys.exit(f"BŁĄD  Ustawienia: {error}")

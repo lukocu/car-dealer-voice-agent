@@ -42,7 +42,7 @@ TERM_QUESTION = "Który dzień Państwu pasuje?"
 DATA_QUESTION = "Na jakie imię i jaki numer telefonu zapisać jazdę?"
 CONSENT = Consent(
     question="Czy zapisać tę jazdę?",
-    orders=frozenset(("zapisac", "zapisz", "zapisujemy", "zapisuj")),
+    orders=frozenset(("zapisac", "zapisz", "zapiszcie", "zapisujemy", "zapisuj", "zapisujcie")),
     about=frozenset(("jazde", "jazda", "termin")),
     summary_question="Czy wszystko się zgadza?",
 )
@@ -188,6 +188,11 @@ class Booking:
         """Klient zaczyna od nowa. Wcześniejsze podsumowanie przestaje obowiązywać."""
         self._pending = None
         self._waiting_for_day = True
+
+    @property
+    def knows_client(self) -> bool:
+        """Czy klient podał już w tej rozmowie imię i numer do jazdy."""
+        return self._contact_known
 
     def find_times(self, car: Car, day: str, hour: int | None) -> dict[str, Any]:
         """Wolne godziny auta w podanym dniu."""

@@ -3,15 +3,26 @@
 import json
 import shutil
 import subprocess
+import sys
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
 from app.cars import Car
 from probe.check_dialogs import DIALOGS
-from probe.trust import freeze, run
+from probe.trust import run
 from probe.trust.dialogs import TRUST_DIALOGS
-from probe.trust.freeze import MANIFEST, NotFrozen, frozen_files, make_manifest, require_frozen
+from probe.trust.freeze import (
+    FIRST,
+    MANIFEST,
+    SECOND,
+    NotFrozen,
+    frozen_files,
+    make_manifest,
+    require_frozen,
+)
+from probe.trust.second.dialogs import SECOND_DIALOGS
 from probe.trust.variants import Variant
 from voice_agent.config import PROJECT_ROOT
 
@@ -94,14 +105,14 @@ def test_new_or_deleted_agent_file_stops_the_test(copy, stock):
         require_frozen(stock, copy)
 
 
-def test_other_offer_or_model_stops_the_test(copy, stock, monkeypatch):
+def test_other_offer_or_model_stops_the_test(copy, stock):
     first, *rest = stock
     with pytest.raises(NotFrozen, match="oferta"):
         require_frozen([replace(first, price_pln=first.price_pln + 1), *rest], copy)
 
-    monkeypatch.setattr(freeze, "VARIANTS", (Variant("obecny", "inny-model"),))
+    other = replace(FIRST, variants=(Variant("obecny", "inny-model"),))
     with pytest.raises(NotFrozen, match="warianty"):
-        require_frozen(stock, copy)
+        require_frozen(stock, copy, other)
 
 
 def test_manifest_counts_only_from_a_commit(copy, stock):
@@ -144,7 +155,7 @@ def test_manifest_does_not_show_the_offer(stock):
 
 
 def test_only_new_dialogs_need_frozen_rules(stock, monkeypatch):
-    def refuse(_):
+    def refuse(_, one):
         raise NotFrozen("jeszcze nie")
 
     monkeypatch.setattr(run, "require_frozen", refuse)
@@ -153,5 +164,82 @@ def test_only_new_dialogs_need_frozen_rules(stock, monkeypatch):
         with pytest.raises(NotFrozen):
             run.results_file("test", dialogs, stock)
 
-    monkeypatch.setattr(run, "require_frozen", lambda _: "0123456789abcdef")
+    monkeypatch.setattr(run, "require_frozen", lambda _, one: "0123456789abcdef")
     assert run.results_file("test", TRUST_DIALOGS, stock).name == "test-0123456789ab.jsonl"
+
+
+def test_each_new_set_waits_for_its_own_manifest(stock, monkeypatch):
+    def refuse(_, one):
+        raise NotFrozen(one.manifest)
+
+    monkeypatch.setattr(run, "require_frozen", refuse)
+    for name in ("test-2", "znane"):
+        with pytest.raises(NotFrozen, match="runda-2"):
+            run.results_file(name, (*TRUST_DIALOGS, SECOND_DIALOGS[0]), stock)
+    with pytest.raises(NotFrozen, match=MANIFEST):
+        run.results_file("test", TRUST_DIALOGS, stock)
+
+
+def test_known_dialogs_have_their_own_file_for_each_version(stock):
+    first, *rest = stock
+    changed = [replace(first, price_pln=first.price_pln + 1), *rest]
+    before = run.results_file("znane", TRUST_DIALOGS, stock)
+
+    assert before.name.startswith("znane-")
+    assert run.results_file("znane", TRUST_DIALOGS, stock) == before
+    assert run.results_file("znane", TRUST_DIALOGS, changed) != before
+
+
+def test_only_the_second_test_plays_the_second_set():
+    plans = {name: [one.name for one in plan.dialogs] for name, plan in run.PLANS.items()}
+    fresh = {dialog.name for dialog in SECOND_DIALOGS}
+
+    assert [name for name, names in plans.items() if fresh & {*names}] == ["test-2"]
+    for name, dialogs, repeats in (("znane", 40, 2), ("test-2", 45, 5)):
+        plan = run.PLANS[name]
+        assert (len(plan.dialogs), plan.repeats) == (dialogs, repeats)
+        assert [one.name for one in plan.variants] == ["obecny"]
+        assert plan.limit == 10
+
+
+def test_second_manifest_covers_everything_the_second_test_uses(stock):
+    """Każdy plik projektu, który wczytuje test lub jego wynik, musi być zamrożony."""
+    code = (
+        "import sys, probe.trust.run, probe.trust.check_set, probe.trust.second.score\n"
+        "print(*(one.__file__ for one in list(sys.modules.values())"
+        " if getattr(one, '__file__', None)), sep='\\n')"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code], cwd=PROJECT_ROOT, capture_output=True, text=True, check=True
+    )
+    used = {Path(line).resolve() for line in done.stdout.splitlines()}
+    folders = [PROJECT_ROOT / name for name in ("app", "probe", "voice_agent")]
+    own = {
+        path.relative_to(PROJECT_ROOT).as_posix()
+        for path in used
+        if any(path.is_relative_to(folder) for folder in folders)
+    }
+    frozen = {name for names in frozen_files(PROJECT_ROOT, SECOND).values() for name in names}
+
+    assert own
+    assert own - frozen == set()
+    assert list(make_manifest(stock, one=SECOND)["warianty"]) == ["obecny"]
+
+
+def test_change_in_the_second_set_stops_only_the_second_test(copy, stock):
+    for names in frozen_files(PROJECT_ROOT, SECOND).values():
+        for name in names:
+            (copy / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(PROJECT_ROOT / name, copy / name)
+    (copy / SECOND.manifest).write_text(json.dumps(make_manifest(stock, copy, SECOND)))
+    commit(copy)
+    assert require_frozen(stock, copy, SECOND) != require_frozen(stock, copy)
+
+    for name in ("second/dialogs.py", "second/rules.py", "second/score.py"):
+        path = copy / "probe" / "trust" / name
+        before = path.read_bytes()
+        path.write_bytes(before + b"# zmiana\n")
+        with pytest.raises(NotFrozen, match=name):
+            require_frozen(stock, copy, SECOND)
+        assert require_frozen(stock, copy)
+        path.write_bytes(before)

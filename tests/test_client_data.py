@@ -1,6 +1,15 @@
 import pytest
 
-from voice_agent.client_data import is_name_said, is_phone_said, spoken_digits
+from voice_agent.client_data import (
+    ASK_NAME,
+    ASK_PHONE,
+    ASK_PHONE_AGAIN,
+    ask_for_missing,
+    is_name_said,
+    is_phone_said,
+    spoken_digits,
+)
+from voice_agent.consent import SAY
 
 
 @pytest.mark.parametrize(
@@ -98,3 +107,18 @@ def test_name_from_the_client(name, text):
 )
 def test_invented_name(name, text):
     assert not is_name_said(name, [text])
+
+
+@pytest.mark.parametrize(
+    ("name", "phone", "text", "answer"),
+    [
+        ("", "", "Tak, proszę", {SAY: "Oba?"}),
+        ("", "601234045", "601 234 045", {SAY: ASK_NAME}),
+        ("Anna", "", "Na Annę", {SAY: ASK_PHONE}),
+        ("Anna", "brak", "Na Annę", {SAY: ASK_PHONE}),
+        ("Anna", "", "Anna, 601 234 04", {SAY: ASK_PHONE_AGAIN}),
+        ("Anna", "601234045", "Anna, 601 234 045", None),
+    ],
+)
+def test_program_asks_for_what_the_client_did_not_give(name, phone, text, answer):
+    assert ask_for_missing(name, phone, [text], "Oba?") == answer

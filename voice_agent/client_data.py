@@ -25,6 +25,7 @@ NUMBER_VALUES = {
 MAX_PHONE_PIECES = 4
 # Tyle cyfr w jednej wypowiedzi to już próba podania numeru, a nie cena ani godzina.
 PHONE_ATTEMPT = 6
+PHONE_LENGTH = 9
 # Częste słowa, które wyglądają jak odmienione imiona, np. „Ala” i „Ania”.
 NOT_NAMES = frozenset(("ale", "ani"))
 TITLES = frozenset(("pan", "pani"))
@@ -32,6 +33,7 @@ VOWELS = "aeiouy"
 # Najdłuższa końcówka to „Kowalski” i „Kowalskiego”.
 MAX_ENDING = 3
 
+ASK_NAME = "Poproszę imię."
 ASK_PHONE = "Poproszę numer telefonu."
 ASK_PHONE_AGAIN = "Poproszę jeszcze raz cały numer telefonu."
 NAME_NOT_SAID = (
@@ -58,6 +60,12 @@ def spoken_digits(text: str) -> str:
                 digits += word if word.isdigit() else "0"
         room = {3: 100, 2: 10}.get(len(str(value)), 0) if value and value >= 20 else 0
     return digits + (str(number) if number else "")
+
+
+def has_whole_phone(text: str) -> bool:
+    """Czy klient podał naraz cały numer. Przecinki między trójkami cyfr go nie dzielą."""
+    joined = re.sub(r"(?<=\d)[,.]\s*(?=\d)", " ", text)
+    return any(len(spoken_digits(part)) >= PHONE_LENGTH for part in re.split(r"[,.;:?!]", joined))
 
 
 def is_phone_said(phone: str, client_words: Sequence[str]) -> bool:
@@ -100,12 +108,18 @@ def ask_for_missing(
     phone_said = is_phone_said(phone, client_words)
     if not name_said and not phone_said:
         return {SAY: ask_both}
+    tried = any(len(spoken_digits(text)) >= PHONE_ATTEMPT for text in client_words)
+    ask_phone = {SAY: ASK_PHONE_AGAIN if tried else ASK_PHONE}
     try:
-        parse_name(name)
+        if name.strip():
+            parse_name(name)
+        if not phone_digits(phone):
+            return ask_phone
         parse_phone(phone)
     except ValueError as error:
         return hint(str(error))
     if not phone_said:
-        tried = any(len(spoken_digits(text)) >= PHONE_ATTEMPT for text in client_words)
-        return {SAY: ASK_PHONE_AGAIN if tried else ASK_PHONE}
+        return ask_phone
+    if not name.strip():
+        return {SAY: ASK_NAME}
     return None if name_said else hint(NAME_NOT_SAID)

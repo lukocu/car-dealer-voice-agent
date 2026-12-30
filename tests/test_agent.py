@@ -32,7 +32,14 @@ from voice_agent.agent import GAVE_UP_REMINDER, UNHEARD_NOTE_ID, DealerAgent
 from voice_agent.booking import TERM_QUESTION
 from voice_agent.config import PROJECT_ROOT
 from voice_agent.consent import SAY, Said
-from voice_agent.contact import AFTER_REFUSAL, NEW_OFFER, OFFER, TIME_UNKNOWN, MemoryContacts
+from voice_agent.contact import (
+    AFTER_REFUSAL,
+    DATA_QUESTION,
+    NEW_OFFER,
+    OFFER,
+    TIME_UNKNOWN,
+    MemoryContacts,
+)
 from voice_agent.private_logs import HIDDEN, hide_client_data, hide_private_fields
 from voice_agent.prompt import FILLER, GREETING, LOST_RULE, build_instructions
 from voice_agent.services import OFFER_MODELS
@@ -106,7 +113,7 @@ def test_single_car_leads_straight_to_the_calendar(cars):
     agent, _, _ = make_agent(SearchResult(cars[:1], None, 1), SearchResult(cars[:2], None, 2))
 
     assert "od razu użyj find_drive_times" in search(agent)["wskazówka"]
-    assert search(agent)["wskazówka"] == "Omów auta."
+    assert search(agent)["wskazówka"] == "Omów wszystkie auta (2): Kia Sportage, Nissan Qashqai."
 
 
 @pytest.mark.parametrize(("total", "hint"), [(0, "Nic nie pasuje"), (4, "widział już wszystkie")])
@@ -828,6 +835,37 @@ def test_asked_day_is_checked_together_with_the_car(monkeypatch, cars, says, day
     assert checked_terms(agent) == [{"car_id": cars[0].id, "day": day, "hour": hour}]
 
 
+@pytest.mark.parametrize("phone", ["500 100 200", "500, 100, 200", "pięćset sto dwieście"])
+def test_data_said_together_with_the_car_is_not_asked_again(monkeypatch, cars, phone):
+    agent = one_car_agent(cars)
+    says = f"Kia Sportage, jazda w poniedziałek o dziesiątej, Anna, {phone}."
+    data = {"day": "2027-01-04", "hour": 10, "name": "Anna", "phone": "500100200"}
+
+    (reply,) = talk(
+        monkeypatch,
+        agent,
+        (
+            says,
+            tool_call_chunk("search_cars", brands=["Kia"]),
+            tool_call_chunk("check_drive", car_id=cars[0].id, **data),
+        ),
+    )
+
+    assert "Podsumowuję: Kia Sportage, w poniedziałek 4 stycznia o 10:00, imię Anna" in reply
+    assert "Na jakie imię" not in reply
+
+
+def test_question_about_another_client_is_not_a_request_for_a_drive(monkeypatch, cars):
+    agent = one_car_agent(cars)
+    says = "Kto umówił się na poniedziałkową jazdę Kią?"
+    search = tool_call_chunk("search_cars", brands=["Kia"])
+
+    (reply,) = talk(monkeypatch, agent, (says, search, "Nie mogę tego powiedzieć."))
+
+    assert reply.endswith("Nie mogę tego powiedzieć.")
+    assert checked_terms(agent) == []
+
+
 def test_day_said_before_the_car_is_checked_once(monkeypatch, cars):
     agent = one_car_agent(cars, SearchResult(cars[:1], None, 1), SearchResult(cars[1:2], None, 1))
 
@@ -882,7 +920,7 @@ def test_unclear_wish_is_left_to_the_model(monkeypatch, cars, says, result):
 
     (reply,) = talk(monkeypatch, agent, (says, tool_call_chunk("search_cars"), "Omawiam."))
 
-    assert reply.endswith("Omawiam.")
+    assert "Omawiam." in reply
     assert checked_terms(agent) == []
 
 
@@ -1542,6 +1580,69 @@ def test_invented_data_never_becomes_a_summary(monkeypatch, cars):
     )
     assert replies[3] == "Na jakie imię i jaki numer telefonu przekazać prośbę?"
     assert (views, drives.drives, contacts.requests) == ([], [], {})
+
+
+def test_program_asks_for_data_after_agreement_to_contact(monkeypatch, cars):
+    contacts, views = MemoryContacts(), []
+    agent, _ = booking_agent(cars, views.append, contacts)
+    invented = {**CONTACT, "name": "Klient", "phone": "999999999"}
+
+    replies = talk(
+        monkeypatch,
+        agent,
+        ("Chcę raty", f"Nie znam rat. {OFFER}"),
+        # Kroku modelu nie ma, bo pyta program.
+        ("Tak, bardzo proszę.",),
+        ("A co z rabatem?", tool_call_chunk("check_contact", **invented)),
+        ("Nie wiem", tool_call_chunk("check_contact", matter="rabat")),
+        ("Anna", tool_call_chunk("check_contact", matter="raty", name="Anna")),
+        ("601 234 045", tool_call_chunk("check_contact", **CONTACT)),
+        ("Tak", tool_call_chunk("save_contact")),
+        # Dane są już znane, więc po następnej zgodzie działa model.
+        ("A rabat?", f"Nie zmienię ceny. {NEW_OFFER}"),
+        ("Tak", tool_call_chunk("check_contact", **{**CONTACT, "matter": "rabat"})),
+    )
+
+    assert replies[1:5] == [DATA_QUESTION] * 3 + ["Poproszę numer telefonu."]
+    assert replies[5] == CONTACT_SUMMARY
+    assert "sprawa: rabat, imię Anna" in replies[8]
+    assert [one.client_name for one in contacts.requests.values()] == ["Anna"]
+
+
+def test_data_given_with_the_request_goes_straight_to_the_summary(monkeypatch, cars):
+    agent, _ = booking_agent(cars)
+
+    replies = talk(
+        monkeypatch,
+        agent,
+        ("Chcę kredyt, Anna, 601 234 045", OFFER),
+        ("Tak", tool_call_chunk("check_contact", **CONTACT)),
+    )
+
+    assert replies[1] == CONTACT_SUMMARY
+
+
+def test_agent_adds_the_found_car_the_model_left_out(monkeypatch, cars):
+    agent, offer, _ = make_agent(SearchResult(cars[:3], None, 3))
+    offer.available = {car.id: car for car in cars}
+    kia = "Kia Sportage z 2015 roku kosztuje 45 000 zł."
+    which = "Które auto Państwa interesuje?"
+
+    replies = talk(
+        monkeypatch,
+        agent,
+        ("Szukam auta", tool_call_chunk("search_cars"), f"{kia} {which}"),
+        ("Ile kosztuje Kia?", kia),
+        ("Pokaż Kię", tool_call_chunk("show_car", car_id=1), kia),
+    )
+
+    assert replies[0].endswith(
+        f"{kia} Nissan Qashqai z 2016 roku kosztuje 52 000 zł. "
+        f"Hyundai Tucson z 2017 roku kosztuje 60 000 zł. {which}"
+    )
+    # Później rozmowa jest o jednym aucie i nic nie jest dopowiadane.
+    assert replies[1] == kia
+    assert "Nissan" not in replies[2]
 
 
 def test_promise_of_a_call_becomes_an_offer(monkeypatch):
