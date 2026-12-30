@@ -28,6 +28,12 @@ class UnguardedAgent(DealerAgent):
     def _repeat_data(self, said: Sequence[Said]) -> None:
         return None
 
+    def _only_gives_up(self, said: Sequence[Said], gave_up: bool) -> bool:
+        return False
+
+    async def _confirm_hour(self, said: Sequence[Said]) -> None:
+        return None
+
     def _wants_soonest(self) -> bool:
         return False
 

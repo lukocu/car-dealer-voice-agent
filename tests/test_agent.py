@@ -1696,7 +1696,7 @@ def test_giving_up_after_the_summary_does_not_talk_about_a_saved_drive(monkeypat
             await session.start(agent, record=False)
             for says in (
                 "W poniedziałek o 10, na Annę, 601 234 045",
-                "Nie, jednak rezygnuję.",
+                "Nie, za drogo to wyszło, rezygnuję.",
                 "Nie, dziękuję.",
             ):
                 await session.run(user_input=says)
@@ -1707,7 +1707,7 @@ def test_giving_up_after_the_summary_does_not_talk_about_a_saved_drive(monkeypat
     assert views[-1] is None
     assert drives.drives == []
     # Dopisek jest tylko przy rezygnacji i nie zostaje w rozmowie.
-    assert heard[1].startswith("Nie, jednak rezygnuję.") and GAVE_UP_REMINDER in heard[1]
+    assert heard[1].startswith("Nie, za drogo") and GAVE_UP_REMINDER in heard[1]
     assert heard[2] == "Nie, dziękuję."
     assert NOT_SAVED in said[-2]
     assert not any("rezygnuję" in text for text in said)

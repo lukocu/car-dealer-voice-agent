@@ -28,7 +28,7 @@ from app.drives import (
 )
 from voice_agent.calendar_text import PartOfDay, day_name, day_text, fold, hours_text, term_text
 from voice_agent.client_data import ask_for_missing
-from voice_agent.consent import HINT, SAY, Answer, Consent, Said, asks_term_again, hint
+from voice_agent.consent import HINT, SAY, Answer, Consent, Said, asks_term_again, gives_up, hint
 from voice_agent.contact import is_refusal
 from voice_agent.trial_details import (
     TrialDetails,
@@ -393,7 +393,8 @@ class Booking:
         pending = self._pending
         if pending and not self._rejected and said[-1:] and said[-1].by_client:
             answer = CONSENT.read_answer(pending.data, said[pending.said_before :])
-            if is_refusal(said[-1].text) and answer is Answer.CHANGE:
+            refuses = is_refusal(said[-1].text) and answer is Answer.CHANGE
+            if refuses or gives_up(said[-1].text):
                 self._rejected = True
                 self._refused_at = len(said)
         # Biblioteka może przygotować odpowiedź na te same słowa dwa razy.

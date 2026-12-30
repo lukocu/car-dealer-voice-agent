@@ -34,7 +34,7 @@ NUMBER_WORDS = (
 # Poprawka albo odmowa. Po niej potrzebne jest nowe podsumowanie.
 CHANGE = re.compile(
     r"\d|(?<!\w)(?:nie|ale|jednak|lecz|tylko|zamiast|zle|blad\w*|bledn\w*|zmian\w*|zmien\w*|inn\w+|"
-    r"popraw(?!n)\w*|pomyl\w*|wol[ea]\w*|czekaj\w*|stop|moment|chwil\w*|anuluj\w*|odwol\w*|"
+    r"popraw(?!n)\w*|pomyl\w*|wol[ea]\w*|czekaj\w*|stop|moment|chwil\w*|anul\w*|rozmysl\w*|odwol\w*|"
     r"rezygn\w*|jutr\w*|pojutrz\w*|wczesniej\w*|pozniej\w*)(?!\w)"
 )
 # Prośba o chwilę. Podsumowanie nadal czeka na zgodę.
@@ -56,6 +56,23 @@ ABOUT_LATER = re.compile(
 ASKS = re.compile(r"\?|(?<!\w)co (?:jesli|jezeli|jak|gdy\w*|wtedy)(?!\w)")
 # Imię, numer i auto klient poprawia od razu, więc to nie jest pytanie o później.
 ABOUT_DATA = re.compile(r"(?<!\w)(?:imie|imienia|numer\w*|telefon\w*|aut\w*)(?!\w)")
+# „Dziękuję, ale jednak nie przyjadę”. Klient rezygnuje, a niczego nie poprawia.
+WITHDRAWS = re.compile(
+    r"(?<!\w)(?:nie (?:przyjd[ez]\w*|przyjad[ez]\w*|przyjedz\w*|dojad[ez]\w*|dotr[ez]\w*)|"
+    r"nie (?:dam|damy) rady(?: przyjechac)?|nie bed(?:e|ziemy) mog\w* przyjechac|"
+    r"nie chc(?:e|emy) (?:juz )?(?:sie )?(?:tej |zadnej )?"
+    r"(?:jazdy|przyjezdzac|umawiac|zapisywac)|"
+    r"z?rezygnuj(?:e|emy)|rozmysli\w* sie|sie (?:jednak )?rozmysli\w*|odwoluj(?:e|emy)|"
+    r"anuluj(?:e|emy|cie)?|(?:prosze|chce|chcemy) (?:to |ja )?(?:anulowac|odwolac)|"
+    r"(?:niczego )?nie (?:zapisuj|umawiaj)(?:cie)?)(?!\w)"
+)
+# „Nie rezygnuję” i „nie odwołuję” znaczą coś odwrotnego, ale „Nie, rezygnuję” już nie.
+STAYS = re.compile(r"(?<!\w)nie (?:chc\w* )?(?:z?rezygn|anul|odwol|rozmysl|sie rozmysl)")
+# Każde inne słowo może być nową prośbą, np. o inne auto, więc odpowiada na nią model.
+WITH_WITHDRAWAL = frozenset(
+    "a i no to ale jednak nie juz ja my sie dziekuje dziekujemy dzieki przepraszam niestety dobrze "
+    "ok okej w takim razie na razie prosze te tego tej tym z jazda jazde jazdy hmm eee yyy".split()
+)
 YES = frozenset(
     "tak zgadza potwierdzam potwierdzamy dokladnie zgoda oczywiscie jasne poprawnie "
     "prawidlowo".split()
@@ -165,6 +182,16 @@ def has_number(folded: str) -> bool:
 def is_change(text: str) -> bool:
     folded = fold(text)
     return bool(CHANGE.search(folded)) or has_number(folded)
+
+
+def gives_up(text: str) -> bool:
+    """Czy klient tylko rezygnuje z jazdy. Pytanie, liczba albo inny temat to za mało."""
+    folded = fold(text)
+    if "?" in text or has_number(folded) or STAYS.search(folded):
+        return False
+    folded = plain(text)
+    rest = WITHDRAWS.sub(" ", folded)
+    return rest != folded and set(rest.split()) <= WITH_WITHDRAWAL
 
 
 def asks_about_later(text: str) -> bool:

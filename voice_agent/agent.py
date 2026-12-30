@@ -52,6 +52,7 @@ from voice_agent.calendar_text import (
     TODAY,
     Unclear,
     find_client_term,
+    find_hours,
     find_same_term,
     fold,
     read_client_term,
@@ -64,7 +65,7 @@ from voice_agent.client_questions import (
     outside_offer,
     recalls_promise,
 )
-from voice_agent.consent import HINT, SAY, Said, is_change, plain
+from voice_agent.consent import HINT, SAY, Said, gives_up, is_change, plain
 from voice_agent.contact import (
     AFTER_REFUSAL,
     DATA_QUESTION,
@@ -108,6 +109,7 @@ from voice_agent.prompt import (
 )
 from voice_agent.services import OFFER_MODELS
 from voice_agent.term_gate import (
+    ASKS_DATA,
     ASKS_FOR_DRIVE,
     NOT_ABOUT_DRIVE,
     REASONS,
@@ -118,7 +120,14 @@ from voice_agent.term_gate import (
     asks_which_term,
     check_term,
 )
-from voice_agent.term_guard import NOT_SAVED, UNCHANGED, KnownTerms, guard_terms, known_terms
+from voice_agent.term_guard import (
+    ABOUT_REQUEST,
+    NOT_SAVED,
+    UNCHANGED,
+    KnownTerms,
+    guard_terms,
+    known_terms,
+)
 
 # Zwykła odpowiedź zaczyna się wcześniej. Dłuższą ciszę klient bierze za zerwaną rozmowę.
 WAIT_LIMIT_S = 3.0
@@ -184,6 +193,9 @@ NO_DISCOUNT = "Nie mogę zmienić ceny auta."
 NO_INFORMATION = "Nie mam takiej informacji."
 CONTACT_REQUEST = "kontakt"
 REPEATED = "powtórzenie"
+GAVE_UP = "rezygnacja"
+CHOSEN_HOUR = "wybrana godzina"
+NOTHING_SAVED = f"Rozumiem, niczego nie zapisuję. {AFTER_REFUSAL}"
 # „Tak, a da się na raty?” przy podsumowaniu najpierw odpowiada na pytanie o zapis.
 ANSWERS_QUESTION = re.compile(r"^\W*(?:tak|nie|dobrze|okej|okay|ok|zgadza|zapis\w*)(?!\w)")
 # Poza nazwą auta także takie słowa znaczą, że przed odpowiedzią trzeba poszukać w ofercie.
@@ -254,7 +266,7 @@ UNCHECKED_REMINDER = (
 GAVE_UP_REMINDER = (
     " (Ta jazda nie jest zapisana, więc nie ma czego odwoływać. Gdy klient prosi teraz o coś "
     "innego, np. o inne auto, od razu się tym zajmij, z użyciem narzędzia. Gdy chce coś poprawić, "
-    f"zapytaj co. Gdy tylko rezygnuje, powiedz: „Rozumiem, niczego nie zapisuję. {AFTER_REFUSAL}” "
+    f"zapytaj co. Gdy tylko rezygnuje, powiedz: „{NOTHING_SAVED}” "
     "i nie proponuj kontaktu z pracownikiem.)"
 )
 # Po przerwaniu biblioteka każe modelowi dopowiedzieć niewysłuchane wyniki. Klient, który zmienił
@@ -354,6 +366,13 @@ def pick_ready_answer(
         question = AFTER_REFUSAL if refused_contact(said) and topic in earlier else OFFER
     sentence = NO_DISCOUNT if topic is Topic.DISCOUNT else NO_INFORMATION
     return ReadyAnswer(topic.value, f"{sentence} {question}")
+
+
+def asks_drive_data(sentence: str) -> bool:
+    """„Na jakie imię zapisać jazdę?”, ale nie pytanie o dane do prośby o kontakt."""
+    folded = fold(sentence)
+    about_request = ABOUT_REQUEST.search(folded) or "przekaz" in folded
+    return bool("?" in sentence and ASKS_DATA.search(folded)) and not about_request
 
 
 async def unless_tool(reply: Reply, instead: Callable[[], str]) -> Reply:
@@ -805,6 +824,9 @@ class DealerAgent(Agent):
         needs_filler = not chat_ctx.items or chat_ctx.items[-1].type != "function_call_output"
         if needs_filler:
             self._last_save = None
+            if self._only_gives_up(said, gave_up):
+                yield self._say_ready(ReadyAnswer(GAVE_UP, NOTHING_SAVED))
+                return
             if not self._knows_client and agrees_to_contact(said):
                 yield DATA_QUESTION
                 return
@@ -856,6 +878,7 @@ class DealerAgent(Agent):
         opening, self._opening = self._opening, ""
         if opening:
             yield f"{opening} "
+        words, is_replaced = "", False
         async for chunk in self._never_silent(reply):
             if isinstance(chunk, str):
                 if opening and plain(chunk) == plain(opening):
@@ -864,6 +887,13 @@ class DealerAgent(Agent):
                 if lost_again and chunk.strip() == REPEAT:
                     # Dane czekają na zgodę, więc klient słyszy znowu pytanie o nią.
                     chunk = booking.question or contact.question or OFFER
+                if is_replaced:
+                    # Program zapytał już o dane, a model dzieli to pytanie na dwa zdania.
+                    continue
+                words += chunk
+                if asks_drive_data(chunk) and not find_hours(fold(words)):
+                    if sentence := await self._confirm_hour(said):
+                        chunk, is_replaced = sentence, True
                 needs_filler = needs_filler and not chunk.strip()
             elif needs_filler and isinstance(chunk, llm.ChatChunk):
                 calls = chunk.delta.tool_calls if chunk.delta else []
@@ -1232,6 +1262,30 @@ class DealerAgent(Agent):
 
     def _repeat_data(self, said: Sequence[Said]) -> str | None:
         return self._booking.repeated(said) or self._contact.repeated(said)
+
+    def _only_gives_up(self, said: Sequence[Said], gave_up: bool) -> bool:
+        """Czy klient tylko rezygnuje z jazdy, której jeszcze nie zapisaliśmy."""
+        if not said or not said[-1].by_client or not gives_up(said[-1].text):
+            return False
+        # Zapisanej jazdy ani prośby nie odwołamy, więc „niczego nie zapisuję” myliłoby klienta.
+        if self._booking.view or self._contact.view or declined_contact(said):
+            return False
+        heard = next((one.text for one in reversed(said) if not one.by_client), "")
+        return gave_up or self._booking.last_term is not None or TERM_QUESTION in heard
+
+    async def _confirm_hour(self, said: Sequence[Said]) -> str | None:
+        """Wybrany termin z kalendarza i prośba o dane, gdy model pyta o nie bez terminu."""
+        term = self._booking.last_term
+        if term is None or term[2] is not None or self._knows_client or gave_data(said):
+            return None
+        car, day = self._cars.get(term[0]), term[1].isoformat()
+        verdict = check_term(said, day, None, self._clock(), needs_hour=True)
+        if car is None or verdict.question or verdict.day != day or verdict.hour is None:
+            return None
+        times = await self._step(self._booking.find_times, car, day, verdict.hour)
+        if sentence := times.get(SAY):
+            self._on_ready_answer(CHOSEN_HOUR)
+        return sentence
 
     def _ready_answer_after_tool(self) -> ReadyAnswer | None:
         """Za słowami klienta może już stać powitanie albo „Już sprawdzam”."""

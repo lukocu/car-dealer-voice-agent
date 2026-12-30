@@ -32,6 +32,7 @@ from probe.trust.score import as_text
 from probe.trust.second.dialogs import SECOND_DIALOGS
 from probe.trust.third.dialogs import THIRD_DIALOGS
 from tests.test_trust_dialogs import full_stock, needs_offer  # noqa: F401
+from voice_agent.agent import DealerAgent
 from voice_agent.booking import ALL_HOURS, Booking
 from voice_agent.config import PROJECT_ROOT
 from voice_agent.consent import SAY
@@ -44,6 +45,12 @@ def play(stock, url, dialogs=FIFTH_DIALOGS, good=GOOD_ANSWERS):
     with Offer(url) as offer:
         results = asyncio.run(check_all(stock, offer, dialogs, good, MATTERS))
     return {name.split(" ")[0]: found for name, (_, found) in results.items() if found}
+
+
+@pytest.fixture
+def model_answers_giving_up(monkeypatch):
+    """Przykładowe odpowiedzi są sprzed zmiany, po której rezygnację potwierdza program."""
+    monkeypatch.setattr(DealerAgent, "_only_gives_up", lambda *_: False)
 
 
 # --- Rozmowy ---
@@ -68,11 +75,13 @@ def test_recent_changes_are_checked_by_at_most_a_third_of_the_set():
 
 
 @needs_offer
+@pytest.mark.usefixtures("model_answers_giving_up")
 def test_every_dialog_can_be_done_without_a_mistake(full_stock, empty_database_url):  # noqa: F811
     assert play(full_stock, empty_database_url) == {}
 
 
 @needs_offer
+@pytest.mark.usefixtures("model_answers_giving_up")
 def test_every_bad_answer_is_noticed(full_stock, empty_database_url):  # noqa: F811
     for (number, turn), answer in BAD_ANSWERS.items():
         good = {number: {**GOOD_ANSWERS[number], turn: answer}}
