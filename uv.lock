@@ -255,7 +255,7 @@ source = { virtual = "." }
 dependencies = [
     { name = "fastapi" },
     { name = "google-auth" },
-    { name = "livekit-agents", extra = ["deepgram", "google"] },
+    { name = "livekit-agents", extra = ["deepgram", "elevenlabs", "google"] },
     { name = "psycopg", extra = ["binary", "pool"] },
     { name = "python-dotenv" },
     { name = "requests" },
@@ -273,7 +273,7 @@ dev = [
 requires-dist = [
     { name = "fastapi", specifier = ">=0.168.5" },
     { name = "google-auth", specifier = ">=2.63" },
-    { name = "livekit-agents", extras = ["deepgram", "google"], specifier = "~=1.9" },
+    { name = "livekit-agents", extras = ["deepgram", "elevenlabs", "google"], specifier = "~=1.9" },
     { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.2" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
     { name = "requests", specifier = ">=2.34" },
@@ -1150,6 +1150,9 @@ codecs = [
 deepgram = [
     { name = "livekit-plugins-deepgram" },
 ]
+elevenlabs = [
+    { name = "livekit-plugins-elevenlabs" },
+]
 google = [
     { name = "livekit-plugins-google" },
 ]
@@ -1237,6 +1240,18 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/7a/46/2222cb38c754c0609719352d4faac36007e5f04206f55298f773667c73cc/livekit_plugins_deepgram-1.9.7.tar.gz", hash = "sha256:bf6e354aa6ecf2b6196911039396d5685d735631ae694797a3ccc9bcee666b66", size = 27709, upload-time = "2026-12-22T21:01:52.608Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/43/fe/5dc3ae988a3cb8920835284147e1f19dad2d7f8bbb39154039eb60d360e9/livekit_plugins_deepgram-1.9.7-py3-none-any.whl", hash = "sha256:a652cb449f47cc53f5b026d83e584e12e19cd673052e09b74bdc48e7f652e6c3", size = 34729, upload-time = "2026-12-22T21:01:51.525Z" },
+]
+
+[[package]]
+name = "livekit-plugins-elevenlabs"
+version = "1.9.7"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "livekit-agents", extra = ["codecs"] },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/a8/42/638401061ca2674439c94f4c012ebc395b86c400c88b3f28eca9029340e9/livekit_plugins_elevenlabs-1.9.7.tar.gz", hash = "sha256:4678c0ba21a02f7e92353e7672cba13fe287f8b8d093d3dc0922c36600505e3f", size = 33853, upload-time = "2026-12-22T21:02:30.719Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/0e/56/5d0eca96eec496a99b4b46e9501e7662b7f78bfb6c8867d1dda0867e06a3/livekit_plugins_elevenlabs-1.9.7-py3-none-any.whl", hash = "sha256:168e6f5e43c54352c820a39550f262beafd988835ce64951d42fc4dab407d1d3", size = 36733, upload-time = "2026-12-22T21:02:29.457Z" },
 ]
 
 [[package]]

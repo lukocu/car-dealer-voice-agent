@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -214,6 +215,24 @@ def test_silence_ends_the_turn(monkeypatch):
     assert session.options.interruption["resume_false_interruption"]
     assert session.conn_options.llm_conn_options == main.MODEL_RETRIES
     assert speak_naturally in session.options.tts_text_transforms
+
+
+@pytest.mark.parametrize(
+    ("key", "built"),
+    [("", ["build_stt", "build_tts"]), ("klucz", ["build_eleven_stt", "build_eleven_tts"])],
+)
+def test_hearing_and_voice_come_from_the_same_service(monkeypatch, key, built):
+    used = []
+    for name in ("build_stt", "build_tts", "build_eleven_stt", "build_eleven_tts"):
+        monkeypatch.setattr(main, name, lambda settings, name=name: used.append(name))
+    monkeypatch.setattr(main, "build_llm", lambda settings: None)
+
+    async def build():
+        main.build_session(replace(SETTINGS, elevenlabs_api_key=key))
+
+    asyncio.run(build())
+
+    assert used == built
 
 
 @pytest.mark.parametrize("in_console", [True, False])

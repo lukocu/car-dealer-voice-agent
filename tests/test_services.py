@@ -1,9 +1,10 @@
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from voice_agent import services
-from voice_agent.config import Settings
+from voice_agent.config import ConfigError, Settings, load_elevenlabs_key
 
 SETTINGS = Settings(
     deepgram_api_key="klucz-testowy",
@@ -25,6 +26,45 @@ def test_stt_is_polish_and_private(monkeypatch):
         "mip_opt_out": True,
         "api_key": "klucz-testowy",
     }
+
+
+def test_elevenlabs_listens_in_polish_and_answers_quickly(monkeypatch):
+    monkeypatch.setattr(services.elevenlabs, "STT", lambda **options: options)
+
+    options = services.build_eleven_stt(replace(SETTINGS, elevenlabs_api_key="klucz-eleven"))
+
+    assert options["model"] == "scribe_v3_live"
+    assert options["language_code"] == "pl"
+    assert options["keyterms"] == services.KEYTERMS
+    assert options["end_of_turn_threshold"] == 0.7
+    assert options["server_vad"] == {"vad_silence_threshold_secs": 0.5}
+    assert options["api_key"] == "klucz-eleven"
+
+
+def test_elevenlabs_speaks_with_a_polish_voice(monkeypatch):
+    monkeypatch.setattr(services.elevenlabs, "TTS", lambda **options: options)
+
+    options = services.build_eleven_tts(replace(SETTINGS, elevenlabs_api_key="klucz-eleven"))
+
+    assert options == {
+        "model": "eleven_v4_turbo",
+        "voice_id": "3U1eLgixPqHuRDH10Wyb",
+        "language": "pl",
+        "encoding": "pcm_24000",
+        "api_key": "klucz-eleven",
+    }
+
+
+def test_elevenlabs_works_only_when_chosen():
+    key = {"ELEVENLABS_API_KEY": "klucz-eleven"}
+
+    assert load_elevenlabs_key(key) == ""
+    assert load_elevenlabs_key(key | {"SPEECH_PROVIDER": "google"}) == ""
+    assert load_elevenlabs_key(key | {"SPEECH_PROVIDER": "ElevenLabs"}) == "klucz-eleven"
+    with pytest.raises(ConfigError, match="ELEVENLABS_API_KEY"):
+        load_elevenlabs_key({"SPEECH_PROVIDER": "elevenlabs"})
+    with pytest.raises(ConfigError, match="SPEECH_PROVIDER"):
+        load_elevenlabs_key(key | {"SPEECH_PROVIDER": "elven"})
 
 
 def test_keyterms_fit_deepgram_limit():

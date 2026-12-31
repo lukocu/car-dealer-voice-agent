@@ -49,7 +49,14 @@ from voice_agent.config import (
 from voice_agent.contact import Contacts, ContactView, MemoryContacts
 from voice_agent.metrics import SessionRecorder
 from voice_agent.private_logs import hide_client_data
-from voice_agent.services import MODEL_RETRIES, build_llm, build_stt, build_tts
+from voice_agent.services import (
+    MODEL_RETRIES,
+    build_eleven_stt,
+    build_eleven_tts,
+    build_llm,
+    build_stt,
+    build_tts,
+)
 from voice_agent.speech import speak_naturally
 from voice_agent.time_limit import limit_time
 from voice_agent.transcript import RecordedContacts, RecordedDrives, Transcript
@@ -66,10 +73,11 @@ server = AgentServer(host="127.0.0.1")
 
 
 def build_session(settings: Settings) -> AgentSession:
+    eleven = bool(settings.elevenlabs_api_key)
     return AgentSession(
-        stt=build_stt(settings),
+        stt=build_eleven_stt(settings) if eleven else build_stt(settings),
         llm=build_llm(settings),
-        tts=build_tts(settings),
+        tts=build_eleven_tts(settings) if eleven else build_tts(settings),
         vad=inference.VAD(),
         conn_options=SessionConnectOptions(llm_conn_options=MODEL_RETRIES),
         # Dwa pierwsze filtry są domyślne i własna lista by je wyłączyła.

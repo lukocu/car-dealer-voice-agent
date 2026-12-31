@@ -144,6 +144,17 @@ Sprawdzenie prawdziwych usług (zużywa ułamek centa):
 uv run python -m probe.check_services
 ```
 
+### ElevenLabs zamiast Deepgram i głosu Google
+
+Słuchanie i głos można przełączyć na [ElevenLabs](https://elevenlabs.io). Odpowiedzi nadal układa Gemini, a karty, terminy i zapisy działają tak samo.
+
+1. Utwórz klucz ElevenLabs z dostępem Speech to Text i Text to Speech. Wpisz go w `.env` w `ELEVENLABS_API_KEY`.
+2. Ustaw `SPEECH_PROVIDER=elevenlabs` i uruchom agenta ponownie.
+
+Agent mówi wtedy polskim głosem Julia. Powrót: `SPEECH_PROVIDER=google` i ponowne uruchomienie. Klucze Deepgram i Google zostają w `.env`, bo agent sprawdza je przy starcie.
+
+Do ElevenLabs trafia wtedy głos klienta i tekst odpowiedzi, także imię i numer telefonu. Firma może je przechowywać, a tryb bez przechowywania daje tylko w planie Enterprise. Polecenie `probe.check_services` nie sprawdza ElevenLabs.
+
 ## Test zaufania
 
 Polecenie prowadzi 800 rozmów próbnych i **kosztuje około 4 USD**. Rusza tylko, gdy [zasady](docs/raport-zaufanie/zasady.md) są zamrożone, a wydatki wszystkich prób nie przekraczają 10 USD.
