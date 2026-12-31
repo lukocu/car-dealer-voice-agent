@@ -48,7 +48,7 @@ from voice_agent.contact import (
     TIME_UNKNOWN,
     MemoryContacts,
 )
-from voice_agent.private_logs import HIDDEN, hide_client_data, hide_private_fields
+from voice_agent.private_logs import HIDDEN, LOGGERS, hide_client_data, hide_private_fields
 from voice_agent.prompt import FILLER, GREETING, LOST_RULE, build_instructions
 from voice_agent.services import OFFER_MODELS
 from voice_agent.term_guard import NOT_SAVED
@@ -1434,7 +1434,8 @@ def test_client_data_never_reaches_info_logs(monkeypatch, cars, caplog):
             ("Tak", tool_call_chunk("save_contact")),
         )
     finally:
-        logging.getLogger("livekit.agents").removeFilter(hide_private_fields)
+        for name in LOGGERS:
+            logging.getLogger(name).removeFilter(hide_private_fields)
 
     everything = " ".join(str(vars(record)) for record in caplog.records) + caplog.text
     assert HIDDEN in everything

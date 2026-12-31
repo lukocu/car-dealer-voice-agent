@@ -10,10 +10,12 @@ from collections.abc import (
     Mapping,
     Sequence,
 )
+from contextlib import aclosing
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Literal
 
+from livekit import rtc
 from livekit.agents import (
     Agent,
     APIError,
@@ -22,6 +24,7 @@ from livekit.agents import (
     StopResponse,
     function_tool,
     llm,
+    stt,
 )
 from livekit.agents.llm import ToolError
 from livekit.agents.voice import SpeechHandle
@@ -87,6 +90,7 @@ from voice_agent.contact import (
 )
 from voice_agent.contact import CONSENT as CONTACT_CONSENT
 from voice_agent.heard_amounts import amount_question, whole_amounts
+from voice_agent.hesitation import without_hesitation
 from voice_agent.price_guard import (
     find_offer_names,
     guard_prices,
@@ -796,6 +800,13 @@ class DealerAgent(Agent):
         else:
             self._booking.set_aside()
         self._contact.set_aside()
+
+    async def stt_node(
+        self, audio: AsyncIterable[rtc.AudioFrame], model_settings: ModelSettings
+    ) -> AsyncIterator[stt.SpeechEvent]:
+        async with aclosing(Agent.default.stt_node(self, audio, model_settings)) as events:
+            async for event in without_hesitation(events):
+                yield event
 
     async def llm_node(
         self,

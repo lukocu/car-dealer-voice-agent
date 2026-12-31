@@ -1,5 +1,6 @@
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -55,6 +56,29 @@ def test_elevenlabs_speaks_with_a_polish_voice(monkeypatch):
     }
 
 
+@pytest.mark.parametrize("key", ["", "klucz-eleven"])
+def test_google_and_deepgram_take_over_when_elevenlabs_fails(monkeypatch, key):
+    built = []
+    for name in ("build_eleven_stt", "build_stt", "build_eleven_tts", "build_tts"):
+        monkeypatch.setattr(services, name, lambda _, name=name: built.append(name) or name)
+    for module in (services.stt, services.tts):
+        monkeypatch.setattr(
+            module,
+            "FallbackAdapter",
+            lambda order, **options: SimpleNamespace(order=order, **options),
+        )
+    settings = replace(SETTINGS, elevenlabs_api_key=key)
+
+    hearing, voice = services.build_hearing(settings), services.build_voice(settings)
+
+    if not key:
+        assert (hearing, voice, built) == ("build_stt", "build_tts", ["build_stt", "build_tts"])
+        return
+    assert hearing.order == ["build_eleven_stt", "build_stt"]
+    assert voice.order == ["build_eleven_tts", "build_tts"]
+    assert (hearing.retry_interval, voice.max_retry_per_tts) == (0.5, 0)
+
+
 def test_elevenlabs_works_only_when_chosen():
     key = {"ELEVENLABS_API_KEY": "klucz-eleven"}
 
@@ -67,9 +91,10 @@ def test_elevenlabs_works_only_when_chosen():
         load_elevenlabs_key(key | {"SPEECH_PROVIDER": "elven"})
 
 
-def test_keyterms_fit_deepgram_limit():
+def test_keyterms_fit_deepgram_and_elevenlabs_limits():
     assert "Škoda Superb" in services.KEYTERMS
     assert len(services.KEYTERMS) == len(set(services.KEYTERMS)) <= 100
+    assert sum(map(len, services.KEYTERMS)) <= 1000
 
 
 @pytest.fixture

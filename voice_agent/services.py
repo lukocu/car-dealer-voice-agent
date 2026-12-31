@@ -68,6 +68,17 @@ def build_eleven_stt(settings: Settings) -> stt.STT:
     )
 
 
+def build_hearing(settings: Settings) -> stt.STT:
+    """Gdy ElevenLabs zawiedzie, rozmowę przejmuje Deepgram."""
+    if not settings.elevenlabs_api_key:
+        return build_stt(settings)
+    return stt.FallbackAdapter(
+        [build_eleven_stt(settings), build_stt(settings)],
+        attempt_timeout=4.0,
+        retry_interval=0.5,
+    )
+
+
 def build_llm(
     settings: Settings, model: str = LLM_MODEL, thinking_level: str | None = None
 ) -> llm.LLM:
@@ -101,4 +112,14 @@ def build_eleven_tts(settings: Settings) -> tts.TTS:
         language="pl",
         encoding="pcm_24000",
         api_key=settings.elevenlabs_api_key,
+    )
+
+
+def build_voice(settings: Settings) -> tts.TTS:
+    """Gdy ElevenLabs zawiedzie, mówi głos Google."""
+    if not settings.elevenlabs_api_key:
+        return build_tts(settings)
+    # Bez ponawiania, bo klient słyszałby wtedy kilka sekund ciszy.
+    return tts.FallbackAdapter(
+        [build_eleven_tts(settings), build_tts(settings)], max_retry_per_tts=0
     )

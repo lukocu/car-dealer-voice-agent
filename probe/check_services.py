@@ -5,10 +5,17 @@ import sys
 from collections.abc import Awaitable
 
 from livekit import rtc
-from livekit.agents import llm, stt, utils
+from livekit.agents import llm, stt, tts, utils
 
 from voice_agent.config import ConfigError, Settings, load_settings
-from voice_agent.services import LLM_MODEL, build_llm, build_stt, build_tts
+from voice_agent.services import (
+    LLM_MODEL,
+    build_eleven_stt,
+    build_eleven_tts,
+    build_llm,
+    build_stt,
+    build_tts,
+)
 
 SENTENCE = "Dzień dobry, szukam Škody Superb do osiemdziesięciu tysięcy złotych."
 # Słowa, które muszą być w zapisie, aby uznać, że model zrozumiał polskie zdanie.
@@ -24,9 +31,9 @@ LLM_PRICE_GLOBAL = (0.30, 2.50)
 LLM_PRICE_REGIONAL = (0.33, 2.75)
 
 
-async def speak(settings: Settings) -> rtc.AudioFrame:
+async def speak(service: tts.TTS) -> rtc.AudioFrame:
     """Czyta zdanie strumieniowo, tak jak zrobi to agent."""
-    async with build_tts(settings) as voice, voice.stream() as stream:
+    async with service, service.stream() as stream:
         stream.push_text(SENTENCE)
         stream.end_input()
         audio = rtc.combine_audio_frames([event.frame async for event in stream])
@@ -101,14 +108,20 @@ async def report[T](name: str, check: Awaitable[T]) -> T | None:
 async def main(settings: Settings) -> int:
     async with utils.http_context.open():
         audio, reply = await asyncio.gather(
-            report("Głos Google", speak(settings)),
+            report("Głos Google", speak(build_tts(settings))),
             report(f"Model {LLM_MODEL}", check_llm(settings)),
         )
         if audio is None:
             print("BŁĄD  Deepgram: nie sprawdzono, bo brakuje dźwięku z głosu Google")
             return 1
-        transcript = await report("Deepgram Nova-3", check_stt(build_stt(settings), audio))
-    return 0 if reply and transcript else 1
+        checks = [report("Deepgram Nova-3", check_stt(build_stt(settings), audio))]
+        if settings.elevenlabs_api_key:
+            checks += [
+                report("Głos ElevenLabs", speak(build_eleven_tts(settings))),
+                report("Słuch ElevenLabs", check_stt(build_eleven_stt(settings), audio)),
+            ]
+        results = await asyncio.gather(*checks)
+    return 0 if reply and all(results) else 1
 
 
 if __name__ == "__main__":

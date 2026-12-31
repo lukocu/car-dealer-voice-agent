@@ -153,7 +153,7 @@ Słuchanie i głos można przełączyć na [ElevenLabs](https://elevenlabs.io). 
 
 Agent mówi wtedy polskim głosem Julia. Powrót: `SPEECH_PROVIDER=google` i ponowne uruchomienie. Klucze Deepgram i Google zostają w `.env`, bo agent sprawdza je przy starcie.
 
-Do ElevenLabs trafia wtedy głos klienta i tekst odpowiedzi, także imię i numer telefonu. Firma może je przechowywać, a tryb bez przechowywania daje tylko w planie Enterprise. Polecenie `probe.check_services` nie sprawdza ElevenLabs.
+Do ElevenLabs trafia wtedy głos klienta i tekst odpowiedzi, także imię i numer telefonu. Firma może je przechowywać, a tryb bez przechowywania daje tylko w planie Enterprise. Gdy ElevenLabs zawiedzie, np. po wyczerpaniu środków, rozmowę przejmują Deepgram i głos Google. Polecenie `probe.check_services` sprawdza wtedy oba zestawy.
 
 ## Test zaufania
 
